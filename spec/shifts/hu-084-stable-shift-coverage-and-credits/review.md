@@ -95,6 +95,20 @@ The linked cases cover exact command and rejection mapping, read-only recovery, 
 - iOS [Submission status](../../../ios/Reguerta/ReguertaTests/ShiftSwapSubmissionCheckTests.swift), [mutation ownership](../../../ios/Reguerta/ReguertaTests/ShiftSwapMutationOwnershipTests.swift), [original shift deadline](../../../ios/Reguerta/ReguertaTests/ShiftSwapRequestedShiftPassedTests.swift), [response deadline](../../../ios/Reguerta/ReguertaTests/ShiftSwapResponseDeadlineTests.swift) and [acknowledged or uncertain application](../../../ios/Reguerta/ReguertaTests/ShiftSwapApplyFeedbackTests.swift).
 - Android [transition adapter](../../../android/Reguerta/app/src/test/java/com/reguerta/user/data/shiftswap/FirebaseShiftSwapTransitionClientTest.kt), [session actions](../../../android/Reguerta/app/src/test/java/com/reguerta/user/presentation/shifts/SessionShiftActionsFailureTest.kt), [board projections](../../../android/Reguerta/app/src/test/java/com/reguerta/user/presentation/shifts/ShiftPresentationHelpersTest.kt) and [board accessibility](../../../android/Reguerta/app/src/androidTest/java/com/reguerta/user/presentation/shifts/ShiftBoardAccessibilityTest.kt).
 
+## App appearance / Apariencia de la app
+
+### Appearance dropdown on iOS
+
+The Appearance field in Settings shows the current choice in the app font. The native menu lists **Sistema**, **Claro** and **Oscuro** and marks the active choice. The iPhone 17 iOS 26.5 comparison checked persistence after reopening Settings, changing appearance independently of the device, and selecting all options with the largest accessibility text size. The paired views are in `ajustes-apariencia-desplegable-ios.html`.
+
+En Ajustes, el campo **Apariencia** muestra la opción actual con la fuente de la app. El menú nativo marca la selección y ofrece **Sistema**, **Claro** y **Oscuro**. La comparación en iPhone 17 comprobó que la selección se conserva al volver a Ajustes, que el tema se puede cambiar con independencia del dispositivo y que las tres opciones siguen accesibles con el tamaño máximo de letra.
+
+### Android status bar follows the app appearance
+
+MainActivity sets the status bar clock and icon contrast from the same effective appearance as the app. **Oscuro** uses light icons, **Claro** uses dark icons and **Sistema** follows the device. The window uses the active theme background behind the transparent bar. The local API 35 comparison used the stored preference and opposite device appearance, including relaunch.
+
+MainActivity ajusta el contraste del reloj y los iconos de la barra superior al tema efectivo de la app. **Oscuro** usa iconos claros, **Claro** usa iconos oscuros y **Sistema** sigue al dispositivo. La ventana muestra el fondo del tema activo detrás de la barra transparente. La comparación local de API 35 usó la preferencia guardada con el tema opuesto del dispositivo y comprobó el resultado al reabrir la app.
+
 ## Integrated candidate and Develop admission on 24 November 2026
 
 Merge `35d3dbb9` contains main at `7491ebae` and the completed coverage work at `a2c1c8b7`. GitHub confirmed a conflict-free draft PR with zero commits behind main. Both changelog histories were retained. The integrated Android catalog uses AGP 9.5.1 and Navigation 3 1.2.1. The Xcode project and package pins preserve the Firestore certificate update from main. [Candidate](https://github.com/JFrancoG/ReguertaPlus/pull/278).

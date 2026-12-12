@@ -16,13 +16,10 @@ struct SettingsAppearanceSectionView: View {
     let tokens: ReguertaDesignTokens
     @Binding var appearanceRawValue: String
 
-    private var normalizedAppearanceRawValue: Binding<String> {
+    private var appearanceSelection: Binding<AppAppearance> {
         Binding(
-            get: {
-                AppAppearance(rawValue: appearanceRawValue)?.rawValue
-                    ?? AppAppearance.system.rawValue
-            },
-            set: { appearanceRawValue = $0 }
+            get: { AppAppearance(rawValue: appearanceRawValue) ?? .system },
+            set: { appearanceRawValue = $0.rawValue }
         )
     }
 
@@ -34,17 +31,43 @@ struct SettingsAppearanceSectionView: View {
             Text(LocalizedStringKey(AccessL10nKey.settingsAppearanceSummary))
                 .font(tokens.typography.bodySecondary)
                 .foregroundStyle(tokens.colors.textSecondary)
-            Picker(
-                LocalizedStringKey(AccessL10nKey.settingsAppearanceTitle),
-                selection: normalizedAppearanceRawValue
-            ) {
+            appearanceMenu
+        }
+    }
+
+    private var appearanceMenu: some View {
+        let title = LocalizedStringKey(AccessL10nKey.settingsAppearanceTitle)
+        let selection = appearanceSelection
+        let selectedTitle = Text(LocalizedStringKey(selection.wrappedValue.titleKey))
+        return Menu {
+            Picker(title, selection: selection) {
                 ForEach(AppAppearance.allCases) { appearance in
-                    Text(LocalizedStringKey(appearance.titleKey))
-                        .tag(appearance.rawValue)
+                    Text(LocalizedStringKey(appearance.titleKey)).tag(appearance)
                 }
             }
-            .pickerStyle(.segmented)
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: tokens.spacing.sm) {
+                selectedTitle
+                    .font(tokens.typography.body)
+                    .foregroundStyle(tokens.colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.down")
+                    .foregroundStyle(tokens.colors.actionPrimary)
+                    .accessibilityHidden(true)
+            }
+            .padding(tokens.spacing.sm)
+            .frame(minHeight: tokens.layout.minimumTouchTarget)
+            .overlay {
+                RoundedRectangle(cornerRadius: tokens.radius.sm).strokeBorder(tokens.colors.textSecondary)
+            }
+            .contentShape(Rectangle())
         }
+        .menuIndicator(.hidden)
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(selectedTitle)
+        .accessibilityIdentifier("settings.appearance")
     }
 }
 
