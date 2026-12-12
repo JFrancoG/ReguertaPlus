@@ -109,6 +109,49 @@ MainActivity sets the status bar clock and icon contrast from the same effective
 
 MainActivity ajusta el contraste del reloj y los iconos de la barra superior al tema efectivo de la app. **Oscuro** usa iconos claros, **Claro** usa iconos oscuros y **Sistema** sigue al dispositivo. La ventana muestra el fondo del tema activo detrás de la barra transparente. La comparación local de API 35 usó la preferencia guardada con el tema opuesto del dispositivo y comprobó el resultado al reabrir la app.
 
+## Loaded Coverage records / Datos cargados de Coberturas
+
+### Member credits and reserves on 26 November
+
+Both apps show separate cards for **Créditos** and **Reservas** with an empty message per group. Each row groups the existing shift type and state for assistive technology. The populated and empty local pairs are `creditos-reservas.png` and `creditos-reservas-vacio.png`. Both groups were reachable at iOS AX5 and Android 200% text.
+
+Ambas apps muestran tarjetas separadas para **Créditos** y **Reservas**, con un aviso propio cuando no hay datos. Cada fila agrupa el tipo de turno y su estado existente para el lector de pantalla. La comparación local incluyó ambos grupos con datos y vacíos, y comprobó que se podía llegar a las dos tarjetas con letra ampliada.
+
+### Used and pending credits in Coverage
+
+The member comparison through the normal Coverage route shows **Reparto** with **Crédito utilizado**, **Mercado** with **Crédito pendiente**, and **Todavía no tienes reservas.** in the separate reserves card. The pair is `creditos-utilizado-y-pendiente.html`. Each client made one local overview read and no writes.
+
+La comparación en la ruta normal de Coberturas muestra un crédito de Reparto utilizado, un crédito de Mercado pendiente y la tarjeta aparte de Reservas con su aviso vacío. Cada cliente hizo una lectura local y cero escrituras.
+
+### Matching layout for reserves and exceptions
+
+**Reservas y excepciones** uses matching green cards for the introduction, member status and the ten-week rule. The rule card distinguishes a proposal that is not ready to review from a reviewable proposal with no pending exceptions. Both cases were compared locally, and `excepciones-sin-propuesta-alineadas.html` shows the unavailable proposal. The notice stayed reachable at iOS AX5 and Android 200%. Android also checked **No hay socios que revisar.** with the empty member list.
+
+**Reservas y excepciones** usa tarjetas verdes para la introducción, la situación de los socios y la regla de las diez semanas. La última tarjeta distingue una propuesta que aún no está lista para revisar de una que sí está lista y no tiene excepciones pendientes. Se compararon ambos casos y el aviso siguió accesible con letra ampliada. Android también comprobó **No hay socios que revisar.** con la lista vacía.
+
+### Matching read-only notice and outlined member actions
+
+In **Solo consulta**, the notice appears below the introduction in the first card. Both apps center **Aplicar estado** and **Registrar baja** with equal widths and a soft outline when disabled. The neutral disabled fill was compared in light and dark appearance. The local pairs are `reservas-solo-consulta-alineada.html` and `reservas-botones-grises.html`. The presentation uses the existing permissions and action availability.
+
+En **Solo consulta**, el aviso aparece debajo de la introducción en la primera tarjeta. **Aplicar estado** y **Registrar baja** se centran con el mismo ancho y un borde suave cuando están deshabilitados. Se comparó el relleno neutro en claro y oscuro. La disponibilidad de cada acción depende de los permisos existentes.
+
+### Shared publication notice and reserve entry dates
+
+`reservas-publicacion-fechas.html` shows **Cambio en la rotación pendiente de publicación** and **En reserva desde 4 sept 2027, 13:06** for both active reserves in the shared fixture. iOS uses the Coverage date formatter in Madrid time and groups the date with the reserve type and status. An alternate iOS case confirmed that an inactive reserve has no entry date.
+
+`reservas-publicacion-fechas.html` muestra **Cambio en la rotación pendiente de publicación** y **En reserva desde 4 sept 2027, 13:06** en las dos reservas activas del ejemplo. iOS usa el formato de Coberturas con hora de Madrid y agrupa la fecha con el tipo y el estado de la reserva. El caso alternativo comprobó que la reserva inactiva se muestra sin fecha de entrada.
+
+### Matching recorded departure and credit rows
+
+`baja-compensaciones-filas.html` shows **Baja permanente registrada** immediately below the member's name and separate rows for pending, used and cancelled credits with trailing values. The recorded fixture shows 0, 0, 1 for Delivery and 0, 0, 0 for Market. The Android comparison checked wrapping and all six values at standard and 200% text against the matching iOS display.
+
+`baja-compensaciones-filas.html` muestra **Baja permanente registrada** debajo del nombre y las cifras de compensaciones pendientes, utilizadas y anuladas al final de sus filas. El ejemplo tiene 0, 0 y 1 en Reparto y 0, 0 y 0 en Mercado. En Android se comprobó que las seis cifras seguían alineadas y las etiquetas legibles con letra normal y al 200%, junto a la referencia de iOS.
+
+### Matching native views / Vistas nativas
+
+- iOS [member credits and reserves](../../../ios/Reguerta/Reguerta/Presentation/ShiftCoverage/CoverageAccountingSection.swift), [administration screen](../../../ios/Reguerta/Reguerta/Presentation/ShiftCoverage/CoverageAdministrationView.swift) and [member row](../../../ios/Reguerta/Reguerta/Presentation/ShiftCoverage/CoverageAdministrativeMemberRow.swift).
+- Android [member credits and reserves](../../../android/Reguerta/app/src/main/java/com/reguerta/user/presentation/shiftcoverage/CoverageScreen.kt) and [administration screen and member row](../../../android/Reguerta/app/src/main/java/com/reguerta/user/presentation/shiftcoverage/CoverageAdministrationScreen.kt).
+
 ## Integrated candidate and Develop admission on 24 November 2026
 
 Merge `35d3dbb9` contains main at `7491ebae` and the completed coverage work at `a2c1c8b7`. GitHub confirmed a conflict-free draft PR with zero commits behind main. Both changelog histories were retained. The integrated Android catalog uses AGP 9.5.1 and Navigation 3 1.2.1. The Xcode project and package pins preserve the Firestore certificate update from main. [Candidate](https://github.com/JFrancoG/ReguertaPlus/pull/278).

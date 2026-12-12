@@ -48,6 +48,13 @@
 - [x] Compare the iOS appearance dropdown and selection persistence. / Comparar el desplegable de iOS y comprobar que conserva la opción. [Appearance dropdown on iOS](review.md#appearance-dropdown-on-ios).
 - [x] Compare the Android status bar with manual app appearance and on System. / Comparar la barra de estado de Android con el tema manual de la app y en Sistema. [Android status bar follows the app appearance](review.md#android-status-bar-follows-the-app-appearance).
 
+
+## Loaded Coverage records / Datos cargados de Coberturas
+
+- [x] Compare populated and empty credits and reserves on both apps. / Comparar los créditos y las reservas con y sin datos en ambas apps. [Member credits and reserves](review.md#member-credits-and-reserves-on-26-november) · [Used and pending credits](review.md#used-and-pending-credits-in-coverage).
+- [x] Align the administration cards, notices for proposal availability and read-only state, and spacing and style of member actions. / Alinear las tarjetas, los avisos sobre la propuesta y el modo de consulta, y el espacio y estilo de las acciones. [Reserves and exceptions](review.md#matching-layout-for-reserves-and-exceptions) · [Read-only actions](review.md#matching-read-only-notice-and-outlined-member-actions).
+- [x] Match active reserve dates and the publication notice, and align compensation counts and recorded departure. / Unificar las fechas de reserva activa y el aviso de publicación, y alinear los recuentos de compensaciones y el estado de baja. [Publication and reserve dates](review.md#shared-publication-notice-and-reserve-entry-dates) · [Departure and credits](review.md#matching-recorded-departure-and-credit-rows).
+
 - [x] Compare the approved D01–D15 policy against the candidate and identify the engineering work needed before shared acceptance. [Reconciliation](ratification.md#technical-reconciliation-on-20-november-2026).
 - [x] Label the absent member and the offer recipient on both clients, and preserve the distinction between confirmed rejection and uncertain acceptance on Android. [Comparative review](review.md#comparative-mobile-review-on-20-november-2026).
 

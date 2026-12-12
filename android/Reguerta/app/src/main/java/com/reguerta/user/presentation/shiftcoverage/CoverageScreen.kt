@@ -1,5 +1,14 @@
 package com.reguerta.user.presentation.shiftcoverage
 
+import com.reguerta.user.ui.theme.ReguertaThemeTokens
+import com.reguerta.user.ui.components.auth.ReguertaButtonVariant
+import com.reguerta.user.ui.components.auth.ReguertaButton
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CardColors
+import androidx.compose.foundation.layout.heightIn
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -67,6 +76,12 @@ internal fun CoverageScreen(
     BackHandler(enabled = (caseId != null || state.isAdministration) && model.draft == null && model.administrationDraft == null) { model.showOverview() }
     val selected = state.snapshot?.cases?.firstOrNull { it.caseId == caseId }
     val actions = remember(state, selected, tick) { selected?.let { model.coverage.actions(it) }.orEmpty() }
+    val cardColors = CardDefaults.cardColors(
+        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        disabledContainerColor = MaterialTheme.colorScheme.surface,
+        disabledContentColor = MaterialTheme.colorScheme.onSurface,
+    )
     Scaffold { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).imePadding(),
@@ -74,7 +89,10 @@ internal fun CoverageScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Text(stringResource(R.string.coverage_title), style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    stringResource(if (state.isAdministration) R.string.coverage_admin_title else R.string.coverage_title),
+                    style = MaterialTheme.typography.headlineMedium,
+                )
                 if (model.isRehearsal) {
                     Text(stringResource(R.string.coverage_rehearsal), style = MaterialTheme.typography.titleMedium)
                     Text(rehearsalNote ?: stringResource(R.string.coverage_local_note))
@@ -141,7 +159,7 @@ internal fun CoverageScreen(
                             }
                         }
                     }
-                    state.snapshot?.let { snapshot -> item { CoverageAccounting(snapshot) } }
+                    state.snapshot?.let { snapshot -> item { CoverageAccounting(snapshot, cardColors) } }
                 } else if (selected != null) {
                     item {
                         CoverageDetail(selected, model, state.snapshot.policy.drawAvailable, Action.revealDraw in actions)
@@ -221,18 +239,80 @@ private fun CoverageDetail(
 }
 
 @Composable
-private fun CoverageAccounting(snapshot: ShiftCoverageSnapshot) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.coverage_accounting), style = MaterialTheme.typography.titleLarge)
-        if (snapshot.credits.isEmpty()) Text(stringResource(R.string.coverage_no_credits))
-        snapshot.credits.forEach { credit ->
-            Text(stringResource(coverageKindLabel(credit.type)))
-            Text(stringResource(coverageCreditStateLabel(credit.state)))
+internal fun CoverageActionButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    variant: ReguertaButtonVariant = ReguertaButtonVariant.PRIMARY,
+    enabled: Boolean = true,
+    fullWidth: Boolean = true,
+    disabledContainerColor: Color? = null,
+) {
+    ReguertaButton(
+        label = label,
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 48.dp),
+        variant = variant,
+        textStyle = MaterialTheme.typography.titleMedium,
+        horizontalPadding = ReguertaThemeTokens.spacing.lg,
+        verticalPadding = ReguertaThemeTokens.spacing.sm,
+        enabled = enabled,
+        fullWidth = fullWidth,
+        disabledContainerColor = disabledContainerColor,
+    )
+}
+
+@Composable
+private fun CoverageSectionHeading(text: String) {
+    Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+}
+
+@Composable
+private fun CoverageAccounting(snapshot: ShiftCoverageSnapshot, cardColors: CardColors) {
+    Column(verticalArrangement = Arrangement.spacedBy(ReguertaThemeTokens.spacing.md)) {
+        CoverageSectionHeading(stringResource(R.string.coverage_accounting))
+        CoverageAccountingGroup(stringResource(R.string.coverage_credits_heading), cardColors) {
+            if (snapshot.credits.isEmpty()) Text(stringResource(R.string.coverage_no_credits))
+            snapshot.credits.forEach { credit ->
+                CoverageAccountingRow(
+                    type = stringResource(coverageKindLabel(credit.type)),
+                    state = stringResource(coverageCreditStateLabel(credit.state)),
+                )
+            }
         }
-        snapshot.reserves.forEach { reserve ->
-            Text(stringResource(coverageKindLabel(reserve.type)))
-            Text(stringResource(if (reserve.active) R.string.coverage_reserve_active else R.string.coverage_reserve_inactive))
+        CoverageAccountingGroup(stringResource(R.string.coverage_reserves_heading), cardColors) {
+            if (snapshot.reserves.isEmpty()) Text(stringResource(R.string.coverage_no_reserves))
+            snapshot.reserves.forEach { reserve ->
+                CoverageAccountingRow(
+                    type = stringResource(coverageKindLabel(reserve.type)),
+                    state = stringResource(
+                        if (reserve.active) R.string.coverage_reserve_active else R.string.coverage_reserve_inactive,
+                    ),
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun CoverageAccountingGroup(title: String, cardColors: CardColors, content: @Composable () -> Unit) {
+    val spacing = ReguertaThemeTokens.spacing
+    Card(modifier = Modifier.fillMaxWidth(), colors = cardColors) {
+        Column(Modifier.padding(spacing.lg), verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            content()
+        }
+    }
+}
+
+@Composable
+private fun CoverageAccountingRow(type: String, state: String) {
+    Column(
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(ReguertaThemeTokens.spacing.xs),
+    ) {
+        Text(type, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold)
+        Text(state, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

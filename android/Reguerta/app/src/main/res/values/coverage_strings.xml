@@ -18,7 +18,10 @@
     <string name="coverage_cases">Coverage requests</string>
     <string name="coverage_empty">No coverage requests</string>
     <string name="coverage_accounting">Your credits and reserves</string>
+    <string name="coverage_credits_heading">Credits</string>
+    <string name="coverage_reserves_heading">Reserves</string>
     <string name="coverage_no_credits">No earned credits yet.</string>
+    <string name="coverage_no_reserves">You don’t have any reserves yet.</string>
     <string name="coverage_credit_pending">Pending credit</string>
     <string name="coverage_credit_consumed">Credit used</string>
     <string name="coverage_credit_cancelled">Credit cancelled after permanent departure</string>

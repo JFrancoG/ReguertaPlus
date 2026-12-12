@@ -242,7 +242,7 @@
     "en": {
       "stringUnit": {
         "state": "translated",
-        "value": "Member situation"
+        "value": "Member status"
       }
     },
     "es": {
@@ -278,17 +278,176 @@
     "en": {
       "stringUnit": {
         "state": "translated",
-        "value": "No exact spacing exceptions await authorization."
+        "value": "There are no exceptions awaiting authorization."
       }
     },
     "es": {
       "stringUnit": {
         "state": "translated",
-        "value": "No hay excepciones concretas pendientes de autorización."
+        "value": "No hay excepciones pendientes de autorización."
       }
     }
   }
 },
+    "coverage.admin_apply_status" : {
+      "comment" : "Button label for opening the member status form from the administration list.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply status"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplicar estado"
+          }
+        }
+      }
+    },
+    "coverage.admin_departure_button" : {
+      "comment" : "Short label for the action that opens the permanent departure form.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record departure"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Registrar baja"
+          }
+        }
+      }
+    },
+    "coverage.admin_reserve_entered %@" : {
+      "comment" : "The date and time a member's active shift reserve began.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In reserve since %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "En reserva desde %@"
+          }
+        }
+      }
+    },
+    "coverage.admin_spacing_heading" : {
+      "comment" : "Heading of the spacing exceptions section in coverage administration.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ten-week exceptions"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Excepciones a las diez semanas"
+          }
+        }
+      }
+    },
+    "coverage.admin_spacing_list_note" : {
+      "comment" : "Explanation above the possible spacing exceptions in coverage administration.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In exceptional circumstances, you can authorize a pair of ordinary delivery lead shifts in different rounds less than ten weeks apart."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Por fuerza mayor, se puede autorizar una pareja de turnos ordinarios de responsable de reparto de vueltas distintas con menos de diez semanas de separación."
+          }
+        }
+      }
+    },
+    "coverage.credits_heading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Credits"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Créditos"
+          }
+        }
+      }
+    },
+    "coverage.no_reserves" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You don’t have any reserves yet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todavía no tienes reservas."
+          }
+        }
+      }
+    },
+    "coverage.reserves_heading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reserves"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reservas"
+          }
+        }
+      }
+    },
+    "coverage.admin_list_note" : {
+      "comment" : "Provisional local shift administration; no live activation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“Apply status” updates reserves based on the account’s status."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "«Aplicar estado» ajusta las reservas según el estado de la cuenta."
+          }
+        }
+      }
+    },
   "coverage.admin_note": {
   "comment": "Provisional local shift administration; no live activation.",
   "extractionState": "manual",
@@ -368,13 +527,13 @@
     "en": {
       "stringUnit": {
         "state": "translated",
-        "value": "The rotation update is pending the next eligible publication."
+        "value": "Rotation change pending publication"
       }
     },
     "es": {
       "stringUnit": {
         "state": "translated",
-        "value": "El cambio en la rueda está pendiente de la próxima publicación que corresponda."
+        "value": "Cambio en la rotación pendiente de publicación"
       }
     }
   }
@@ -386,13 +545,13 @@
     "en": {
       "stringUnit": {
         "state": "translated",
-        "value": "Member changes are unavailable during maintenance. You can still review the information."
+        "value": "Read-only. You can review member information during maintenance."
       }
     },
     "es": {
       "stringUnit": {
         "state": "translated",
-        "value": "Los cambios de situación no están disponibles durante el mantenimiento. Puedes consultar la información."
+        "value": "Solo consulta. Durante el mantenimiento puedes revisar la información de los socios."
       }
     }
   }
@@ -494,13 +653,13 @@
     "en": {
       "stringUnit": {
         "state": "translated",
-        "value": "Spacing proposals are unavailable. Refresh after the planning data is ready."
+        "value": "There’s no delivery proposal ready for review yet. Refresh once it’s ready."
       }
     },
     "es": {
       "stringUnit": {
         "state": "translated",
-        "value": "Las propuestas de separación no están disponibles. Actualiza cuando estén preparados los datos del reparto."
+        "value": "Aún no hay una propuesta de reparto lista para revisar. Actualiza cuando esté preparada."
       }
     }
   }
