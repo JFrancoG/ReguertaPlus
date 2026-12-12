@@ -18,6 +18,7 @@ import com.reguerta.user.domain.shifts.ShiftSwapRequestStatus
 import com.reguerta.user.domain.shifts.ShiftSwapRequest
 import com.reguerta.user.domain.shifts.ShiftSwapResponse
 import com.reguerta.user.domain.shifts.ShiftSwapResponseStatus
+import com.reguerta.user.presentation.root.ShiftSwapTarget
 import com.reguerta.user.domain.shifts.ShiftType
 import java.text.DateFormat
 import java.text.SimpleDateFormat
@@ -41,9 +42,12 @@ internal fun ShiftStatus.labelRes(): Int = when (this) {
     ShiftStatus.CONFIRMED -> R.string.shifts_status_confirmed
 }
 
-internal fun ShiftAssignment.effectiveDateMillis(overrides: List<DeliveryCalendarOverride>): Long =
+internal fun ShiftAssignment.effectiveDateMillis(
+    overrides: List<DeliveryCalendarOverride>,
+    weekZone: ZoneId = ZoneId.systemDefault(),
+): Long =
     if (type == ShiftType.DELIVERY) {
-        overrides.firstOrNull { it.weekKey == dateMillis.toWeekKey() }?.deliveryDateMillis ?: dateMillis
+        overrides.firstOrNull { it.weekKey == dateMillis.toWeekKey(weekZone) }?.deliveryDateMillis ?: dateMillis
     } else {
         dateMillis
     }
@@ -127,11 +131,30 @@ internal fun List<ShiftAssignment>.resolvedHelperUserIdFor(shift: ShiftAssignmen
 internal fun ShiftAssignment.canBeRequestedBy(
     currentMemberId: String,
     overrides: List<DeliveryCalendarOverride>,
-): Boolean = when (type) {
-    ShiftType.DELIVERY -> effectiveDateMillis(overrides) > System.currentTimeMillis() &&
-        assignedUserIds.firstOrNull() == currentMemberId
-    ShiftType.MARKET -> effectiveDateMillis(overrides) > System.currentTimeMillis() &&
-        assignedUserIds.contains(currentMemberId)
+    nowMillis: Long,
+): Boolean = canRequestSwapForAssignment(currentMemberId) && !hasStarted(overrides, nowMillis)
+
+internal fun ShiftAssignment.hasStarted(overrides: List<DeliveryCalendarOverride>, nowMillis: Long): Boolean =
+    effectiveDateMillis(overrides) <= nowMillis
+
+internal fun List<ShiftAssignment>.hasShiftSwapResponseExpired(
+    request: ShiftSwapRequest,
+    candidate: ShiftSwapCandidate,
+    overrides: List<DeliveryCalendarOverride>,
+    nowMillis: Long,
+    fallbackShifts: List<ShiftAssignment> = emptyList(),
+): Boolean {
+    fun hasStarted(shiftId: String): Boolean {
+        val shift = firstOrNull { it.id == shiftId } ?: fallbackShifts.firstOrNull { it.id == shiftId }
+        return shift?.hasStarted(overrides, nowMillis) == true
+    }
+
+    return hasStarted(request.requestedShiftId) || hasStarted(candidate.shiftId)
+}
+
+internal fun ShiftAssignment.canRequestSwapForAssignment(memberId: String): Boolean = when (type) {
+    ShiftType.DELIVERY -> assignedUserIds.firstOrNull() == memberId
+    ShiftType.MARKET -> memberId in assignedUserIds
 }
 
 internal fun ShiftAssignment.highlightedBoardNameIndex(
@@ -214,10 +237,16 @@ internal data class ShiftSwapResponseOption(
     val response: ShiftSwapResponse,
 )
 
+internal data class WaitingShiftSwapRequest(
+    val request: ShiftSwapRequest,
+    val eligibleCandidates: List<ShiftSwapCandidate>,
+    val requestedShiftHasPassed: Boolean,
+)
+
 internal data class VisibleShiftSwapActivity(
     val incoming: List<Pair<ShiftSwapRequest, ShiftSwapCandidate>>,
     val availableResponses: List<ShiftSwapResponseOption>,
-    val waiting: List<ShiftSwapRequest>,
+    val waiting: List<WaitingShiftSwapRequest>,
     val history: List<ShiftSwapRequest>,
 ) {
     val hasContent: Boolean
@@ -227,9 +256,52 @@ internal data class VisibleShiftSwapActivity(
             history.isNotEmpty()
 }
 
+internal fun List<ShiftAssignment>.excludesShiftSwapCandidate(candidate: ShiftSwapCandidate): Boolean =
+    any { it.id == candidate.shiftId && candidate.userId !in it.assignedUserIds }
+
+internal fun ShiftSwapRequest.canApplyShiftSwap(
+    candidate: ShiftSwapCandidate,
+    shifts: List<ShiftAssignment>,
+    ineligibleTargets: Set<ShiftSwapTarget>,
+): Boolean =
+    ShiftSwapTarget.PassedRequestedShift(id) !in ineligibleTargets &&
+        ShiftSwapTarget.Offer(id, candidate) !in ineligibleTargets &&
+        ShiftSwapTarget.MemberOnRequest(id, candidate.userId) !in ineligibleTargets &&
+        shifts.none { it.id == requestedShiftId && !it.isAssignedTo(requesterUserId) } &&
+        shifts.none { it.id == candidate.shiftId && !it.isAssignedTo(candidate.userId) }
+
+private const val DELIVERY_SWAP_LEAD_TIME_MILLIS = 14L * 24L * 60L * 60L * 1_000L
+
+internal fun ShiftSwapRequest.hasRequestedShiftPassed(shifts: List<ShiftAssignment>, nowMillis: Long): Boolean =
+    shifts.firstOrNull { it.id == requestedShiftId }?.let { it.dateMillis < nowMillis } == true
+
+internal fun ShiftSwapRequest.applicationShiftType(
+    candidate: ShiftSwapCandidate,
+    shifts: List<ShiftAssignment>,
+): ShiftType? = shifts.firstOrNull { it.id == requestedShiftId }?.type
+    ?: shifts.firstOrNull { it.id == candidate.shiftId }?.type
+
+internal fun ShiftSwapRequest.isOfferedShiftExpired(
+    candidate: ShiftSwapCandidate,
+    shifts: List<ShiftAssignment>,
+    nowMillis: Long,
+): Boolean {
+    val requestedShift = shifts.firstOrNull { it.id == requestedShiftId }
+    val offeredShift = shifts.firstOrNull { it.id == candidate.shiftId } ?: return false
+    val type = requestedShift?.type ?: offeredShift.type
+    val leadTime = if (type == ShiftType.DELIVERY) DELIVERY_SWAP_LEAD_TIME_MILLIS else 0L
+    return nowMillis > Long.MAX_VALUE - leadTime || offeredShift.dateMillis < nowMillis + leadTime
+}
+
 internal fun List<ShiftSwapRequest>.visibleShiftSwapActivity(
     currentMemberId: String?,
     dismissedRequestIds: Set<String>,
+    shifts: List<ShiftAssignment>,
+    nowMillis: Long,
+    ineligibleTargets: Set<ShiftSwapTarget> = emptySet(),
+    closedRequestIds: Set<String> = emptySet(),
+    requestedNowMillis: Long = nowMillis,
+    deliveryCalendarOverrides: List<DeliveryCalendarOverride> = emptyList(),
 ): VisibleShiftSwapActivity {
     if (currentMemberId == null) {
         return VisibleShiftSwapActivity(
@@ -240,35 +312,54 @@ internal fun List<ShiftSwapRequest>.visibleShiftSwapActivity(
         )
     }
 
-    val incoming = flatMap { request ->
+    val openRequests = filter { request ->
+        request.status == ShiftSwapRequestStatus.OPEN && request.id !in closedRequestIds
+    }
+    val incoming = openRequests.flatMap { request ->
         request.candidates
             .filter { candidate -> candidate.userId == currentMemberId }
             .filter { candidate ->
-                request.status == ShiftSwapRequestStatus.OPEN &&
+                ShiftSwapTarget.Offer(request.id, candidate) !in ineligibleTargets &&
+                    !shifts.excludesShiftSwapCandidate(candidate) &&
                     request.responses.none { response ->
                         response.userId == candidate.userId && response.shiftId == candidate.shiftId
                     }
             }
             .map { candidate -> request to candidate }
     }
-    val requesterOpen = filter { request ->
-        request.requesterUserId == currentMemberId && request.status == ShiftSwapRequestStatus.OPEN
-    }
-    val availableResponses = requesterOpen.flatMap { request ->
-        request.shiftSwapAvailableResponses().mapNotNull { response ->
-            val candidate = request.candidates.firstOrNull { candidate ->
-                candidate.userId == response.userId && candidate.shiftId == response.shiftId
+    val requesterOpen = openRequests.filter { it.requesterUserId == currentMemberId }
+    val availableResponses = mutableListOf<ShiftSwapResponseOption>()
+    val waiting = mutableListOf<WaitingShiftSwapRequest>()
+    requesterOpen.forEach { request ->
+        val rejectedAsPassed = ShiftSwapTarget.PassedRequestedShift(request.id) in ineligibleTargets
+        val rawDateHasPassed = request.hasRequestedShiftPassed(shifts, nowMillis)
+        val displayedShiftHasStarted = shifts.firstOrNull { it.id == request.requestedShiftId }
+            ?.hasStarted(deliveryCalendarOverrides, requestedNowMillis) == true
+        if (rejectedAsPassed || rawDateHasPassed || displayedShiftHasStarted) {
+            waiting += WaitingShiftSwapRequest(
+                request, emptyList(), requestedShiftHasPassed = rejectedAsPassed || displayedShiftHasStarted,
+            )
+            return@forEach
+        }
+        val eligibleCandidates = request.candidates.filter {
+            request.canApplyShiftSwap(it, shifts, ineligibleTargets) && !request.isOfferedShiftExpired(it, shifts, nowMillis)
+        }
+        val responses = request.shiftSwapAvailableResponses().mapNotNull { response ->
+            val candidate = eligibleCandidates.firstOrNull {
+                it.userId == response.userId && it.shiftId == response.shiftId
             }
-            candidate?.let {
-                ShiftSwapResponseOption(
-                    request = request,
-                    candidate = it,
-                    response = response,
-                )
-            }
+            candidate?.let { ShiftSwapResponseOption(request, it, response) }
+        }
+        if (responses.isEmpty()) {
+            waiting += WaitingShiftSwapRequest(
+                request,
+                eligibleCandidates.filterNot(shifts::excludesShiftSwapCandidate),
+                requestedShiftHasPassed = false,
+            )
+        } else {
+            availableResponses += responses
         }
     }
-    val waiting = requesterOpen.filter { request -> request.shiftSwapAvailableResponses().isEmpty() }
     val history = filter { request ->
         request.status != ShiftSwapRequestStatus.OPEN &&
             request.id !in dismissedRequestIds &&
@@ -283,15 +374,6 @@ internal fun List<ShiftSwapRequest>.visibleShiftSwapActivity(
         history = history,
     )
 }
-
-internal fun List<ShiftSwapRequest>.hasVisibleShiftSwapActivity(
-    currentMemberId: String?,
-    dismissedRequestIds: Set<String>,
-): Boolean =
-    visibleShiftSwapActivity(
-        currentMemberId = currentMemberId,
-        dismissedRequestIds = dismissedRequestIds,
-    ).hasContent
 
 internal fun List<ShiftSwapRequest>.blockedShiftSwapRequestShiftIds(
     currentMemberId: String?,
@@ -310,6 +392,16 @@ internal fun List<ShiftSwapRequest>.blockedShiftSwapRequestShiftIds(
 
 internal fun ShiftSwapRequest.shiftSwapAvailableResponses(): List<ShiftSwapResponse> =
     responses.filter { it.status == ShiftSwapResponseStatus.AVAILABLE }
+
+internal fun ShiftSwapRequest.hasNoAvailableOrUnansweredCandidates(
+    eligibleCandidates: List<ShiftSwapCandidate> = candidates,
+): Boolean =
+    eligibleCandidates.all { candidate ->
+        responses.any { response ->
+            response.status == ShiftSwapResponseStatus.UNAVAILABLE &&
+                response.userId == candidate.userId && response.shiftId == candidate.shiftId
+        }
+    }
 
 private fun List<String>.toMemberNames(members: List<Member>): String =
     map { memberId -> members.displayNameFor(memberId) }
@@ -331,13 +423,13 @@ internal fun ShiftBoardSegment.toShiftType(): ShiftType = when (this) {
     ShiftBoardSegment.MARKET -> ShiftType.MARKET
 }
 
-private fun Long.toLocalDate(): LocalDate =
+private fun Long.toLocalDate(zone: ZoneId = ZoneId.systemDefault()): LocalDate =
     Instant.ofEpochMilli(this)
-        .atZone(ZoneId.systemDefault())
+        .atZone(zone)
         .toLocalDate()
 
-internal fun Long.toWeekKey(): String {
-    val localDate = toLocalDate()
+internal fun Long.toWeekKey(zone: ZoneId = ZoneId.systemDefault()): String {
+    val localDate = toLocalDate(zone)
     val weekFields = WeekFields.ISO
     val week = localDate.get(weekFields.weekOfWeekBasedYear())
     val year = localDate.get(weekFields.weekBasedYear())
@@ -399,8 +491,10 @@ fun Long.toLocalizedDateTime(): String =
 fun Long.toNotificationDateLabel(): String =
     SimpleDateFormat("dd MMMM yyyy", Locale.getDefault()).format(java.util.Date(this))
 
-internal fun Long.toLocalizedDateOnly(): String =
-    DateFormat.getDateInstance(DateFormat.MEDIUM).format(java.util.Date(this))
+internal fun Long.toLocalizedDateOnly(zone: ZoneId = ZoneId.systemDefault()): String =
+    DateFormat.getDateInstance(DateFormat.MEDIUM)
+        .apply { timeZone = java.util.TimeZone.getTimeZone(zone) }
+        .format(java.util.Date(this))
 
 internal fun Long.toShortDateOnly(): String =
     SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(java.util.Date(this))

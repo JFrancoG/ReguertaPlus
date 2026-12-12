@@ -1,6 +1,7 @@
 package com.reguerta.user.presentation.root
 
 import com.reguerta.user.R
+import com.reguerta.user.presentation.shifts.canBeRequestedBy
 import com.reguerta.user.domain.access.canPublishNews
 import com.reguerta.user.domain.access.canSendAdminNotifications
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -329,16 +330,33 @@ internal class SessionFormActions(
     }
 
     fun onShiftSwapDraftChanged(draft: ShiftSwapDraft) {
-        uiState.update { it.copy(shiftSwapDraft = draft) }
+        uiState.update {
+            if (draft.shiftId == it.shiftSwapDraft.shiftId && draft.shiftId !in it.shiftSwapSubmissions) {
+                it.copy(shiftSwapDraft = draft)
+            } else {
+                it
+            }
+        }
     }
 
-    fun startCreatingShiftSwap(shiftId: String) {
-        uiState.update {
-            it.copy(
-                shiftSwapDraft = ShiftSwapDraft(
-                    shiftId = shiftId,
-                ),
+    fun startCreatingShiftSwap(shiftId: String, expectedSessionEpoch: Long = uiState.value.sessionEpoch): Boolean {
+        while (true) {
+            val state = uiState.value
+            val member = (state.mode as? SessionMode.Authorized)?.member ?: return false
+            if (state.sessionEpoch != expectedSessionEpoch) return false
+
+            val submission = state.shiftSwapSubmissions[shiftId]
+            if (submission == null) {
+                val shift = state.shiftsFeed.firstOrNull { it.id == shiftId } ?: return false
+                val nowMillis = state.nowOverrideMillis ?: System.currentTimeMillis()
+                if (!shift.canBeRequestedBy(member.id, state.deliveryCalendarOverrides, nowMillis)) return false
+            }
+            val updated = state.copy(
+                shiftSwapDraft = submission?.draft ?: ShiftSwapDraft(shiftId),
+                shiftSwapEditorRevision = state.shiftSwapEditorRevision + 1,
+                shiftSwapCreateRejection = null,
             )
+            if (uiState.compareAndSet(state, updated)) return true
         }
     }
 
@@ -346,8 +364,15 @@ internal class SessionFormActions(
         uiState.update {
             it.copy(
                 shiftSwapDraft = ShiftSwapDraft(),
-                isSavingShiftSwapRequest = false,
+                shiftSwapEditorRevision = it.shiftSwapEditorRevision + 1,
+                shiftSwapCreateRejection = null,
             )
+        }
+    }
+
+    fun dismissShiftSwapCreateRejection(id: Long) {
+        uiState.update {
+            if (it.shiftSwapCreateRejection?.id == id) it.copy(shiftSwapCreateRejection = null) else it
         }
     }
 

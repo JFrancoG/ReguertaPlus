@@ -1,5 +1,6 @@
 <resources>
     <string name="coverage_admin_title">Manage reserves and exceptions</string>
+    <string name="coverage_admin_list_refresh_failed">Could not refresh the list</string>
     <string name="coverage_admin_source_note">This reconciles existing member records. It does not activate or deactivate accounts. Reserve changes follow the ordinary shift rules.</string>
     <string name="coverage_admin_membership_closed">Member changes are unavailable while planning maintenance is closed.</string>
     <string name="coverage_admin_reconcile">Apply current member situation</string>

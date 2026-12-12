@@ -1,5 +1,26 @@
 import Foundation
 
+enum ShiftsFeedLoadFailure: Equatable {
+    case load
+    case acknowledgedReadBack(requestIDs: Set<String>)
+
+    var acknowledgedRequestIDs: Set<String> {
+        guard case .acknowledgedReadBack(let requestIDs) = self else { return [] }
+        return requestIDs
+    }
+}
+
+enum ShiftsFeedFailurePresentation: Equatable {
+    case global
+    case inline
+    case acknowledgedReadBack(requestIDs: Set<String>)
+
+    var acknowledgedRequestIDs: Set<String> {
+        guard case .acknowledgedReadBack(let requestIDs) = self else { return [] }
+        return requestIDs
+    }
+}
+
 extension ShiftsFeatureViewModel {
     func handleSessionModeChange(_ mode: SessionMode) {
         synchronizeAuthorizationBoundaries()
@@ -79,24 +100,61 @@ extension ShiftsFeatureViewModel {
         }
     }
 
-    func requestShiftsRefresh(recoversInitialFailure: Bool = false) {
-        _ = startShiftsRefresh(recoversInitialFailure: recoversInitialFailure)
+    func requestShiftsRefresh(
+        recoversInitialFailure: Bool = false,
+        failurePresentation: ShiftsFeedFailurePresentation = .global
+    ) {
+        _ = startShiftsRefresh(recoversInitialFailure: recoversInitialFailure, failurePresentation: failurePresentation)
+    }
+
+    func requestShiftBoardRefresh() {
+        requestShiftsRefresh(failurePresentation: .inline)
+    }
+
+    func readBackPresentation(for requestID: String, intent: ShiftSwapMutationIntent) -> ShiftsFeedFailurePresentation {
+        switch intent {
+        case .cancel(let intendedID), .respond(let intendedID, _, _, _):
+            intendedID == requestID ? .acknowledgedReadBack(requestIDs: [requestID]) : .global
+        case .apply: .inline
+        default: .global
+        }
+    }
+
+    fileprivate func unresolvedAcknowledgedReadBackIDs(including requestIDs: Set<String> = []) -> Set<String> {
+        (shiftsLoadFailure?.acknowledgedRequestIDs ?? [])
+            .union(requestIDs)
+            .filter {
+                switch shiftSwapAcknowledgements[$0] {
+                case .cancel?, .respond?: true
+                default: false
+                }
+            }
+    }
+
+    private func resolvedPresentation(_ presentation: ShiftsFeedFailurePresentation) -> ShiftsFeedFailurePresentation {
+        // A same-session read can replace an in-flight read-back or retry its visible failure.
+        let requestIDs = unresolvedAcknowledgedReadBackIDs(
+            including: activeShiftsRefreshAcknowledgementIDs.union(presentation.acknowledgedRequestIDs)
+        )
+        return requestIDs.isEmpty ? presentation : .acknowledgedReadBack(requestIDs: requestIDs)
     }
 
     private func startShiftsRefresh(
         recoversInitialFailure: Bool,
-        startsInitialCalendarHydration: Bool = false
+        startsInitialCalendarHydration: Bool = false,
+        failurePresentation: ShiftsFeedFailurePresentation = .global
     ) -> Task<Void, Never>? {
         guard let context = authorizedSessionContext else {
             resetShiftsFeed()
             return nil
         }
 
+        let presentation = resolvedPresentation(failurePresentation)
         let inheritedHydrationGeneration = pendingInitialCalendarHydration.flatMap { hydration in
             matchesSessionContext(hydration.context, context) ? hydration.generation : nil
         }
         shiftsRefreshTask?.cancel()
-        let refreshOperationId = beginShiftsRefreshOperation()
+        let refreshOperationId = beginShiftsRefreshOperation(readBackIDs: presentation.acknowledgedRequestIDs)
         let hydrationGeneration: UInt64?
         if startsInitialCalendarHydration {
             nextInitialCalendarHydrationGeneration += 1
@@ -116,6 +174,7 @@ extension ShiftsFeatureViewModel {
             context: context,
             operationId: refreshOperationId,
             recoversInitialFailure: recoversInitialFailure,
+            failurePresentation: presentation,
             shiftRepository: shiftRepository,
             shiftSwapRequestRepository: shiftSwapRequestRepository,
             retrySleeper: shiftsRetrySleeper
@@ -171,6 +230,7 @@ private final class ShiftsFeedRefreshOwner {
     private let context: ShiftsFeatureViewModel.SessionContext
     private let operationId: UInt64
     private let recoversInitialFailure: Bool
+    private let failurePresentation: ShiftsFeedFailurePresentation
     private let shiftRepository: any ShiftRepository
     private let shiftSwapRequestRepository: any ShiftSwapRequestRepository
     private let retrySleeper: @MainActor (Duration) async throws -> Void
@@ -180,6 +240,7 @@ private final class ShiftsFeedRefreshOwner {
         context: ShiftsFeatureViewModel.SessionContext,
         operationId: UInt64,
         recoversInitialFailure: Bool,
+        failurePresentation: ShiftsFeedFailurePresentation,
         shiftRepository: any ShiftRepository,
         shiftSwapRequestRepository: any ShiftSwapRequestRepository,
         retrySleeper: @escaping @MainActor (Duration) async throws -> Void
@@ -188,6 +249,7 @@ private final class ShiftsFeedRefreshOwner {
         self.context = context
         self.operationId = operationId
         self.recoversInitialFailure = recoversInitialFailure
+        self.failurePresentation = failurePresentation
         self.shiftRepository = shiftRepository
         self.shiftSwapRequestRepository = shiftSwapRequestRepository
         self.retrySleeper = retrySleeper
@@ -221,6 +283,8 @@ private final class ShiftsFeedRefreshOwner {
             viewModel.shiftsFeed = loadedShifts
             viewModel.shiftSwapRequests = loadedRequests.visible(to: context.session.member.id)
             viewModel.reconcileShiftSwapAcknowledgements(with: loadedRequests)
+            viewModel.reconcileClosedShiftSwapRequests(with: loadedRequests, requesterID: context.session.member.id)
+            clearResolvedLoadFailure(in: viewModel)
             viewModel.reconcileUncertainShiftSwapMutation(with: loadedRequests)
             viewModel.recomputeNextShifts()
         } catch is CancellationError {
@@ -229,6 +293,26 @@ private final class ShiftsFeedRefreshOwner {
             guard !Task.isCancelled,
                   let viewModel,
                   viewModel.isCurrentShiftsRefresh(operationId, context: context) else { return }
+            showLoadFailure(in: viewModel)
+        }
+    }
+
+    private func clearResolvedLoadFailure(in viewModel: ShiftsFeatureViewModel) {
+        // A successful read may still omit a request or return its pre-ACK state.
+        let unresolvedIDs = viewModel.unresolvedAcknowledgedReadBackIDs()
+        viewModel.shiftsLoadFailure = unresolvedIDs.isEmpty ? nil : .acknowledgedReadBack(requestIDs: unresolvedIDs)
+    }
+
+    private func showLoadFailure(in viewModel: ShiftsFeatureViewModel) {
+        let unresolvedIDs = viewModel.unresolvedAcknowledgedReadBackIDs(
+            including: failurePresentation.acknowledgedRequestIDs
+        )
+        if !unresolvedIDs.isEmpty {
+            viewModel.shiftsLoadFailure = .acknowledgedReadBack(requestIDs: unresolvedIDs)
+            return
+        }
+        viewModel.shiftsLoadFailure = .load
+        if failurePresentation == .global {
             viewModel.feedbackCenter.show(AccessL10nKey.feedbackUnableLoadData)
         }
     }

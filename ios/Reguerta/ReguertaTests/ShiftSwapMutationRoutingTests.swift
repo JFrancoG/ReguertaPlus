@@ -68,9 +68,7 @@ struct ShiftSwapMutationRoutingTests {
         #expect(repository.wasTransitionCancelled() == false)
         switch completion {
         case .success:
-            await repository.completeTransition(
-                with: .success(controlledShiftSwapResult(kind, suffix: suffix))
-            )
+            await repository.completeTransition(with: .success(controlledShiftSwapResult(kind, suffix: suffix)))
             #expect(await tasks.mutation.value)
         case .failure:
             await repository.completeTransition(
@@ -90,13 +88,15 @@ struct ShiftSwapMutationRoutingTests {
             #expect(viewModel.feedbackCenter.messageKey == nil)
         case .failure:
             #expect(viewModel.shiftSwapAcknowledgements.isEmpty)
-            #expect(viewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackShiftSwapConflict)
+            let expectedMessage = kind == .create ? nil : AccessL10nKey.feedbackShiftSwapConflict
+            #expect(viewModel.feedbackCenter.messageKey == expectedMessage)
+            #expect(rootViewModel.visibleShiftSwapFeedback == nil)
         }
         expectControlledShiftSwapOwnerIsReleased(viewModel)
     }
 
-    @Test
-    func staleSaveCompletionCannotNavigateAReenteredRequestRoute() async throws {
+    @Test(arguments: ControlledShiftSwapRouteCompletion.allCases)
+    func staleSaveCannotAffectReenteredRoute(_ completion: ControlledShiftSwapRouteCompletion) async throws {
         let repository = ControlledShiftSwapMutationRepository()
         let member = shiftMember(id: "member_route_reentry", displayName: "Carmen")
         let rootViewModel = makeShiftSwapOwnershipRootViewModel(
@@ -115,17 +115,57 @@ struct ShiftSwapMutationRoutingTests {
         let newDraft = ShiftSwapDraft(shiftId: "new_route_shift", reason: "new route")
         viewModel.shiftSwapDraft = newDraft
         rootViewModel.handleHomeDrawerNavigation(.shiftSwapRequest)
-        await repository.completeTransition(
-            with: .success(controlledShiftSwapResult(.create, suffix: suffix))
-        )
+        switch completion {
+        case .success:
+            await repository.completeTransition(with: .success(controlledShiftSwapResult(.create, suffix: suffix)))
+        case .failure:
+            await repository.completeTransition(with: .failure(.noCandidates))
+        }
         await completionTask.value
 
         #expect(rootViewModel.homeDestination == .shiftSwapRequest)
         #expect(viewModel.shiftSwapDraft == newDraft)
-        #expect(
-            viewModel.shiftSwapAcknowledgements[controlledShiftSwapRequestId(suffix)] ==
-                .create(requestedShiftId: controlledRequestedShiftId(suffix))
-        )
+        #expect(rootViewModel.visibleShiftSwapFeedback == nil)
+        #expect(viewModel.feedbackCenter.messageKey == nil)
+        if completion == .success {
+            #expect(
+                viewModel.shiftSwapAcknowledgements[controlledShiftSwapRequestId(suffix)] ==
+                    .create(requestedShiftId: controlledRequestedShiftId(suffix))
+            )
+        }
+    }
+
+    @Test(arguments: [ShiftSwapCommandError.noCandidates, .invalidRequest])
+    func definitiveCreateRejectionPreservesTheFormUntilDismissed(_ error: ShiftSwapCommandError) async throws {
+        let repository = ControlledShiftSwapMutationRepository()
+        let member = shiftMember(id: "member_create_rejected", displayName: "Marta")
+        let root = makeShiftSwapOwnershipRootViewModel(member: member, shiftSwapRequestRepository: repository)
+        let model = root.shiftsViewModel
+        let suffix = "_create_rejected"
+        let shiftId = controlledRequestedShiftId(suffix)
+        seedControlledPublicMutationState(.create, viewModel: model, member: member, suffix: suffix)
+        root.homeDestination = .shiftSwapRequest
+        model.startCreatingShiftSwap(shiftId: shiftId)
+        model.updateShiftSwapDraft { $0.reason = "Compromiso personal" }
+
+        let completion = try #require(root.startShiftSwapRequestSave())
+        try await repository.waitUntilTransitionStarts()
+        await repository.completeTransition(with: .failure(error))
+        await completion.value
+
+        let presentation = try #require(root.visibleShiftSwapFeedback)
+        #expect(presentation.feedback == .createRejection(error == .noCandidates ? .noCandidates : .invalidDetails))
+        #expect(model.feedbackCenter.messageKey == nil)
+        #expect(model.shiftSwapSubmissionStatus(for: shiftId) == nil)
+        #expect(root.startShiftSwapRequestSave() == nil)
+
+        root.dismissShiftSwapFeedback(id: presentation.id)
+        #expect(root.visibleShiftSwapFeedback == nil)
+        #expect(root.homeDestination == .shiftSwapRequest)
+        #expect(model.shiftSwapDraft.reason == "Compromiso personal")
+        #expect(model.canSubmitShiftSwapCreate(for: shiftId))
+        #expect(repository.records().map(\.kind) == [.create])
+        #expect(repository.swapReadCount() == 0)
     }
 
     @Test

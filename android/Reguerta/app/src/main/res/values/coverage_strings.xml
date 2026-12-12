@@ -45,6 +45,7 @@
     <string name="coverage_dismiss">Back</string>
     <string name="coverage_confirm_note">Review the action before confirming. The server will check availability and permissions.</string>
     <string name="coverage_complete_note">Confirm only after the member has completed the coverage. This earns a credit.</string>
+    <string name="coverage_uncertain_title">Submission unconfirmed</string>
     <string name="coverage_uncertain">The result is not confirmed. Retry the same operation before making another change.</string>
     <string name="coverage_retry">Retry same operation</string>
     <string name="coverage_unavailable">Could not refresh the data. Try again.</string>

@@ -143,7 +143,7 @@ func controlledShiftSwapIntent(
     case .apply:
         .apply(
             requestId: controlledShiftSwapRequestId(suffix),
-            candidateShiftId: controlledCandidateShiftId(suffix)
+            candidate: ShiftSwapCandidate(userId: "candidate", shiftId: controlledCandidateShiftId(suffix))
         )
     }
 }
@@ -378,7 +378,8 @@ func startControlledPublicMutation(
     case .cancel:
         return viewModel.startCancellingShiftSwapRequest(requestId: requestId)
     case .apply:
-        viewModel.confirmShiftSwapRequest(requestId: requestId, candidateShiftId: candidateShiftId)
+        let candidate = ShiftSwapCandidate(userId: "candidate", shiftId: candidateShiftId)
+        viewModel.confirmShiftSwapRequest(requestId: requestId, candidate: candidate)
     }
     return viewModel.shiftSwapMutationTask
 }

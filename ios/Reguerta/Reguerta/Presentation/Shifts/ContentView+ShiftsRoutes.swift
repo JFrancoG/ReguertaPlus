@@ -19,30 +19,34 @@ private struct IncomingShiftSwapOption: Identifiable {
 }
 
 struct ShiftsRouteView: View {
+    @Environment(\.scenePhase) private var scenePhase
     let tokens: ReguertaDesignTokens
     let viewModel: ShiftsFeatureViewModel
     var onOpenCoverage: () -> Void = {}
     let onStartSwapRequestForShift: (String) -> Void
-
+    let onRespondToSwap: (String, String, ShiftSwapResponseStatus) -> Void
+    let onConfirmSwap: (String, ShiftSwapCandidate) -> Void
+    let onCancelSwap: (String) -> Void
     private var shiftSwapCopy: ShiftSwapCopy {
         .localized
     }
 
     var body: some View {
+        let activity = viewModel.shiftSwapActivityBeforeDeadlines
         ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: tokens.spacing.lg) {
                 if viewModel.coverage.isEnabled {
                     reguertaButton("coverage.title", variant: .secondary, fullWidth: true, action: onOpenCoverage)
                         .accessibilityIdentifier("shifts.coverage")
                 }
-                if viewModel.hasVisibleShiftSwapActivity {
-                    ShiftSwapRequestsCardView(
-                        tokens: tokens,
-                        viewModel: viewModel,
-                        shiftSwapCopy: shiftSwapCopy
-                    )
+                if activity.incoming.isEmpty && activity.availableResponses.isEmpty {
+                    shiftSwapRequestsSection(activity)
+                } else {
+                    let currentSecond = Date(timeIntervalSince1970: Date.now.timeIntervalSince1970.rounded(.down))
+                    TimelineView(.periodic(from: currentSecond, by: 1)) { _ in
+                        shiftSwapRequestsSection(viewModel.applyingShiftSwapDeadlines(to: activity))
+                    }
                 }
-
                 if !viewModel.shiftsFeed.isEmpty {
                     MyNextShiftsSectionView(tokens: tokens, viewModel: viewModel)
                 }
@@ -58,6 +62,24 @@ struct ShiftsRouteView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .task { await viewModel.coverage.refreshAccess() }
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            viewModel.recomputeNextShifts()
+        }
+    }
+
+    @ViewBuilder private func shiftSwapRequestsSection(_ activity: VisibleShiftSwapActivity) -> some View {
+        if activity.hasCardContent {
+            ShiftSwapRequestsSectionView(
+                tokens: tokens,
+                viewModel: viewModel,
+                shiftSwapCopy: shiftSwapCopy,
+                onRespondToSwap: onRespondToSwap,
+                onConfirmSwap: onConfirmSwap,
+                onCancelSwap: onCancelSwap,
+                activity: activity
+            )
+        }
     }
 }
 
@@ -175,21 +197,47 @@ private struct ShiftBoardSectionView: View {
             .accessibilityLabel(localizedKey(AccessL10nKey.shifts))
 
             if viewModel.isLoadingShifts {
+                let messageKey = viewModel.shiftsFeed.isEmpty
+                    ? AccessL10nKey.shiftsLoading : AccessL10nKey.shiftsRefreshing
                 reguertaCard {
-                    Text(localizedKey(AccessL10nKey.shiftsLoading))
+                    Text(localizedKey(messageKey))
                         .font(tokens.typography.bodySecondary)
                 }
-            } else if viewModel.visibleShifts.isEmpty {
+            } else if let failure = viewModel.shiftsLoadFailure {
+                let requestIDs = failure.acknowledgedRequestIDs
+                let acknowledgedActionTitleKey: String? = if requestIDs.isEmpty {
+                    nil
+                } else if requestIDs.contains(where: { viewModel.shiftSwapAcknowledgements[$0] == .cancel }) {
+                    "coverage.status_cancelled"
+                } else {
+                    AccessL10nKey.shiftSwapRequestResponseRecordedTitle
+                }
+                ShiftBoardLoadFailureCard(
+                    showsPreviouslyLoadedShifts: !viewModel.visibleShifts.isEmpty,
+                    acknowledgedActionTitleKey: acknowledgedActionTitleKey
+                ) {
+                    guard viewModel.hasShiftsLoadFailure, !viewModel.isLoadingShifts else { return }
+                    viewModel.requestShiftBoardRefresh()
+                }
+            }
+            if !viewModel.visibleShifts.isEmpty {
+                boardScroll
+            } else if !viewModel.isLoadingShifts && !viewModel.hasShiftsLoadFailure {
                 reguertaCard {
-                    Text(localizedKey(AccessL10nKey.shiftsEmptyState))
+                    Text(localizedKey(emptyMessageKey))
                         .font(tokens.typography.bodySecondary)
                         .foregroundStyle(tokens.colors.textSecondary)
                 }
-            } else {
-                boardScroll
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var emptyMessageKey: String {
+        switch viewModel.selectedShiftSegment {
+        case .delivery: AccessL10nKey.shiftsEmptyDelivery
+        case .market: AccessL10nKey.shiftsEmptyMarket
+        }
     }
 
     private var boardScroll: some View {
@@ -239,15 +287,17 @@ private struct ShiftBoardSectionView: View {
     }
 }
 
-private struct ShiftSwapRequestsCardView: View {
+private struct ShiftSwapRequestsSectionView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .body) private var requesterActionWidth: CGFloat = 140
+
     let tokens: ReguertaDesignTokens
     let viewModel: ShiftsFeatureViewModel
     let shiftSwapCopy: ShiftSwapCopy
-
-    private var activity: VisibleShiftSwapActivity {
-        viewModel.visibleShiftSwapActivity
-    }
-
+    let onRespondToSwap: (String, String, ShiftSwapResponseStatus) -> Void
+    let onConfirmSwap: (String, ShiftSwapCandidate) -> Void
+    let onCancelSwap: (String) -> Void
+    let activity: VisibleShiftSwapActivity
     private var incomingOptions: [IncomingShiftSwapOption] {
         activity.incoming.map { request, candidate in
             IncomingShiftSwapOption(request: request, candidate: candidate)
@@ -255,51 +305,39 @@ private struct ShiftSwapRequestsCardView: View {
     }
 
     var body: some View {
-        if activity.hasContent {
-            reguertaCard {
-                VStack(alignment: .leading, spacing: tokens.spacing.md) {
-                    shiftsSectionHeading(Text(shiftSwapCopy.requestsTitle), tokens: tokens)
-                    Text(shiftSwapCopy.requestsSubtitle)
-                        .font(tokens.typography.bodySecondary)
-                        .foregroundStyle(tokens.colors.textSecondary)
-
-                    if !incomingOptions.isEmpty {
-                        incomingSection
-                    }
-                    if !activity.availableResponses.isEmpty {
-                        availableResponsesSection
-                    }
-                    if !activity.outgoing.isEmpty {
-                        outgoingSection
-                    }
-                    if !activity.history.isEmpty {
-                        historySection
-                    }
-                }
-            }
+        VStack(alignment: .leading, spacing: tokens.spacing.md) {
+            shiftsSectionHeading(Text(shiftSwapCopy.requestsTitle), tokens: tokens)
+            Text(shiftSwapCopy.requestsSubtitle)
+                .font(tokens.typography.bodySecondary)
+                .foregroundStyle(tokens.colors.textSecondary)
+            incomingSection
+            availableResponsesSection
+            outgoingSection
+            historySection
         }
     }
 
     private var incomingSection: some View {
-        VStack(alignment: .leading, spacing: tokens.spacing.sm) {
-            Text(shiftSwapCopy.incoming)
-                .font(tokens.typography.label.weight(.semibold))
-                .foregroundStyle(tokens.colors.actionPrimary)
-            ForEach(incomingOptions) { option in
-                incomingRow(option.request, candidate: option.candidate)
-            }
+        ShiftSwapRequestCategory(
+            title: shiftSwapCopy.incoming,
+            items: incomingOptions,
+            id: \.id,
+            regularCardWidth: 240
+        ) { option in
+            incomingRow(option.request, candidate: option.candidate)
         }
     }
 
     private func incomingRow(_ request: ShiftSwapRequest, candidate: ShiftSwapCandidate) -> some View {
         let requestedShift = viewModel.shiftsFeed.first(where: { $0.id == request.requestedShiftId })
         let candidateShift = viewModel.shiftsFeed.first(where: { $0.id == candidate.shiftId })
-
         return VStack(alignment: .leading, spacing: tokens.spacing.xs) {
-            Text(shiftSwapCopy.requestedBy(viewModel.displayNameForSwap(request.requesterUserId)))
+            Text(viewModel.displayNameForSwap(request.requesterUserId))
                 .font(tokens.typography.body.weight(.semibold))
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
             Text(
-                shiftSwapCopy.shift(
+                shiftSwapCopy.requesterShift(
                     requestedShift.map { viewModel.shiftSwapDisplayLabel($0, memberId: request.requesterUserId) } ??
                         request.requestedShiftId
                 )
@@ -315,143 +353,147 @@ private struct ShiftSwapRequestsCardView: View {
             Text(shiftSwapCopy.reason(request.reason.isEmpty ? shiftSwapCopy.noReason : request.reason))
                 .font(tokens.typography.label)
                 .foregroundStyle(tokens.colors.textSecondary)
-            HStack(spacing: tokens.spacing.sm) {
-                reguertaButton(
-                    LocalizedStringKey(shiftSwapCopy.acceptShort),
-                    isEnabled: viewModel.canSubmitShiftSwapRequestMutation(for: request.id),
-                    fullWidth: false
-                ) {
-                    viewModel.acceptShiftSwapRequest(requestId: request.id, candidateShiftId: candidate.shiftId)
-                }
-                reguertaButton(
-                    LocalizedStringKey(shiftSwapCopy.rejectShort),
-                    variant: .text,
-                    isEnabled: viewModel.canSubmitShiftSwapRequestMutation(for: request.id),
-                    fullWidth: false
-                ) {
-                    viewModel.rejectShiftSwapRequest(requestId: request.id, candidateShiftId: candidate.shiftId)
-                }
-            }
+            incomingResponseActions(request, candidate: candidate)
         }
-        .padding(tokens.spacing.sm)
-        .background(tokens.colors.surfaceSecondary)
-        .clipShape(RoundedRectangle(cornerRadius: tokens.radius.sm))
+    }
+
+    private func incomingResponseActions(_ request: ShiftSwapRequest, candidate: ShiftSwapCandidate) -> some View {
+        ShiftSwapIncomingActions(
+            canRespond: viewModel.canSubmitShiftSwapRequestMutation(for: request.id),
+            sendingResponse: viewModel.sendingShiftSwapResponse(requestId: request.id, candidate: candidate),
+            acceptTitle: shiftSwapCopy.acceptShort,
+            rejectTitle: shiftSwapCopy.rejectShort
+        ) {
+            onRespondToSwap(request.id, candidate.shiftId, .available)
+        } onReject: {
+            onRespondToSwap(request.id, candidate.shiftId, .unavailable)
+        }
     }
 
     private var availableResponsesSection: some View {
-        VStack(alignment: .leading, spacing: tokens.spacing.sm) {
-            Text(shiftSwapCopy.responses)
-                .font(tokens.typography.label.weight(.semibold))
-                .foregroundStyle(tokens.colors.actionPrimary)
-            ForEach(activity.availableResponses, id: \.id) { item in
-                let request = item.request
-                let candidate = item.candidate
-                let requestedShift = viewModel.shiftsFeed.first(where: { $0.id == request.requestedShiftId })
-                let candidateShift = viewModel.shiftsFeed.first(where: { $0.id == candidate.shiftId })
+        ShiftSwapRequestCategory(
+            title: shiftSwapCopy.responses,
+            items: activity.availableResponses,
+            id: \.id,
+            regularCardWidth: 240
+        ) { item in
+            let request = item.request
+            let candidate = item.candidate
+            let requestedShift = viewModel.shiftsFeed.first(where: { $0.id == request.requestedShiftId })
+            let candidateShift = viewModel.shiftsFeed.first(where: { $0.id == candidate.shiftId })
+            let isConfirming = viewModel.isConfirmingShiftSwap(requestId: request.id, candidate: candidate)
+            let confirmTitleKey = isConfirming
+                ? AccessL10nKey.shiftSwapRequestActionConfirming : AccessL10nKey.commonActionConfirm
+            let confirmAccessibilityLabel = isConfirming
+                ? l10n(AccessL10nKey.shiftSwapRequestActionConfirmingChange) : shiftSwapCopy.confirm
+            let confirmHorizontalPadding = isConfirming ? tokens.spacing.xs : tokens.spacing.md
 
-                VStack(alignment: .leading, spacing: tokens.spacing.xs) {
-                    Text(viewModel.displayNameForSwap(candidate.userId))
-                        .font(tokens.typography.body.weight(.semibold))
-                    Text(
-                        shiftSwapCopy.confirmBeforeAfter(
-                            requestedShift.map {
-                                viewModel.shiftSwapDisplayLabel($0, memberId: request.requesterUserId)
-                            } ?? request.requestedShiftId,
-                            candidateShift.map {
-                                viewModel.shiftSwapDisplayLabel($0, memberId: candidate.userId)
-                            } ?? candidate.shiftId
-                        )
+            VStack(alignment: .leading, spacing: tokens.spacing.xs) {
+                Text(viewModel.displayNameForSwap(candidate.userId))
+                    .font(tokens.typography.body.weight(.semibold))
+                Text(
+                    shiftSwapCopy.confirmBeforeAfter(
+                        requestedShift.map {
+                            viewModel.shiftSwapDisplayLabel($0, memberId: request.requesterUserId)
+                        } ?? request.requestedShiftId,
+                        candidateShift.map {
+                            viewModel.shiftSwapDisplayLabel($0, memberId: candidate.userId)
+                        } ?? candidate.shiftId
                     )
-                    .font(tokens.typography.label)
-                    reguertaButton(
-                        LocalizedStringKey(shiftSwapCopy.confirm),
-                        isEnabled: viewModel.canSubmitShiftSwapRequestMutation(for: request.id),
-                        fullWidth: false
-                    ) {
-                        viewModel.confirmShiftSwapRequest(requestId: request.id, candidateShiftId: candidate.shiftId)
-                    }
+                )
+                .font(tokens.typography.label)
+                .fixedSize(horizontal: false, vertical: true)
+                reguertaButton(
+                    LocalizedStringKey(confirmTitleKey),
+                    isEnabled: viewModel.canSubmitShiftSwapRequestMutation(for: request.id),
+                    horizontalContentPadding: confirmHorizontalPadding,
+                    cornerRadius: isConfirming && dynamicTypeSize.isAccessibilitySize ? tokens.radius.lg : nil,
+                    disabledBackgroundColor: isConfirming ? tokens.colors.disabledActionBackground : nil
+                ) {
+                    onConfirmSwap(request.id, candidate)
                 }
-                .padding(tokens.spacing.sm)
-                .background(tokens.colors.surfaceSecondary)
-                .clipShape(RoundedRectangle(cornerRadius: tokens.radius.sm))
+                .accessibilityLabel(Text(confirmAccessibilityLabel))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: requesterActionWidth)
+                .frame(maxWidth: .infinity)
             }
         }
     }
 
     private var outgoingSection: some View {
-        VStack(alignment: .leading, spacing: tokens.spacing.sm) {
-            Text(shiftSwapCopy.outgoing)
-                .font(tokens.typography.label.weight(.semibold))
-                .foregroundStyle(tokens.colors.actionPrimary)
-            ForEach(activity.outgoing) { request in
-                let shift = viewModel.shiftsFeed.first(where: { $0.id == request.requestedShiftId })
+        ShiftSwapRequestCategory(
+            title: shiftSwapCopy.outgoing,
+            items: activity.outgoing,
+            id: \.id,
+            equalizesCardHeights: true
+        ) { request in
+            let shift = viewModel.shiftsFeed.first(where: { $0.id == request.requestedShiftId })
+            let shiftLabel = shift.map { viewModel.shiftSwapDisplayLabel($0, memberId: request.requesterUserId) }
+            let isCancelling = viewModel.cancellingShiftSwapRequestID == request.id
+            let cancelTitleKey = isCancelling
+                ? AccessL10nKey.shiftSwapRequestActionCancelling : AccessL10nKey.commonActionCancel
+            let cancelFormatKey = isCancelling
+                ? AccessL10nKey.shiftSwapRequestFormatCancelling : AccessL10nKey.shiftSwapRequestFormatCancel
+            let cancelAccessibilityLabel = shiftLabel.map {
+                l10n(cancelFormatKey, $0)
+            } ?? (isCancelling ? l10n(cancelTitleKey) : shiftSwapCopy.cancel)
+            let cancelHorizontalPadding = isCancelling && dynamicTypeSize.isAccessibilitySize
+                ? tokens.spacing.xs : tokens.spacing.md
+            let statusBeforeStart = shiftSwapCopy.outgoingStatus(
+                request, viewModel.awaitsEligibleShiftSwapResponse(for: request)
+            )
+            let currentSecond = Date(timeIntervalSince1970: Date.now.timeIntervalSince1970.rounded(.down))
 
-                VStack(alignment: .leading, spacing: tokens.spacing.xs) {
-                    Text(
-                        shift.map { viewModel.shiftSwapDisplayLabel($0, memberId: request.requesterUserId) } ??
-                            request.requestedShiftId
-                    )
-                        .font(tokens.typography.body.weight(.semibold))
-                    Text(shiftSwapCopy.waitingMany(Set(request.candidates.map(\.userId)).count))
+            VStack(alignment: .leading, spacing: tokens.spacing.xs) {
+                Text(shiftLabel ?? request.requestedShiftId)
+                    .font(tokens.typography.body.weight(.semibold))
+                TimelineView(.periodic(from: currentSecond, by: 1)) { _ in
+                    let status = viewModel.showsRequestedShiftPassedStatus(for: request)
+                        ? l10n(AccessL10nKey.shiftSwapRequestedShiftPassedTitle) : statusBeforeStart
+                    Text(status)
                         .font(tokens.typography.label)
                         .foregroundStyle(tokens.colors.textSecondary)
-                    reguertaButton(
-                        LocalizedStringKey(shiftSwapCopy.cancel),
-                        variant: .text,
-                        isEnabled: viewModel.canSubmitShiftSwapRequestMutation(for: request.id),
-                        fullWidth: false
-                    ) {
-                        _ = viewModel.startCancellingShiftSwapRequest(requestId: request.id)
-                    }
                 }
-                .padding(tokens.spacing.sm)
-                .background(tokens.colors.surfaceSecondary)
-                .clipShape(RoundedRectangle(cornerRadius: tokens.radius.sm))
+                .frame(maxHeight: activity.outgoing.count > 1 ? .infinity : nil, alignment: .topLeading)
+                reguertaButton(
+                    LocalizedStringKey(cancelTitleKey),
+                    variant: .secondary,
+                    isEnabled: viewModel.canSubmitShiftSwapRequestMutation(for: request.id),
+                    horizontalContentPadding: cancelHorizontalPadding,
+                    cornerRadius: dynamicTypeSize.isAccessibilitySize ? tokens.radius.lg : nil,
+                    disabledBackgroundColor: tokens.colors.disabledActionBackground
+                ) {
+                    onCancelSwap(request.id)
+                }
+                .accessibilityLabel(Text(cancelAccessibilityLabel))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: requesterActionWidth)
+                .frame(maxWidth: .infinity)
             }
         }
     }
 
     private var historySection: some View {
-        VStack(alignment: .leading, spacing: tokens.spacing.sm) {
-            Text(shiftSwapCopy.history)
-                .font(tokens.typography.label.weight(.semibold))
-                .foregroundStyle(tokens.colors.actionPrimary)
-            ForEach(activity.history) { request in
-                let shift = viewModel.shiftsFeed.first(where: { $0.id == request.requestedShiftId })
+        ShiftSwapRequestCategory(title: shiftSwapCopy.history, items: activity.historyCards, id: \.id) { request in
+            let shift = viewModel.shiftsFeed.first(where: { $0.id == request.requestedShiftId })
+            let requesterName = viewModel.displayNameForSwap(request.requesterUserId)
+            VStack(alignment: .leading, spacing: tokens.spacing.xs) {
+                Text(
+                    shift.map { viewModel.shiftSwapDisplayLabel($0, memberId: request.requesterUserId) } ??
+                        request.requestedShiftId
+                )
+                    .font(tokens.typography.body.weight(.semibold))
+                Text(shiftSwapCopy.requestedBy(requesterName))
+                    .font(tokens.typography.label)
+                Text(shiftSwapCopy.reason(request.reason.isEmpty ? shiftSwapCopy.noReason : request.reason))
+                    .font(tokens.typography.label)
+                    .foregroundStyle(tokens.colors.textSecondary)
+                Text(viewModel.shiftSwapStatusLabel(request.status))
+                    .font(tokens.typography.label)
+                    .foregroundStyle(tokens.colors.actionPrimary)
 
-                VStack(alignment: .leading, spacing: tokens.spacing.xs) {
-                    Text(
-                        shift.map { viewModel.shiftSwapDisplayLabel($0, memberId: request.requesterUserId) } ??
-                            request.requestedShiftId
-                    )
-                        .font(tokens.typography.body.weight(.semibold))
-                    Text(shiftSwapCopy.requestedBy(viewModel.displayNameForSwap(request.requesterUserId)))
-                        .font(tokens.typography.label)
-                    Text(shiftSwapCopy.reason(request.reason.isEmpty ? shiftSwapCopy.noReason : request.reason))
-                        .font(tokens.typography.label)
-                        .foregroundStyle(tokens.colors.textSecondary)
-                    Text(viewModel.shiftSwapStatusLabel(request.status))
-                        .font(tokens.typography.label)
-                        .foregroundStyle(tokens.colors.actionPrimary)
-                    if let selectedUserId = request.selectedCandidateUserId {
-                        Text(shiftSwapCopy.selected(viewModel.displayNameForSwap(selectedUserId)))
-                            .font(tokens.typography.label)
-                            .foregroundStyle(tokens.colors.textSecondary)
-                    }
-                    if request.status == .applied {
-                        reguertaButton(
-                            LocalizedStringKey(shiftSwapCopy.acknowledge),
-                            variant: .text,
-                            fullWidth: false
-                        ) {
-                            viewModel.dismissShiftSwapActivity(requestId: request.id)
-                        }
-                    }
-                }
-                .padding(tokens.spacing.sm)
-                .background(tokens.colors.surfaceSecondary)
-                .clipShape(RoundedRectangle(cornerRadius: tokens.radius.sm))
             }
         }
     }
+
 }

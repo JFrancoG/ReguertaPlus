@@ -26,6 +26,7 @@ import com.reguerta.user.data.access.FirebaseProjectIdProvider
 import com.reguerta.user.data.shiftcoverage.FirebaseShiftCoverageRepository
 import com.reguerta.user.domain.shiftcoverage.ShiftCoverageSession
 import com.reguerta.user.domain.notifications.ShiftNotificationPushReference
+import com.reguerta.user.presentation.shifts.ShiftBoardSegment
 import com.reguerta.user.presentation.shifts.ShiftsRoute
 import com.reguerta.user.ui.theme.ReguertaTheme
 import java.util.Base64
@@ -166,6 +167,7 @@ class CoverageAuthenticatedAcceptanceTest {
                     shifts = emptyList(), shiftSwapRequests = emptyList(), dismissedShiftSwapRequestIds = emptySet(),
                     acknowledgedShiftSwapCreates = emptyMap(), deliveryCalendarOverrides = emptyList(), currentMember = null,
                     members = emptyList(), isLoading = false, isUpdatingShiftSwapRequest = false, nowMillis = 1800000000000,
+                    selectedSegment = ShiftBoardSegment.DELIVERY, onSegmentSelected = {},
                     onRequestShiftSwap = {}, onAcceptShiftSwapRequest = { _, _ -> }, onRejectShiftSwapRequest = { _, _ -> },
                     onCancelShiftSwapRequest = {}, onConfirmShiftSwapRequest = { _, _ -> }, onDismissShiftSwapActivity = {},
                     onOpenCoverage = if (model.isAvailableFor(session)) ({ model.refresh(); opened = true }) else null,

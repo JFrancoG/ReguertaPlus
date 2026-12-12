@@ -11,10 +11,14 @@ import com.reguerta.user.data.firestore.toRepositoryException
 import com.reguerta.user.domain.RepositoryErrorKind
 import com.reguerta.user.domain.RepositoryException
 import com.reguerta.user.domain.shifts.ShiftSwapRequest
+import com.reguerta.user.domain.shifts.ShiftSwapCreateRejected
+import com.reguerta.user.domain.shifts.ShiftSwapApplyRejected
+import com.reguerta.user.domain.shifts.ShiftSwapCancellationRejected
 import com.reguerta.user.domain.shifts.ShiftSwapCandidate
 import com.reguerta.user.domain.shifts.ShiftSwapRequestRepository
 import com.reguerta.user.domain.shifts.ShiftSwapRequestStatus
 import com.reguerta.user.domain.shifts.ShiftSwapResponse
+import com.reguerta.user.domain.shifts.ShiftSwapResponseRejected
 import com.reguerta.user.domain.shifts.ShiftSwapResponseStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -47,6 +51,8 @@ internal class FirestoreShiftSwapRequestRepository(
     override suspend fun createShiftSwapRequest(requestedShiftId: String, reason: String): String =
         try {
             transitionClient.create(requestedShiftId = requestedShiftId, reason = reason)
+        } catch (rejection: ShiftSwapCreateRejected) {
+            throw rejection
         } catch (error: Exception) {
             throw error.toRepositoryException(resource = "shiftSwapRequests.transition")
         }
@@ -62,6 +68,8 @@ internal class FirestoreShiftSwapRequestRepository(
                 candidateShiftId = candidateShiftId,
                 response = response,
             )
+        } catch (rejection: ShiftSwapResponseRejected) {
+            throw rejection
         } catch (error: Exception) {
             throw error.toRepositoryException(resource = "shiftSwapRequests.transition")
         }
@@ -70,6 +78,8 @@ internal class FirestoreShiftSwapRequestRepository(
     override suspend fun cancelShiftSwapRequest(requestId: String) {
         try {
             transitionClient.cancel(requestId)
+        } catch (rejection: ShiftSwapCancellationRejected) {
+            throw rejection
         } catch (error: Exception) {
             throw error.toRepositoryException(resource = "shiftSwapRequests.transition")
         }
@@ -78,6 +88,8 @@ internal class FirestoreShiftSwapRequestRepository(
     override suspend fun applyShiftSwapRequest(requestId: String, candidateShiftId: String) {
         try {
             transitionClient.apply(requestId = requestId, candidateShiftId = candidateShiftId)
+        } catch (rejection: ShiftSwapApplyRejected) {
+            throw rejection
         } catch (error: Exception) {
             throw error.toRepositoryException(resource = "shiftSwapRequests.transition")
         }

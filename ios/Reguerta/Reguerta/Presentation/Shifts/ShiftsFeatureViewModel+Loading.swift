@@ -346,6 +346,8 @@ extension ShiftsFeatureViewModel {
     func resetShifts() {
         resetShiftsFeed()
         dismissedShiftSwapRequestIds = []
+        closedShiftSwapRequests = [:]
+        shiftSwapCandidateExclusions = [:]
         shiftSwapAcknowledgements = [:]
         uncertainShiftSwapMutationIntents = [:]
         shiftSwapDraft = ShiftSwapDraft()
@@ -354,12 +356,14 @@ extension ShiftsFeatureViewModel {
 
     func resetShiftsFeed() {
         invalidateShiftsRefreshOwner()
+        resetShiftSwapSubmissionChecks()
         pendingInitialCalendarHydration = nil
         shiftsFeed = []
         shiftSwapRequests = []
         nextDeliveryShift = nil
         nextMarketShift = nil
         isLoadingShifts = false
+        shiftsLoadFailure = nil
     }
 
     private func resetDeliveryCalendar() {
@@ -374,9 +378,10 @@ extension ShiftsFeatureViewModel {
         pendingShiftPlanningRequest = nil
     }
 
-    func beginShiftsRefreshOperation() -> UInt64 {
+    func beginShiftsRefreshOperation(readBackIDs: Set<String>) -> UInt64 {
         nextShiftsRefreshOperationId += 1
         activeShiftsRefreshOperationId = nextShiftsRefreshOperationId
+        activeShiftsRefreshAcknowledgementIDs = readBackIDs
         isLoadingShifts = true
         return nextShiftsRefreshOperationId
     }
@@ -389,11 +394,13 @@ extension ShiftsFeatureViewModel {
         guard activeShiftsRefreshOperationId == operationId else { return }
         shiftsRefreshTask = nil
         activeShiftsRefreshOperationId = nil
+        activeShiftsRefreshAcknowledgementIDs = []
         isLoadingShifts = false
     }
 
     func invalidateShiftsRefreshOwner() {
         activeShiftsRefreshOperationId = nil
+        activeShiftsRefreshAcknowledgementIDs = []
         shiftsRefreshTask?.cancel()
         shiftsRefreshTask = nil
         isLoadingShifts = false

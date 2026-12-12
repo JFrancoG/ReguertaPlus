@@ -10,8 +10,15 @@ enum ShiftSwapCommand {
 enum ShiftSwapCommandError: Error, Equatable {
     case noCandidates
     case permissionDenied
+    case responseShiftUnavailable
+    case shiftAssignmentsChanged
+    case requestClosed
+    case applyCandidateExpired
+    case applyRequestedShiftPassed
+    case applyParticipantInactive
     case conflict(code: String)
     case unavailable
+    case invalidRequest
     case invalidData
     case unknown
 }

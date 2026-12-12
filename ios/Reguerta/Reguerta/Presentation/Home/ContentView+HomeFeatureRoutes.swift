@@ -1,5 +1,76 @@
 import SwiftUI
 
+private struct ShiftSwapFeedbackDialogCopy {
+    var type: ReguertaDialogType = .info
+    let titleKey: String
+    var messageKey: String?
+    let dismissIdentifier: String
+
+    static func unavailableShift(_ feedback: ShiftSwapRouteFeedback) -> Self {
+        let isResponse = feedback == .responseShiftUnavailable
+        return Self(
+            titleKey: AccessL10nKey.shiftSwapResponseShiftUnavailableTitle,
+            messageKey: isResponse ? AccessL10nKey.shiftSwapResponseShiftUnavailableMessage
+                : AccessL10nKey.shiftSwapApplyAssignmentsChangedMessage,
+            dismissIdentifier: isResponse ? "shifts.swapResponse.shiftUnavailableDismiss"
+                : "shifts.swapApply.assignmentsChangedDismiss"
+        )
+    }
+
+    static func unavailableCandidate(_ feedback: ShiftSwapRouteFeedback) -> Self {
+        Self(
+            titleKey: AccessL10nKey.shiftSwapCandidateUnavailableTitle,
+            messageKey: AccessL10nKey.shiftSwapCandidateUnavailableMessage,
+            dismissIdentifier: feedback == .applyParticipantInactive ? "shifts.swapApply.participantUnavailableDismiss"
+                : "shifts.swapApply.candidateUnavailableDismiss"
+        )
+    }
+
+    static func swapRecovery(_ feedback: ShiftSwapRouteFeedback) -> Self {
+        if case .applyRequestedShiftPassed = feedback {
+            return Self(
+                titleKey: AccessL10nKey.shiftSwapRequestedShiftPassedTitle,
+                messageKey: AccessL10nKey.shiftSwapRequestedShiftPassedMessage,
+                dismissIdentifier: "shifts.swapApply.requestedShiftPassedDismiss"
+            )
+        }
+        if case .applyCandidateExpired(let isDelivery) = feedback {
+            return Self(
+                titleKey: AccessL10nKey.shiftSwapApplyDeadlinePassedTitle,
+                messageKey: isDelivery ? AccessL10nKey.shiftSwapDeliveryDeadlinePassedMessage
+                    : AccessL10nKey.shiftSwapOfferedShiftExpiredMessage,
+                dismissIdentifier: "shifts.swapApply.deadlinePassedDismiss"
+            )
+        }
+        if case .requestClosed(_, let action, let isCancelled) = feedback {
+            let closedMessage = action == .cancel ? AccessL10nKey.shiftSwapCancelClosedMessage
+                : AccessL10nKey.shiftSwapApplyClosedMessage
+            return Self(
+                titleKey: isCancelled ? AccessL10nKey.shiftSwapCancellationConfirmedTitle
+                    : AccessL10nKey.shiftSwapResponseClosedTitle,
+                messageKey: isCancelled ? AccessL10nKey.shiftSwapApplyAlreadyCancelledMessage : closedMessage,
+                dismissIdentifier: action == .cancel ? "shifts.swapCancellation.closedDismiss"
+                    : "shifts.swapApply.closedDismiss"
+            )
+        }
+        return Self(
+            titleKey: AccessL10nKey.shiftSwapApplyUnconfirmedTitle,
+            messageKey: AccessL10nKey.shiftSwapApplyUnconfirmedMessage,
+            dismissIdentifier: "shifts.swapApply.unconfirmedDismiss"
+        )
+    }
+
+    static func recordedResponse(_ response: ShiftSwapResponseStatus) -> Self {
+        Self(
+            titleKey: AccessL10nKey.shiftSwapRequestResponseRecordedTitle,
+            messageKey: response == .available
+                ? AccessL10nKey.shiftSwapRequestResponseRecordedMessage
+                : AccessL10nKey.shiftSwapDeclineRecordedMessage,
+            dismissIdentifier: "shifts.swapResponse.recordedDismiss"
+        )
+    }
+}
+
 extension HomeShellView {
     @ViewBuilder
     var shiftsRoute: some View {
@@ -7,9 +78,17 @@ extension HomeShellView {
             tokens: tokens,
             viewModel: rootViewModel.shiftsViewModel,
             onOpenCoverage: { rootViewModel.homeDestination = .shiftCoverage },
-            onStartSwapRequestForShift: { shiftId in
-                rootViewModel.shiftsViewModel.startCreatingShiftSwap(shiftId: shiftId)
-                rootViewModel.homeDestination = .shiftSwapRequest
+            onStartSwapRequestForShift: rootViewModel.openShiftSwapForm(for:),
+            onRespondToSwap: { requestId, candidateShiftId, response in
+                _ = rootViewModel.startRespondingToShiftSwap(
+                    requestId: requestId, candidateShiftId: candidateShiftId, response: response
+                )
+            },
+            onConfirmSwap: { requestId, candidate in
+                _ = rootViewModel.startApplyingShiftSwap(requestId: requestId, candidate: candidate)
+            },
+            onCancelSwap: { requestId in
+                _ = rootViewModel.startCancellingShiftSwap(requestId: requestId)
             }
         )
     }
@@ -17,19 +96,159 @@ extension HomeShellView {
     var shiftSwapRequestRoute: some View {
         let shiftsViewModel = rootViewModel.shiftsViewModel
         let shift = shiftsViewModel.shiftsFeed.first(where: { $0.id == shiftsViewModel.shiftSwapDraft.shiftId })
-        let shiftDisplayLabel = shift.map {
-            shiftsViewModel.shiftSwapDisplayLabel($0, memberId: $0.assignedUserIds.first ?? $0.helperUserId)
-        } ?? shiftsViewModel.shiftSwapDraft.shiftId
 
         return ShiftSwapRequestRouteView(
             tokens: tokens,
             viewModel: shiftsViewModel,
             shift: shift,
-            shiftDisplayLabel: shiftDisplayLabel,
+            shiftDisplayLabel: shiftSwapDraftDisplayLabel(shift),
             onSave: {
                 _ = rootViewModel.startShiftSwapRequestSave()
             }
         )
+    }
+
+    var shiftSwapSubmissionStatusRoute: some View {
+        let shiftsViewModel = rootViewModel.shiftsViewModel
+        let draft = shiftsViewModel.shiftSwapDraft
+        let shift = shiftsViewModel.shiftsFeed.first { $0.id == draft.shiftId }
+        let copy = ShiftSwapCopy.localized
+        let hasReason = !draft.reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return ShiftSwapSubmissionStatusRouteView(
+            shiftLabel: copy.shift(shiftSwapDraftDisplayLabel(shift)),
+            reason: hasReason ? copy.reason(draft.reason) : nil,
+            status: shiftsViewModel.shiftSwapSubmissionStatus(for: draft.shiftId),
+            canCheck: shiftsViewModel.activeShiftSwapSubmissionCheck == nil
+        ) {
+            _ = shiftsViewModel.requestShiftSwapSubmissionCheck(for: draft.shiftId)
+        }
+    }
+
+    private func shiftSwapDraftDisplayLabel(_ shift: ShiftAssignment?) -> String {
+        let shiftsViewModel = rootViewModel.shiftsViewModel
+        guard let shift else { return shiftsViewModel.shiftSwapDraft.shiftId }
+        return shiftsViewModel.shiftSwapDisplayLabel(shift, memberId: shift.assignedUserIds.first ?? shift.helperUserId)
+    }
+
+    func shiftSwapFeedbackDialog(_ presentation: ShiftSwapRouteFeedbackPresentation) -> some View {
+        let copy = shiftSwapFeedbackCopy(presentation.feedback)
+        let dismiss = { rootViewModel.dismissShiftSwapFeedback(id: presentation.id) }
+        let closeTitle = presentation.feedback.usesCloseAction
+            ? AccessL10nKey.commonClose : AccessL10nKey.shiftSwapRequestActionAcknowledge
+        let close = ReguertaDialogAction(
+            title: l10n(closeTitle),
+            accessibilityIdentifier: copy.dismissIdentifier,
+            action: dismiss
+        )
+        let read = shiftSwapReadAction(presentation)
+        return reguertaDialog(
+            type: copy.type,
+            title: l10n(copy.titleKey),
+            message: copy.messageKey.map { l10n($0) } ?? "",
+            primaryAction: read ?? close,
+            secondaryAction: read == nil ? nil : close,
+            keepsSecondaryActionFirst: read != nil,
+            keepsContentInsideSafeArea: true
+        )
+        .accessibilityAction(.escape, dismiss)
+    }
+
+    private func shiftSwapFeedbackCopy(_ feedback: ShiftSwapRouteFeedback) -> ShiftSwapFeedbackDialogCopy {
+        switch feedback {
+        case .createRejection(let rejection):
+            ShiftSwapFeedbackDialogCopy(
+                type: .error,
+                titleKey: AccessL10nKey.shiftSwapRequestRejectionTitle,
+                messageKey: rejection == .noCandidates
+                    ? AccessL10nKey.shiftSwapRequestRejectionNoCandidates
+                    : AccessL10nKey.shiftSwapRequestRejectionInvalidDetails,
+                dismissIdentifier: "shifts.swapSubmission.rejectionDismiss"
+            )
+        case .cancellationRejection:
+            ShiftSwapFeedbackDialogCopy(
+                type: .error,
+                titleKey: AccessL10nKey.shiftSwapRequestCancellationRejectionTitle,
+                dismissIdentifier: "shifts.swapCancellation.rejectionDismiss"
+            )
+        case .cancellationUnconfirmed:
+            ShiftSwapFeedbackDialogCopy(
+                titleKey: AccessL10nKey.shiftSwapCancellationUnconfirmedTitle,
+                messageKey: AccessL10nKey.shiftSwapCancellationUnconfirmedMessage,
+                dismissIdentifier: "shifts.swapCancellation.unconfirmedDismiss"
+            )
+        case .cancellationConfirmed:
+            ShiftSwapFeedbackDialogCopy(
+                titleKey: AccessL10nKey.shiftSwapCancellationConfirmedTitle,
+                dismissIdentifier: "shifts.swapCancellation.confirmedDismiss"
+            )
+        case .responseClosed:
+            ShiftSwapFeedbackDialogCopy(
+                titleKey: AccessL10nKey.shiftSwapResponseClosedTitle,
+                messageKey: AccessL10nKey.shiftSwapResponseClosedMessage,
+                dismissIdentifier: "shifts.swapResponse.closedDismiss"
+            )
+        case .responseUnconfirmed:
+            ShiftSwapFeedbackDialogCopy(
+                titleKey: AccessL10nKey.shiftSwapResponseUnconfirmedTitle,
+                messageKey: AccessL10nKey.shiftSwapResponseUnconfirmedMessage,
+                dismissIdentifier: "shifts.swapResponse.unconfirmedDismiss"
+            )
+        case .responseRecorded(let response): .recordedResponse(response)
+        case .responseShiftUnavailable, .applyAssignmentsChanged: .unavailableShift(feedback)
+        case .candidateUnavailable, .applyParticipantInactive: .unavailableCandidate(feedback)
+        case .applyRequestedShiftPassed, .applyCandidateExpired, .requestClosed, .applyUnconfirmed:
+            .swapRecovery(feedback)
+        }
+    }
+
+    private func shiftSwapReadAction(_ presentation: ShiftSwapRouteFeedbackPresentation) -> ReguertaDialogAction? {
+        let titleKey: String
+        let identifier: String
+        let isEnabled: Bool
+        switch presentation.feedback {
+        case .cancellationUnconfirmed:
+            titleKey = AccessL10nKey.shiftSwapCancellationUnconfirmedCheck
+            identifier = "shifts.swapCancellation.check"
+            isEnabled = true
+        case .responseClosed:
+            titleKey = "coverage.refresh"
+            identifier = "shifts.swapResponse.closedRefresh"
+            isEnabled = true
+        case .candidateUnavailable:
+            titleKey = "coverage.refresh"
+            identifier = "shifts.swapApply.candidateUnavailableRefresh"
+            isEnabled = !rootViewModel.shiftsViewModel.isLoadingShifts
+        case .responseUnconfirmed:
+            titleKey = AccessL10nKey.shiftSwapCancellationUnconfirmedCheck
+            identifier = "shifts.swapResponse.check"
+            isEnabled = !rootViewModel.shiftsViewModel.isLoadingShifts
+        case .applyUnconfirmed:
+            titleKey = AccessL10nKey.shiftSwapCancellationUnconfirmedCheck
+            identifier = "shifts.swapApply.check"
+            isEnabled = !rootViewModel.shiftsViewModel.isLoadingShifts
+        default:
+            return nil
+        }
+        return ReguertaDialogAction(title: l10n(titleKey), accessibilityIdentifier: identifier, isEnabled: isEnabled) {
+            rootViewModel.refreshAfterShiftSwapFeedback(id: presentation.id)
+        }
+    }
+
+    func appliedShiftSwapFeedbackDialog(_ presentation: AppliedShiftSwapFeedbackPresentation) -> some View {
+        let dismiss = { rootViewModel.dismissAppliedShiftSwapFeedback(presentation) }
+        return reguertaDialog(
+            type: .info,
+            title: l10n(AccessL10nKey.shiftSwapRequestStatusApplied),
+            message: presentation.message,
+            primaryAction: ReguertaDialogAction(
+                title: l10n(AccessL10nKey.shiftSwapRequestActionAcknowledge),
+                accessibilityIdentifier: "shifts.swapApplied.acknowledge",
+                action: dismiss
+            ),
+            keepsContentInsideSafeArea: true
+        )
+        .accessibilityAction(.escape, dismiss)
+        .id(presentation.requestID)
     }
 
     var newsListRoute: some View {

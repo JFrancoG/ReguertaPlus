@@ -38,6 +38,11 @@ enum ShiftSwapAcknowledgement: Equatable, Sendable {
         }
     }
 
+    func resolvesUncertainty(in request: ShiftSwapRequest) -> Bool {
+        guard case .respond(let userId, let shiftId, _) = self else { return isReflected(in: request) }
+        return request.responses.contains { $0.userId == userId && $0.shiftId == shiftId }
+    }
+
     func blocksCreate(for shiftId: String) -> Bool {
         guard case .create(let requestedShiftId) = self else { return false }
         return requestedShiftId == shiftId
@@ -71,10 +76,18 @@ struct VisibleShiftSwapActivity {
     let history: [ShiftSwapRequest]
 
     var hasContent: Bool {
+        hasCardContent || !history.isEmpty
+    }
+
+    var hasCardContent: Bool {
         !incoming.isEmpty ||
             !availableResponses.isEmpty ||
             !outgoing.isEmpty ||
-            !history.isEmpty
+            history.contains { $0.status != .applied }
+    }
+
+    var historyCards: [ShiftSwapRequest] {
+        history.filter { $0.status != .applied }
     }
 }
 
@@ -96,7 +109,9 @@ extension Array where Element == ShiftSwapRequest {
 
     func visibleShiftSwapActivity(
         currentMemberId: String?,
-        dismissedRequestIds: Set<String>
+        dismissedRequestIds: Set<String>,
+        hasAvailableCandidateShift: (ShiftSwapCandidate, String) -> Bool,
+        eligibleApplyCandidates: (ShiftSwapRequest) -> [ShiftSwapCandidate]
     ) -> VisibleShiftSwapActivity {
         guard let currentMemberId else {
             return VisibleShiftSwapActivity(
@@ -111,7 +126,7 @@ extension Array where Element == ShiftSwapRequest {
             request.candidates
                 .filter { $0.userId == currentMemberId }
                 .filter { candidate in
-                    request.status == .open &&
+                    request.status == .open && hasAvailableCandidateShift(candidate, request.id) &&
                         !request.responses.contains {
                             $0.userId == candidate.userId && $0.shiftId == candidate.shiftId
                         }
@@ -120,8 +135,9 @@ extension Array where Element == ShiftSwapRequest {
         }
         let requesterOpen = filter { $0.requesterUserId == currentMemberId && $0.status == .open }
         let availableResponses = requesterOpen.flatMap { request in
-            request.availableResponses.compactMap { response in
-                request.candidates.first {
+            let candidates = eligibleApplyCandidates(request)
+            return request.availableResponses.compactMap { response in
+                candidates.first {
                     $0.userId == response.userId && $0.shiftId == response.shiftId
                 }
                 .map {
@@ -133,7 +149,8 @@ extension Array where Element == ShiftSwapRequest {
                 }
             }
         }
-        let outgoing = requesterOpen.filter { $0.availableResponses.isEmpty }
+        let requestIDsWithOffers = Set(availableResponses.map(\.request.id))
+        let outgoing = requesterOpen.filter { !requestIDsWithOffers.contains($0.id) }
         let history = filter { request in
             request.status != .open && !dismissedRequestIds.contains(request.id)
             && (

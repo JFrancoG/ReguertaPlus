@@ -16,9 +16,11 @@ final class ShiftsFeatureViewModel {
     @ObservationIgnored let environmentProvider: @MainActor () -> ReguertaFirestoreEnvironment
     @ObservationIgnored let shiftsRetrySleeper: @MainActor (Duration) async throws -> Void
     @ObservationIgnored var shiftsRefreshTask: Task<Void, Never>?
+    @ObservationIgnored var activeShiftsRefreshAcknowledgementIDs: Set<String> = []
     @ObservationIgnored var shiftPlanningObservationTask: Task<Void, Never>?
     @ObservationIgnored var selectedShiftPlanningRequestID: String?
     @ObservationIgnored var shiftSwapMutationTask: Task<Bool, Never>?
+    @ObservationIgnored var shiftSwapSubmissionCheckTask: Task<Void, Never>?
     @ObservationIgnored var activeShiftSwapMutationAuthorizationReceipt: ShiftSwapMutationAuthorizationReceipt?
     @ObservationIgnored var activeShiftSwapMutationIntent: ShiftSwapMutationIntent?
     @ObservationIgnored var activeShiftSwapMutationDidStartTransition = false
@@ -35,8 +37,12 @@ final class ShiftsFeatureViewModel {
     var shiftsFeed: [ShiftAssignment] = []
     var shiftSwapRequests: [ShiftSwapRequest] = []
     var dismissedShiftSwapRequestIds = Set<String>()
+    var closedShiftSwapRequests: [String: ShiftSwapClosedRequestResolution] = [:]
+    var shiftSwapCandidateExclusions: [String: Set<ShiftSwapCandidateExclusion>] = [:]
     var shiftSwapAcknowledgements: [String: ShiftSwapAcknowledgement] = [:]
     var uncertainShiftSwapMutationIntents: [ShiftSwapMutationUncertaintyKey: ShiftSwapMutationUncertaintyReceipt] = [:]
+    var activeShiftSwapSubmissionCheck: ShiftSwapSubmissionCheck?
+    var shiftSwapSubmissionCheckResults: [UInt64: ShiftSwapSubmissionStatus] = [:]
     var shiftSwapDraft = ShiftSwapDraft()
     var selectedShiftSegment: ShiftBoardSegment = .delivery
     var nextDeliveryShift: ShiftAssignment?
@@ -44,6 +50,7 @@ final class ShiftsFeatureViewModel {
     var defaultDeliveryDayOfWeek: DeliveryWeekday?
     var deliveryCalendarOverrides: [DeliveryCalendarOverride] = []
     var isLoadingShifts = false
+    var shiftsLoadFailure: ShiftsFeedLoadFailure?
     var isLoadingDeliveryCalendar = false
     var isSavingDeliveryCalendar = false
     var isSubmittingShiftPlanningRequest = false
@@ -75,6 +82,8 @@ final class ShiftsFeatureViewModel {
     var acknowledgedShiftSwapRequestIds: Set<String> {
         Set(shiftSwapAcknowledgements.keys)
     }
+
+    var hasShiftsLoadFailure: Bool { shiftsLoadFailure != nil }
 
     var deliveryShifts: [ShiftAssignment] {
         shiftsFeed
@@ -166,6 +175,7 @@ final class ShiftsFeatureViewModel {
         shiftsRefreshTask?.cancel()
         shiftPlanningObservationTask?.cancel()
         shiftSwapMutationTask?.cancel()
+        shiftSwapSubmissionCheckTask?.cancel()
     }
 
     struct SessionContext {

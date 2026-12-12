@@ -33,13 +33,17 @@ import com.reguerta.user.domain.products.ProductRepository
 import com.reguerta.user.domain.shifts.ShiftPlanningRequest
 import com.reguerta.user.domain.shifts.ShiftPlanningRequestRepository
 import com.reguerta.user.domain.shifts.ShiftRepository
+import com.reguerta.user.domain.shifts.ShiftSwapCandidate
 import com.reguerta.user.domain.shifts.ShiftSwapRequestRepository
+import com.reguerta.user.domain.shifts.ShiftSwapResponseRejection
 import com.reguerta.user.domain.shifts.ShiftSwapResponseStatus
 import com.reguerta.user.presentation.auth.SessionAuthActions
 import com.reguerta.user.presentation.auth.clearCommunitySessionState
 import com.reguerta.user.presentation.bylaws.SessionBylawsActions
 import com.reguerta.user.presentation.products.SessionProductActions
 import com.reguerta.user.presentation.shifts.SessionShiftActions
+import com.reguerta.user.presentation.shifts.ShiftSwapApplyFeedback
+import com.reguerta.user.presentation.shifts.ShiftSwapCancellationFailure
 import com.reguerta.user.presentation.users.SessionMemberActions
 import kotlinx.coroutines.flow.MutableSharedFlow
 import com.reguerta.user.presentation.shiftcoverage.coverageSession
@@ -252,14 +256,16 @@ class SessionViewModel internal constructor(
                 dismissedShiftSwapRequestIds = emptySet(),
                 acknowledgedShiftSwapRequestIds = emptySet(),
                 acknowledgedShiftSwapCreates = emptyMap(),
+                shiftSwapSubmissions = emptyMap(),
                 shiftSwapDraft = ShiftSwapDraft(),
+                shiftSwapCreateRejection = null,
                 nextDeliveryShift = null,
                 nextMarketShift = null,
                 isLoadingShifts = false,
+                hasShiftsLoadFailure = false,
                 isLoadingDeliveryCalendar = false,
                 isSavingDeliveryCalendar = false,
                 isSubmittingShiftPlanningRequest = false,
-                isSavingShiftSwapRequest = false,
                 isUpdatingShiftSwapRequest = false,
             )
         }
@@ -287,14 +293,16 @@ class SessionViewModel internal constructor(
                 dismissedShiftSwapRequestIds = emptySet(),
                 acknowledgedShiftSwapRequestIds = emptySet(),
                 acknowledgedShiftSwapCreates = emptyMap(),
+                shiftSwapSubmissions = emptyMap(),
                 shiftSwapDraft = ShiftSwapDraft(),
+                shiftSwapCreateRejection = null,
                 nextDeliveryShift = null,
                 nextMarketShift = null,
                 isLoadingShifts = false,
+                hasShiftsLoadFailure = false,
                 isLoadingDeliveryCalendar = false,
                 isSavingDeliveryCalendar = false,
                 isSubmittingShiftPlanningRequest = false,
-                isSavingShiftSwapRequest = false,
                 isUpdatingShiftSwapRequest = false,
             )
         }
@@ -322,9 +330,13 @@ class SessionViewModel internal constructor(
         setNowOverrideMillis(shiftedMillis)
     }
 
-    fun dismissShiftSwapActivity(requestId: String) {
-        _uiState.update {
-            it.copy(dismissedShiftSwapRequestIds = it.dismissedShiftSwapRequestIds + requestId)
+    fun dismissShiftSwapActivity(requestId: String, expectedSessionEpoch: Long) {
+        _uiState.update { state ->
+            if (state.sessionEpoch == expectedSessionEpoch && state.mode is SessionMode.Authorized) {
+                state.copy(dismissedShiftSwapRequestIds = state.dismissedShiftSwapRequestIds + requestId)
+            } else {
+                state
+            }
         }
     }
 
@@ -421,13 +433,19 @@ class SessionViewModel internal constructor(
 
     fun dismissBylawsAnswerNotice(notice: BylawsAnswerNotice) = bylawsActions.dismissBylawsAnswerNotice(notice)
 
-    fun startCreatingShiftSwap(shiftId: String) = formActions.startCreatingShiftSwap(shiftId)
+    fun startCreatingShiftSwap(shiftId: String, expectedSessionEpoch: Long) =
+        formActions.startCreatingShiftSwap(shiftId, expectedSessionEpoch)
 
     fun clearShiftSwapDraft() = formActions.clearShiftSwapDraft()
+
+    fun dismissShiftSwapCreateRejection(id: Long) = formActions.dismissShiftSwapCreateRejection(id)
 
     fun refreshSharedProfiles() = communityActions.refreshSharedProfiles()
 
     fun refreshShifts() = shiftActions.refreshShifts()
+
+    fun refreshShiftBoard(reuseInFlightRead: Boolean = false, retryOnFailure: Boolean = true) =
+        shiftActions.refreshShiftBoard(reuseInFlightRead, retryOnFailure)
 
     fun refreshDeliveryCalendar() = shiftActions.refreshDeliveryCalendar()
 
@@ -492,16 +510,33 @@ class SessionViewModel internal constructor(
 
     fun saveShiftSwapRequest(onSuccess: () -> Unit = {}) = shiftActions.saveShiftSwapRequest(onSuccess)
 
-    fun acceptShiftSwapRequest(requestId: String, candidateShiftId: String) =
-        shiftActions.acceptShiftSwapRequest(requestId, candidateShiftId)
+    fun checkShiftSwapSubmission(shiftId: String, receiptId: Long) =
+        shiftActions.checkShiftSwapSubmission(shiftId, receiptId)
 
-    fun rejectShiftSwapRequest(requestId: String, candidateShiftId: String) =
-        shiftActions.rejectShiftSwapRequest(requestId, candidateShiftId)
+    internal fun acceptShiftSwapRequest(
+        requestId: String,
+        candidateShiftId: String,
+        onResponseRejected: (ShiftSwapResponseRejection) -> Unit,
+        onUnconfirmed: (ShiftSwapAvailabilityCheck) -> Unit,
+        onAcknowledged: () -> Unit,
+    ) = shiftActions.acceptShiftSwapRequest(requestId, candidateShiftId, onResponseRejected, onUnconfirmed, onAcknowledged)
 
-    fun cancelShiftSwapRequest(requestId: String) = shiftActions.cancelShiftSwapRequest(requestId)
+    internal fun rejectShiftSwapRequest(
+        requestId: String,
+        candidateShiftId: String,
+        onResponseRejected: (ShiftSwapResponseRejection) -> Unit,
+        onUnconfirmed: (ShiftSwapAvailabilityCheck) -> Unit,
+    ) = shiftActions.rejectShiftSwapRequest(requestId, candidateShiftId, onResponseRejected, onUnconfirmed)
 
-    fun confirmShiftSwapRequest(requestId: String, candidateShiftId: String) =
-        shiftActions.confirmShiftSwapRequest(requestId, candidateShiftId)
+    internal fun cancelShiftSwapRequest(requestId: String, onFailure: (ShiftSwapCancellationFailure) -> Unit) =
+        shiftActions.cancelShiftSwapRequest(requestId, onFailure)
+
+    internal fun confirmShiftSwapRequest(
+        requestId: String,
+        candidate: ShiftSwapCandidate,
+        onUnconfirmed: () -> Unit,
+        onApplyFeedback: (ShiftSwapApplyFeedback) -> Unit,
+    ) = shiftActions.confirmShiftSwapRequest(requestId, candidate, onUnconfirmed, onApplyFeedback)
 
     fun askBylawsQuestion() = bylawsActions.askBylawsQuestion()
 

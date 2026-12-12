@@ -91,7 +91,18 @@ struct AdaptiveOperationsRoutesPreview: View {
             ShiftsRouteView(
                 tokens: matrix.tokens,
                 viewModel: fixture.shiftsViewModel,
-                onStartSwapRequestForShift: { _ in }
+                onStartSwapRequestForShift: { _ in },
+                onRespondToSwap: { requestId, candidateShiftId, response in
+                    _ = fixture.shiftsViewModel.respondToShiftSwapRequest(
+                        requestId: requestId, candidateShiftId: candidateShiftId, responseStatus: response
+                    )
+                },
+                onConfirmSwap: { requestId, candidate in
+                    fixture.shiftsViewModel.confirmShiftSwapRequest(requestId: requestId, candidate: candidate)
+                },
+                onCancelSwap: { requestId in
+                    _ = fixture.shiftsViewModel.startCancellingShiftSwapRequest(requestId: requestId)
+                }
             )
 
         case .settings:

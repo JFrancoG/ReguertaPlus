@@ -12,6 +12,9 @@ struct MainView: View {
         let rootViewModel = appEnvironment.accessRootViewModel
         let sessionViewModel = appEnvironment.sessionViewModel
         let feedbackCenter = appEnvironment.feedbackCenter
+        let hidesGlobalFeedback = rootViewModel.shellState.currentRoute == .splash
+            || rootViewModel.visibleShiftSwapFeedback?.feedback.hidesGlobalFeedback == true
+            || rootViewModel.visibleAppliedShiftSwapFeedback != nil
         let pendingPushReference = appEnvironment.shiftNotificationPushOpenStore.pendingReference
         let pushOpenTaskID = ShiftNotificationPushOpenTaskID(
             eventID: pendingPushReference?.eventID,
@@ -37,7 +40,7 @@ struct MainView: View {
             GlobalFeedbackRouteView(
                 tokens: tokens,
                 isVoiceOverEnabled: isVoiceOverEnabled,
-                messageKey: rootViewModel.shellState.currentRoute == .splash ? nil : feedbackCenter.messageKey,
+                messageKey: hidesGlobalFeedback ? nil : feedbackCenter.messageKey,
                 dismissTitle: LocalizedStringKey(AccessL10nKey.dismissMessage)
             ) { feedbackKey in
                 if feedbackCenter.messageKey == feedbackKey {

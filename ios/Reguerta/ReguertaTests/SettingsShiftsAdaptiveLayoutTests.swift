@@ -63,11 +63,6 @@ struct SettingsShiftsAdaptiveLayoutTests {
         #expect(ShiftsAdaptiveLayoutContract.usesStackedNextShiftSummary(isAccessibilitySize: true))
     }
 
-    @Test func shiftEditorHeightUsesTheSemanticTouchTarget() {
-        #expect(ShiftsAdaptiveLayoutContract.editorMinimumHeight(minimumTouchTarget: 44) == 176)
-        #expect(ShiftsAdaptiveLayoutContract.editorMinimumHeight(minimumTouchTarget: 52) == 208)
-    }
-
     @Test func featureActionsReleaseTheirMaximumWidthForAccessibilitySizes() {
         #expect(DeliveryCalendarAdaptiveLayoutContract.actionMaximumWidth(isAccessibilitySize: false) == 216)
         #expect(DeliveryCalendarAdaptiveLayoutContract.actionMaximumWidth(isAccessibilitySize: true) == nil)

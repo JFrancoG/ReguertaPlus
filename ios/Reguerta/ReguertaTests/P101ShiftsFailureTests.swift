@@ -286,7 +286,7 @@ struct P101ShiftsFailureTests {
         #expect(viewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackShiftSwapUnavailable)
     }
 
-    @Test func confirmedSwapUpdateSuppressesRetryWhenReadBackFails() async {
+    @Test func confirmedCancellationBlocksResendingWhenReadBackFails() async {
         let requester = shiftMember(id: "requester", displayName: "Rosa")
         let request = shiftSwapRequest(
             id: "swap_1",
@@ -311,7 +311,8 @@ struct P101ShiftsFailureTests {
         #expect(viewModel.hasVisibleShiftSwapActivity == false)
         #expect(viewModel.isUpdatingShiftSwapRequest == false)
         #expect(repository.transitionCount == 1)
-        #expect(viewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackUnableLoadData)
+        #expect(viewModel.shiftsLoadFailure == .acknowledgedReadBack(requestIDs: [request.id]))
+        #expect(viewModel.feedbackCenter.messageKey == nil)
 
         _ = await awaitShiftSwapCancellation(requestId: request.id, in: viewModel)
         #expect(repository.transitionCount == 1)

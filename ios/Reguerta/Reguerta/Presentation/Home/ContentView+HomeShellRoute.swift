@@ -15,6 +15,9 @@ extension HomeShellView {
 
     @ViewBuilder
     private func homeRoute(containerWidth: CGFloat) -> some View {
+        let swapFeedback = rootViewModel.visibleShiftSwapFeedback
+        let appliedSwapFeedback = rootViewModel.visibleAppliedShiftSwapFeedback
+        let showsSwapDialog = swapFeedback != nil || appliedSwapFeedback != nil
         let drawerWidth = HomeShellLayoutContract.drawerWidth(
             containerWidth: containerWidth,
             minimumEdgeReveal: tokens.layout.minimumTouchTarget
@@ -29,6 +32,16 @@ extension HomeShellView {
             viewModel: rootViewModel.bylawsViewModel,
             isActive: rootViewModel.isHomeRoute && rootViewModel.homeDestination == .bylaws
         )
+        .allowsHitTesting(!showsSwapDialog)
+        .disabled(showsSwapDialog)
+        .accessibilityHidden(showsSwapDialog)
+        .overlay {
+            if let swapFeedback {
+                shiftSwapFeedbackDialog(swapFeedback)
+            } else if let appliedSwapFeedback {
+                appliedShiftSwapFeedbackDialog(appliedSwapFeedback)
+            }
+        }
     }
 
     private func homeScaffold(drawerWidth: CGFloat) -> some View {

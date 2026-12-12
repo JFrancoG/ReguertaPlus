@@ -3,6 +3,11 @@ enum ShiftSwapMutationUncertaintyKey: Hashable {
     case request(requestId: String)
 }
 
+enum ShiftSwapCreateRejection: Equatable {
+    case noCandidates
+    case invalidDetails
+}
+
 struct ShiftSwapMutationUncertaintyReceipt {
     let operationId: UInt64
     let intent: ShiftSwapMutationIntent
@@ -11,6 +16,8 @@ struct ShiftSwapMutationUncertaintyReceipt {
 struct ShiftSwapMutationReceipts {
     let acknowledgements: [String: ShiftSwapAcknowledgement]
     let uncertainties: [ShiftSwapMutationUncertaintyKey: ShiftSwapMutationUncertaintyReceipt]
+    let candidateExclusions: [String: Set<ShiftSwapCandidateExclusion>]
+    let closedRequests: [String: ShiftSwapClosedRequestResolution]
 }
 
 enum ShiftSwapMutationIntent {
@@ -22,7 +29,7 @@ enum ShiftSwapMutationIntent {
         response: ShiftSwapResponseStatus
     )
     case cancel(requestId: String)
-    case apply(requestId: String, candidateShiftId: String)
+    case apply(requestId: String, candidate: ShiftSwapCandidate)
 
     var command: ShiftSwapCommand {
         switch self {
@@ -32,8 +39,8 @@ enum ShiftSwapMutationIntent {
             .respond(requestId: requestId, candidateShiftId: candidateShiftId, response: response)
         case .cancel(let requestId):
             .cancel(requestId: requestId)
-        case .apply(let requestId, let candidateShiftId):
-            .apply(requestId: requestId, candidateShiftId: candidateShiftId)
+        case .apply(let requestId, let candidate):
+            .apply(requestId: requestId, candidateShiftId: candidate.shiftId)
         }
     }
 
@@ -69,13 +76,17 @@ extension ShiftsFeatureViewModel {
     var shiftSwapMutationReceipts: ShiftSwapMutationReceipts {
         ShiftSwapMutationReceipts(
             acknowledgements: shiftSwapAcknowledgements,
-            uncertainties: uncertainShiftSwapMutationIntents
+            uncertainties: uncertainShiftSwapMutationIntents,
+            candidateExclusions: shiftSwapCandidateExclusions,
+            closedRequests: closedShiftSwapRequests
         )
     }
 
     func restoreShiftSwapMutationReceipts(_ receipts: ShiftSwapMutationReceipts) {
         shiftSwapAcknowledgements = receipts.acknowledgements
         uncertainShiftSwapMutationIntents = receipts.uncertainties
+        shiftSwapCandidateExclusions = receipts.candidateExclusions
+        closedShiftSwapRequests = receipts.closedRequests
     }
 
     func resetForShiftSwapBoundary(preserving receipts: ShiftSwapMutationReceipts, sameScope: Bool) {
@@ -85,11 +96,17 @@ extension ShiftsFeatureViewModel {
         restoreShiftSwapMutationReceipts(receipts)
     }
 
-    func startShiftSwapMutation(_ intent: ShiftSwapMutationIntent, context: SessionContext) -> Task<Bool, Never>? {
+    func startShiftSwapMutation(
+        _ intent: ShiftSwapMutationIntent,
+        context: SessionContext,
+        reportsUncertainCreateInline: Bool = false,
+        failureHandler: ShiftSwapFailureHandler? = nil
+    ) -> Task<Bool, Never>? {
         guard activeShiftSwapMutationOperationId == nil,
               shiftSwapMutationTask == nil,
               pendingShiftSwapAuthorizationBoundaryReceipt == nil,
               uncertainShiftSwapMutationIntents[intent.uncertaintyKey] == nil,
+              !blocksClosedShiftSwapMutation(intent.uncertaintyKey),
               !isSavingShiftSwapRequest,
               !isUpdatingShiftSwapRequest,
               handledShiftSwapAuthorizationBoundaryRevision ==
@@ -115,7 +132,9 @@ extension ShiftsFeatureViewModel {
             repository: shiftSwapRequestRepository,
             context: context,
             operationId: operationId,
-            intent: intent
+            intent: intent,
+            reportsUncertainCreateInline: reportsUncertainCreateInline,
+            failureHandler: failureHandler
         )
         let mutationTask = Task<Bool, Never> { @MainActor in
             await owner.run()
@@ -237,20 +256,26 @@ extension ShiftsFeatureViewModel {
         if case .create(let submission) = intent, shiftSwapDraft == submission.draft {
             shiftSwapDraft = ShiftSwapDraft()
         }
-        requestShiftSwapMutationReadBack()
+        let presentation = readBackPresentation(for: result.requestId, intent: intent)
+        requestShiftSwapMutationReadBack(failurePresentation: presentation)
     }
 
-    func recordUncertainShiftSwapMutation(_ intent: ShiftSwapMutationIntent, operationId: UInt64) {
+    func recordUncertainShiftSwapMutation(
+        _ intent: ShiftSwapMutationIntent,
+        operationId: UInt64,
+        reportsReadBackInline: Bool = false
+    ) {
         uncertainShiftSwapMutationIntents[intent.uncertaintyKey] = ShiftSwapMutationUncertaintyReceipt(
             operationId: operationId,
             intent: intent
         )
-        requestShiftSwapMutationReadBack()
+        let reportsFailureInline = intent.isCreate || reportsReadBackInline
+        requestShiftSwapMutationReadBack(failurePresentation: reportsFailureInline ? .inline : .global)
     }
 
-    private func requestShiftSwapMutationReadBack() {
+    private func requestShiftSwapMutationReadBack(failurePresentation: ShiftsFeedFailurePresentation = .global) {
         guard authorizedSessionContext != nil else { return }
-        requestShiftsRefresh()
+        requestShiftsRefresh(failurePresentation: failurePresentation)
     }
 
     func reconcileUncertainShiftSwapMutation(with requests: [ShiftSwapRequest]) {
@@ -261,19 +286,21 @@ extension ShiftsFeatureViewModel {
                 return true
             case .respond(let requestId, _, _, _), .cancel(let requestId), .apply(let requestId, _):
                 guard let request = requests.first(where: { $0.id == requestId }) else { return true }
-                return request.status == .open && !receipt.intent.acknowledgement().isReflected(in: request)
+                return request.status == .open && !receipt.intent.acknowledgement().resolvesUncertainty(in: request)
             }
         }
     }
 
     func canSubmitShiftSwapCreate(for requestedShiftId: String) -> Bool {
-        canEnterShiftSwapMutationLane &&
-            !requestedShiftId.isEmpty &&
-            uncertainShiftSwapMutationIntents[.create(requestedShiftId: requestedShiftId)] == nil
+        let key = ShiftSwapMutationUncertaintyKey.create(requestedShiftId: requestedShiftId)
+        guard canEnterShiftSwapMutationLane,
+              !requestedShiftId.isEmpty, uncertainShiftSwapMutationIntents[key] == nil else { return false }
+        guard let shift = shiftsFeed.first(where: { $0.id == requestedShiftId }) else { return true }
+        return !hasEffectiveShiftStarted(shift)
     }
 
     func canSubmitShiftSwapRequestMutation(for requestId: String) -> Bool {
-        canEnterShiftSwapMutationLane &&
+        canEnterShiftSwapMutationLane && closedShiftSwapRequests[requestId] == nil &&
             uncertainShiftSwapMutationIntents[.request(requestId: requestId)] == nil
     }
 
@@ -293,25 +320,6 @@ extension ShiftsFeatureViewModel {
               let operationId = activeShiftSwapMutationOperationId,
               let intent = activeShiftSwapMutationIntent else { return nil }
         return ShiftSwapMutationUncertaintyReceipt(operationId: operationId, intent: intent)
-    }
-
-    func showShiftSwapError(_ error: any Error) {
-        let messageKey: String
-        switch error as? ShiftSwapCommandError {
-        case .noCandidates:
-            messageKey = AccessL10nKey.feedbackShiftSwapNoCandidates
-        case .permissionDenied:
-            messageKey = AccessL10nKey.feedbackShiftSwapPermissionDenied
-        case .conflict:
-            messageKey = AccessL10nKey.feedbackShiftSwapConflict
-        case .unavailable:
-            messageKey = AccessL10nKey.feedbackShiftSwapUnavailable
-        case .invalidData:
-            messageKey = AccessL10nKey.feedbackShiftSwapInvalidData
-        case .unknown, .none:
-            messageKey = AccessL10nKey.feedbackUnableSaveChanges
-        }
-        feedbackCenter.show(messageKey)
     }
 
     /// Swap commands remain valid across role-only drift.
@@ -366,19 +374,27 @@ private final class ShiftSwapMutationOwner {
     private let context: ShiftsFeatureViewModel.SessionContext
     private let operationId: UInt64
     private let intent: ShiftSwapMutationIntent
+    private let timedTargets: [ShiftSwapTimedTarget]
+    private let reportsUncertainCreateInline: Bool
+    private let failureHandler: ShiftSwapFailureHandler?
 
     init(
         viewModel: ShiftsFeatureViewModel,
         repository: any ShiftSwapRequestRepository,
         context: ShiftsFeatureViewModel.SessionContext,
         operationId: UInt64,
-        intent: ShiftSwapMutationIntent
+        intent: ShiftSwapMutationIntent,
+        reportsUncertainCreateInline: Bool,
+        failureHandler: ShiftSwapFailureHandler?
     ) {
         self.viewModel = viewModel
         self.repository = repository
         self.context = context
         self.operationId = operationId
         self.intent = intent
+        self.timedTargets = viewModel.shiftSwapTimedTargets(for: intent)
+        self.reportsUncertainCreateInline = reportsUncertainCreateInline
+        self.failureHandler = failureHandler
     }
 
     func run() async -> Bool {
@@ -387,6 +403,9 @@ private final class ShiftSwapMutationOwner {
         do {
             try Task.checkCancellation()
             guard viewModel?.isCurrentShiftSwapMutation(operationId, context: context) == true else { return false }
+            guard viewModel?.canDispatchSwap(intent, targets: timedTargets, handler: failureHandler) == true else {
+                return false
+            }
             guard viewModel?.markShiftSwapTransitionStarted(operationId) == true else { return false }
             didStartTransition = true
             let result = try await repository.transition(intent.command, environment: context.environment)
@@ -409,26 +428,68 @@ private final class ShiftSwapMutationOwner {
 
     private func handleTransitionFailure(_ error: any Error) -> Bool {
         guard let viewModel else { return false }
+        let isDefinitiveFailure = (error as? ShiftSwapCommandError)?.isDefinitive == true
         guard viewModel.isCurrentShiftSwapMutation(operationId, context: context) else {
-            if isDefinitiveShiftSwapFailure(error) {
+            if isDefinitiveFailure {
                 viewModel.discardDefinitivelyResolvedShiftSwapMutation(operationId, intent: intent)
             }
             return false
         }
-        if Task.isCancelled || !isDefinitiveShiftSwapFailure(error) {
-            viewModel.recordUncertainShiftSwapMutation(intent, operationId: operationId)
+        if Task.isCancelled || !isDefinitiveFailure {
+            let reportsReadBackInline = switch (intent, failureHandler) {
+            case (.cancel, .cancel): !Task.isCancelled
+            case (.respond, .response), (.apply, .apply):
+                !Task.isCancelled && (error as? ShiftSwapCommandError)?.isUnconfirmed == true
+            default: false
+            }
+            viewModel.recordUncertainShiftSwapMutation(
+                intent,
+                operationId: operationId,
+                reportsReadBackInline: reportsReadBackInline
+            )
+            if intent.isCreate, reportsUncertainCreateInline { return false }
         }
         guard !Task.isCancelled else { return false }
-        viewModel.showShiftSwapError(error)
+        presentTransitionFailure(error, isDefinitiveFailure: isDefinitiveFailure, in: viewModel)
         return false
     }
 
-    private func isDefinitiveShiftSwapFailure(_ error: any Error) -> Bool {
-        switch error as? ShiftSwapCommandError {
-        case .noCandidates, .permissionDenied, .conflict:
-            true
-        case .unavailable, .invalidData, .unknown, .none:
-            false
+    private func presentTransitionFailure(
+        _ error: any Error,
+        isDefinitiveFailure: Bool,
+        in viewModel: ShiftsFeatureViewModel
+    ) {
+        let commandError = error as? ShiftSwapCommandError
+        if case .apply(let requestID, let candidate) = intent, let rejection = commandError?.applyOfferRejection {
+            viewModel.handleRejectedSwapOffer(
+                candidate, requestID: requestID, reason: rejection, handler: failureHandler
+            )
+            return
+        }
+        switch (intent, failureHandler) {
+        case (.create, .create(let present)) where isDefinitiveFailure:
+            present(commandError == .noCandidates ? .noCandidates : .invalidDetails)
+        case (.apply(let requestID, _), _) where commandError == .requestClosed,
+             (.cancel(let requestID), _) where commandError == .requestClosed:
+            viewModel.handleClosedShiftSwapRequest(requestID: requestID, handler: failureHandler)
+        case (.cancel, .cancel(let present)):
+            present(isDefinitiveFailure ? .rejected : .unconfirmed)
+        case (.respond, _) where commandError == .responseShiftUnavailable,
+             (.apply, _) where commandError == .shiftAssignmentsChanged:
+            viewModel.handleUnavailableSwapShift(intent, handler: failureHandler)
+        case (.respond, .response(let present))
+            where commandError == .conflict(code: "shift_swap_closed"):
+            present(.closed)
+        case (.respond, .response(let present))
+            where commandError?.isUnconfirmed == true:
+            present(.unconfirmed)
+        case (.apply, .apply(_, let present))
+            where commandError == .conflict(code: "available_response_required"):
+            present(.candidateUnavailable)
+        case (.apply, .apply(_, let present)) where commandError?.isUnconfirmed == true:
+            present(.unconfirmed(operationID: operationId))
+        default:
+            viewModel.showShiftSwapError(error)
         }
     }
 }

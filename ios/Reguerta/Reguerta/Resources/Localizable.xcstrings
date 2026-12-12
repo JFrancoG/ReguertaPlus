@@ -11101,13 +11101,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "It will be sent to members with future %@ shifts."
+            "value" : "The request will be sent to members with upcoming %@ shifts."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Se enviará a los socios con turnos futuros de %@."
+            "value" : "La solicitud se enviará a socios con turnos futuros de %@."
           }
         }
       }
@@ -11118,13 +11118,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Swap your shift on %@ with the shift on %@."
+            "value" : "Swap\ntheir shift on %2$@\nwith your shift on %1$@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Cambiar tu turno del %@ por el turno del %@."
+            "value" : "Intercambiar\nsu turno del %2$@\ncon tu turno del %1$@"
           }
         }
       }
@@ -11135,13 +11135,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Your shift to swap: %@"
+            "value" : "Your shift: %@"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Tu turno para intercambiar: %@"
+            "value" : "Tu turno: %@"
           }
         }
       }
@@ -11176,23 +11176,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Solicita: %@"
-          }
-        }
-      }
-    },
-    "shift_swap_request.format.selected" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Confirmed with: %@"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cambio confirmado con: %@"
           }
         }
       }
@@ -11322,13 +11305,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Respond if you can cover shifts or confirm which accepted offer you want to apply."
+            "value" : "Reply to requests or confirm who you want to swap shifts with."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Responde si puedes cubrir turnos ajenos o confirma con quién haces el intercambio."
+            "value" : "Responde a las solicitudes o confirma con quién quieres intercambiar tu turno."
           }
         }
       }
@@ -11362,41 +11345,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pueden cubrirlo"
-          }
-        }
-      }
-    },
-    "shift_swap_request.scope.delivery" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "delivery"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "reparto"
-          }
-        }
-      }
-    },
-    "shift_swap_request.scope.market" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "market"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "mercado"
+            "value" : "Socios disponibles"
           }
         }
       }
@@ -11407,13 +11356,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask to swap your shift for another member’s shift. You choose which available member to swap with and confirm the exchange."
+            "value" : "Ask other members to swap. If anyone offers, you choose who to swap with."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pide intercambiar tu turno por el de otro socio. Tú eliges con quién confirmar el cambio entre quienes se ofrezcan."
+            "value" : "Pide un cambio a otros socios. Si alguno se ofrece, tú eliges con quién cambiar el turno."
           }
         }
       }
@@ -11441,13 +11390,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Applied"
+            "value" : "Swap confirmed"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Aplicada"
+            "value" : "Cambio confirmado"
           }
         }
       }
@@ -11503,23 +11452,6 @@
         }
       }
     },
-    "shifts.empty_state" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "There are no shifts scheduled yet."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Todavía no hay turnos planificados."
-          }
-        }
-      }
-    },
     "shifts.helper.format" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -11550,6 +11482,990 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Consulta el tablón global de turnos en orden cronológico."
+          }
+        }
+      }
+    },
+    "coverage.admin_spacing_refresh_failure" : {
+      "comment" : "The administration list needs a new read after an acknowledged spacing authorization.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not refresh the list"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo actualizar la lista"
+          }
+        }
+      }
+    },
+    "shift_swap_request.action.cancelling" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelling…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelando…"
+          }
+        }
+      }
+    },
+    "shift_swap_request.action.confirming" : {
+      "comment" : "Title of the disabled shift exchange button while the confirmation is being sent.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirming…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmando…"
+          }
+        }
+      }
+    },
+    "shift_swap_request.action.confirming_change" : {
+      "comment" : "VoiceOver label of the disabled confirmation button while the shift exchange is being sent.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirming change"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Confirmando cambio"
+          }
+        }
+      }
+    },
+    "shift_swap_request.action.response_sending" : {
+      "comment" : "Title of the pressed availability button while its response to a shift-swap request is being sent.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviando…"
+          }
+        }
+      }
+    },
+    "shift_swap_request.action.response_sending_accessibility" : {
+      "comment" : "VoiceOver label of the pressed availability button while its response is being sent.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sending response"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviando respuesta"
+          }
+        }
+      }
+    },
+    "shift_swap_request.apply_assignments_changed.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "One of the shift assignments has changed. This swap can no longer be confirmed."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ha cambiado la asignación de uno de los turnos. Este cambio ya no se puede confirmar."
+          }
+        }
+      }
+    },
+    "shift_swap_request.apply_closed.cancelled_message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The swap request had already been cancelled."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La solicitud de cambio ya se había cancelado."
+          }
+        }
+      }
+    },
+    "shift_swap_request.apply_closed.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This swap request can no longer be confirmed."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta solicitud de cambio ya no se puede confirmar."
+          }
+        }
+      }
+    },
+    "shift_swap_request.apply_deadline_passed.delivery_message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To confirm a Delivery swap, the offered shift must be at least 14 days away."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Para confirmar un cambio de Reparto, deben faltar al menos 14 días para el turno ofrecido."
+          }
+        }
+      }
+    },
+    "shift_swap_request.apply_deadline_passed.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The offered shift is no longer available for this swap."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El turno ofrecido ya no está disponible para este cambio."
+          }
+        }
+      }
+    },
+    "shift_swap_request.apply_deadline_passed.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Swap deadline passed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turno fuera de plazo"
+          }
+        }
+      }
+    },
+    "shift_swap_request.apply_unconfirmed.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check whether the shift swap was applied."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprueba si se aplicó el cambio de turno."
+          }
+        }
+      }
+    },
+    "shift_swap_request.apply_unconfirmed.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't confirm the swap"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo confirmar el cambio"
+          }
+        }
+      }
+    },
+    "shift_swap_request.cancellation_closed.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This swap request can no longer be cancelled."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta solicitud de cambio ya no se puede cancelar."
+          }
+        }
+      }
+    },
+    "shift_swap_request.cancellation_rejection.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not cancel the shift swap request"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo cancelar la solicitud de cambio"
+          }
+        }
+      }
+    },
+    "shift_swap_request.cancellation_unconfirmed.check" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobar"
+          }
+        }
+      }
+    },
+    "shift_swap_request.cancellation_unconfirmed.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check the status of the request."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprueba el estado de la solicitud."
+          }
+        }
+      }
+    },
+    "shift_swap_request.cancellation_unconfirmed.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not confirm the cancellation"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo confirmar la cancelación"
+          }
+        }
+      }
+    },
+    "shift_swap_request.candidate_unavailable.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The selected member is no longer available for this swap."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "La persona elegida ya no está disponible para este cambio."
+          }
+        }
+      }
+    },
+    "shift_swap_request.candidate_unavailable.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Member no longer available"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Socio no disponible"
+          }
+        }
+      }
+    },
+    "shift_swap_request.format.cancel" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancel request for %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelar solicitud del %@"
+          }
+        }
+      }
+    },
+    "shift_swap_request.format.cancelling" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelling request for %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelando solicitud del %@"
+          }
+        }
+      }
+    },
+    "shift_swap_request.format.requester_shift" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Their shift: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Su turno: %@"
+          }
+        }
+      }
+    },
+    "shift_swap_request.history.new_shift" : {
+      "comment" : "New shift date shown to one of the two members who exchanged shifts.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your new shift: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu nuevo turno: %@"
+          }
+        }
+      }
+    },
+    "shift_swap_request.history.others_swapped" : {
+      "comment" : "Final swap shown to an unselected candidate. Arguments are the requester's name and the selected member's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ and %2$@ swapped their shifts."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%1$@ y %2$@ intercambiaron sus turnos."
+          }
+        }
+      }
+    },
+    "shift_swap_request.history.own_swap" : {
+      "comment" : "Final swap shown to one of the members who exchanged shifts. The argument is the other member's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You swapped your shift with %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Intercambiaste tu turno con %@."
+          }
+        }
+      }
+    },
+    "shift_swap_request.no_members_available" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No members are available"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay socios disponibles"
+          }
+        }
+      }
+    },
+    "shift_swap_request.rejection.invalid_details" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check the shift details before trying again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Revisa los datos del turno antes de volver a intentarlo."
+          }
+        }
+      }
+    },
+    "shift_swap_request.rejection.no_candidates" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There are no longer any members available to swap this shift."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya no hay socios disponibles para cambiar este turno."
+          }
+        }
+      }
+    },
+    "shift_swap_request.rejection.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not send the request"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo enviar la solicitud"
+          }
+        }
+      }
+    },
+    "shift_swap_request.requested_shift_passed.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can no longer confirm the swap for that shift."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ya no puedes confirmar el cambio para ese turno."
+          }
+        }
+      }
+    },
+    "shift_swap_request.requested_shift_passed.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The shift has passed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El turno ya ha pasado"
+          }
+        }
+      }
+    },
+    "shift_swap_request.response_closed.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This shift swap request is no longer accepting responses."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta solicitud de cambio ya no admite respuestas."
+          }
+        }
+      }
+    },
+    "shift_swap_request.response_closed.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request closed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solicitud cerrada"
+          }
+        }
+      }
+    },
+    "shift_swap_request.response_recorded.decline_message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You said you can’t swap shifts."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Has indicado que no puedes hacer el cambio de turno."
+          }
+        }
+      }
+    },
+    "shift_swap_request.response_recorded.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The swap is pending until the member who requested it confirms it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El cambio queda pendiente hasta que la persona que lo solicitó lo confirme."
+          }
+        }
+      }
+    },
+    "shift_swap_request.response_recorded.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Response recorded"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Respuesta registrada"
+          }
+        }
+      }
+    },
+    "shift_swap_request.response_shift_unavailable.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your shift is no longer available for this swap request."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tu turno ya no está disponible para esta solicitud de cambio."
+          }
+        }
+      }
+    },
+    "shift_swap_request.response_shift_unavailable.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Shift unavailable"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turno no disponible"
+          }
+        }
+      }
+    },
+    "shift_swap_request.response_unconfirmed.message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check whether your response was recorded."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprueba si se registró tu respuesta."
+          }
+        }
+      }
+    },
+    "shift_swap_request.response_unconfirmed.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't confirm your response"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo confirmar la respuesta"
+          }
+        }
+      }
+    },
+    "shift_swap_request.waiting_one" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent to 1 member. Waiting for a response."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enviada a 1 socio. Esperando respuesta."
+          }
+        }
+      }
+    },
+    "shifts.board_load_failure" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not load shifts"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron cargar los turnos"
+          }
+        }
+      }
+    },
+    "shifts.board_previously_loaded" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Showing the previously loaded shifts"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Se muestran los últimos turnos cargados"
+          }
+        }
+      }
+    },
+    "shifts.board_refresh_failure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not refresh shifts"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron actualizar los turnos"
+          }
+        }
+      }
+    },
+    "shifts.empty_delivery" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Delivery shifts are scheduled yet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todavía no hay turnos de Reparto planificados."
+          }
+        }
+      }
+    },
+    "shifts.empty_market" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No Market shifts are scheduled yet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Todavía no hay turnos de Mercado planificados."
+          }
+        }
+      }
+    },
+    "shifts.refreshing" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Refreshing shifts…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Actualizando turnos…"
+          }
+        }
+      }
+    },
+    "shifts.swap_submission.check" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check submission"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobar envío"
+          }
+        }
+      }
+    },
+    "shifts.swap_submission.checking" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Checking…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprobando…"
+          }
+        }
+      }
+    },
+    "shifts.swap_submission.failed" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not check the submission. Try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo comprobar el envío. Inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "shifts.swap_submission.found" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There is an open request for this shift."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hay una solicitud abierta para este turno."
+          }
+        }
+      }
+    },
+    "shifts.swap_submission.found_title" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request found"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Solicitud encontrada"
+          }
+        }
+      }
+    },
+    "shifts.swap_submission.hint" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Check whether a request already appears for this shift."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comprueba si ya aparece una solicitud para este turno."
+          }
+        }
+      }
+    },
+    "shifts.swap_submission.not_found" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No open request appears for this shift yet."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aún no aparece ninguna solicitud abierta para este turno."
+          }
+        }
+      }
+    },
+    "shifts.swap_submission.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Request status"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Estado de la solicitud"
+          }
+        }
+      }
+    },
+    "shifts.swap_submission.view_status" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "View status"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ver estado"
           }
         }
       }

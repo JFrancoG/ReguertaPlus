@@ -1,5 +1,23 @@
 package com.reguerta.user.presentation.home
 
+import com.reguerta.user.presentation.shifts.ShiftSwapRequestStatusRoute
+import com.reguerta.user.presentation.shifts.ShiftBoardSegment
+import com.reguerta.user.presentation.shifts.ShiftSwapActionFeedback
+import com.reguerta.user.presentation.shifts.ShiftSwapApplyFeedback
+import com.reguerta.user.presentation.shifts.ShiftSwapCancellationFailure
+import com.reguerta.user.presentation.root.AcknowledgedShiftSwapReadback
+import com.reguerta.user.presentation.root.ShiftSwapApplication
+import com.reguerta.user.presentation.root.ShiftSwapAvailabilityCheck
+import com.reguerta.user.presentation.root.ShiftSwapResponseInFlight
+import com.reguerta.user.presentation.root.ShiftSwapTarget
+import com.reguerta.user.presentation.root.ShiftSwapCreateRejection
+import com.reguerta.user.presentation.root.ShiftSwapSubmission
+import com.reguerta.user.presentation.root.ShiftSwapSubmissionStatus
+import com.reguerta.user.domain.shifts.ShiftSwapCandidate
+import com.reguerta.user.domain.shifts.ShiftSwapResponseRejection
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.key
 import com.reguerta.user.presentation.bylaws.BylawsRoute
 import com.reguerta.user.presentation.news.NewsEditorRoute
 import com.reguerta.user.presentation.news.NewsFeedRoute
@@ -157,8 +175,14 @@ internal fun HomeRoute(
     defaultDeliveryDayOfWeek: DeliveryWeekday?,
     shiftSwapRequests: List<ShiftSwapRequest>,
     dismissedShiftSwapRequestIds: Set<String>,
+    pendingShiftSwapAvailabilityChecks: Set<ShiftSwapAvailabilityCheck> = emptySet(),
+    ineligibleShiftSwapTargets: Set<ShiftSwapTarget> = emptySet(),
+    closedShiftSwapRequestIds: Set<String> = emptySet(),
+    pendingShiftSwapApplicationChecks: Set<String> = emptySet(),
     acknowledgedShiftSwapCreates: Map<String, String>,
+    shiftSwapSubmissions: Map<String, ShiftSwapSubmission>,
     shiftSwapDraft: ShiftSwapDraft,
+    shiftSwapCreateRejection: ShiftSwapCreateRejection?,
     bylawsQueryInput: String,
     bylawsAssistantCapability: BylawsAssistantCapability,
     bylawsAnswerResult: BylawsAnswerResult?,
@@ -183,6 +207,8 @@ internal fun HomeRoute(
     isUploadingSharedProfileImage: Boolean,
     isDeletingSharedProfile: Boolean,
     isLoadingShifts: Boolean,
+    hasShiftsLoadFailure: Boolean,
+    shiftSwapReadbackFailure: AcknowledgedShiftSwapReadback? = null,
     isLoadingDeliveryCalendar: Boolean,
     isSavingDeliveryCalendar: Boolean,
     isSubmittingShiftPlanningRequest: Boolean,
@@ -192,6 +218,9 @@ internal fun HomeRoute(
     isRefreshingShiftsAfterActivation: Boolean,
     isSavingShiftSwapRequest: Boolean,
     isUpdatingShiftSwapRequest: Boolean,
+    cancellingShiftSwapRequestId: String?,
+    confirmingShiftSwapApplication: ShiftSwapApplication? = null,
+    sendingShiftSwapResponse: ShiftSwapResponseInFlight? = null,
     isAskingBylaws: Boolean,
     nowOverrideMillis: Long?,
     onAppAppearanceChanged: (AppAppearance) -> Unit,
@@ -245,19 +274,21 @@ internal fun HomeRoute(
     onClearNewsEditorIfCurrent: (EditorConfirmationIdentity) -> Boolean,
     onClearNotificationEditorIfCurrent: (EditorConfirmationIdentity) -> Boolean,
     onClearProductEditor: () -> Unit,
-    onStartCreatingShiftSwap: (String) -> Unit,
+    onStartCreatingShiftSwap: (String, Long) -> Boolean,
     onClearShiftSwapDraft: () -> Unit,
+    onDismissShiftSwapCreateRejection: (Long) -> Unit,
     onSaveShiftSwapRequest: (onSuccess: () -> Unit) -> Unit,
-    onAcceptShiftSwapRequest: (String, String) -> Unit,
-    onRejectShiftSwapRequest: (String, String) -> Unit,
-    onCancelShiftSwapRequest: (String) -> Unit,
-    onConfirmShiftSwapRequest: (String, String) -> Unit,
+    onCheckShiftSwapSubmission: (String, Long) -> Unit,
+    onAcceptShiftSwapRequest: (String, String, (ShiftSwapResponseRejection) -> Unit, (ShiftSwapAvailabilityCheck) -> Unit, () -> Unit) -> Unit,
+    onRejectShiftSwapRequest: (String, String, (ShiftSwapResponseRejection) -> Unit, (ShiftSwapAvailabilityCheck) -> Unit) -> Unit,
+    onCancelShiftSwapRequest: (String, (ShiftSwapCancellationFailure) -> Unit) -> Unit,
+    onConfirmShiftSwapRequest: (String, ShiftSwapCandidate, () -> Unit, (ShiftSwapApplyFeedback) -> Unit) -> Unit,
     onAskBylawsQuestion: () -> Unit,
     onPrepareBylawsModel: () -> Unit,
     onClearBylawsResult: () -> Unit,
-    onDismissShiftSwapActivity: (String) -> Unit,
     onSaveSharedProfile: (onSuccess: () -> Unit) -> Unit,
     onDeleteSharedProfile: (onSuccess: () -> Unit) -> Unit,
+    onDismissShiftSwapActivity: (String, Long) -> Unit,
     onSaveDeliveryCalendarOverride: (String, DeliveryWeekday, String, onSuccess: () -> Unit) -> Unit,
     onSubmitShiftPlanningRequest: (Int, Int, onSuccess: () -> Unit) -> Unit,
     onStageShiftPlanningPreview: (onSuccess: () -> Unit) -> Unit,
@@ -265,6 +296,7 @@ internal fun HomeRoute(
     onValidateMyOrderFreshnessReceipt: (Long?) -> Boolean,
     onOpenProducts: () -> Unit,
     onOpenShifts: () -> Unit,
+    onRefreshShiftBoard: (reuseInFlightRead: Boolean, retryOnFailure: Boolean) -> Unit,
     onImpersonateMember: (String) -> Unit,
     onClearImpersonation: () -> Unit,
     onSetNowOverrideMillis: (Long?) -> Unit,
@@ -285,6 +317,8 @@ internal fun HomeRoute(
     var currentDestination by rememberSaveable(stateSaver = HomeDestinationSaver) {
         mutableStateOf(HomeDestination.DASHBOARD)
     }
+    var shiftSwapStatusShiftId by rememberSaveable { mutableStateOf<String?>(null) }
+    val shiftSwapStatusSubmission = shiftSwapStatusShiftId?.let(shiftSwapSubmissions::get)
     var pendingSavedNewsId by remember { mutableStateOf<String?>(null) }
     var pendingSavedNewsWasNew by remember { mutableStateOf(false) }
     var pendingSavedNewsEditorGeneration by remember { mutableStateOf<Long?>(null) }
@@ -308,6 +342,15 @@ internal fun HomeRoute(
         is SessionMode.Unauthorized,
             -> null
     }
+    val shiftBoardSegment = rememberShiftBoardSegment(member?.id, sessionEpoch)
+    var shiftBoardVisit by remember(member?.id, sessionEpoch) { mutableStateOf(HomeRouteVisit()) }
+    val shiftsVisit = shiftBoardVisit
+    DisposableEffect(shiftsVisit) {
+        onDispose { shiftsVisit.isActive = false }
+    }
+    fun isCurrentShiftsVisit(): Boolean =
+        shiftsVisit.isActive && shiftBoardVisit === shiftsVisit && currentDestination == HomeDestination.SHIFTS
+
     val currentSharedProfile = sharedProfiles.firstOrNull { profile -> profile.userId == member?.id }
     val effectiveNowMillis = nowOverrideMillis ?: System.currentTimeMillis()
 
@@ -385,6 +428,14 @@ internal fun HomeRoute(
 
     fun navigateHome(destination: HomeDestination, openingNotificationEventId: String? = null) {
         val previousDestination = currentDestination
+        if (previousDestination == HomeDestination.SHIFTS && previousDestination != destination) {
+            shiftsVisit.isActive = false
+            shiftBoardVisit = HomeRouteVisit()
+        }
+        if (previousDestination == HomeDestination.SHIFT_SWAP_REQUEST && destination != HomeDestination.SHIFT_SWAP_REQUEST) {
+            shiftSwapStatusShiftId = null
+            onClearShiftSwapDraft()
+        }
         if (previousDestination == HomeDestination.NOTIFICATIONS && destination != HomeDestination.NOTIFICATIONS) {
             onMarkVisibleNotificationsReadOnExit()
         }
@@ -419,17 +470,25 @@ internal fun HomeRoute(
         } else if (destination == HomeDestination.USERS) {
             onRefreshMembers()
         } else if (destination == HomeDestination.SHIFTS) {
-            onRefreshShifts()
+            onRefreshShiftBoard(false, true)
             coverageModel?.refreshAvailability()
         } else if (destination == HomeDestination.SHIFT_COVERAGE) {
             coverageModel?.bindSession(coverageSession)
             if (openingNotificationEventId == null) coverageModel?.refresh()
-        } else if (destination == HomeDestination.SHIFT_SWAP_REQUEST) {
+        } else if (destination == HomeDestination.SHIFT_SWAP_REQUEST && shiftSwapStatusShiftId == null) {
             onRefreshShifts()
         } else if (destination == HomeDestination.ADMIN_BROADCAST) {
             onStartCreatingNotification()
         } else if (destination == HomeDestination.SETTINGS) {
             onRefreshDeliveryCalendar()
+        }
+    }
+
+    LaunchedEffect(currentDestination, shiftSwapStatusShiftId, shiftSwapStatusSubmission == null) {
+        if (currentDestination == HomeDestination.SHIFT_SWAP_REQUEST &&
+            shiftSwapStatusShiftId != null && shiftSwapStatusSubmission == null
+        ) {
+            navigateHome(HomeDestination.SHIFTS)
         }
     }
 
@@ -592,6 +651,8 @@ internal fun HomeRoute(
                 ) {
                     val showsMyOrderCartAction = currentDestination == HomeDestination.MY_ORDER && !isMyOrderReadOnlyMode
                     val homeShellTitle = when {
+                        currentDestination == HomeDestination.SHIFT_SWAP_REQUEST && shiftSwapStatusShiftId != null ->
+                            stringResource(R.string.shift_swap_request_status_title)
                         currentDestination == HomeDestination.DASHBOARD -> formatHomeTopBarDate(
                             nowMillis = effectiveNowMillis,
                             locale = locale,
@@ -643,8 +704,6 @@ internal fun HomeRoute(
                                     onClearNotificationEditor()
                                 } else if (currentDestination == HomeDestination.PRODUCTS) {
                                     onClearProductEditor()
-                                } else if (currentDestination == HomeDestination.SHIFT_SWAP_REQUEST) {
-                                    onClearShiftSwapDraft()
                                 } else if (currentDestination == HomeDestination.MY_ORDER) {
                                     isMyOrderCartVisible = false
                                 }
@@ -897,52 +956,133 @@ internal fun HomeRoute(
                     },
                     )
 
-                    HomeDestination.SHIFTS -> ShiftsRoute(
-                    shifts = shiftsFeed,
-                    shiftSwapRequests = shiftSwapRequests,
-                    dismissedShiftSwapRequestIds = dismissedShiftSwapRequestIds,
-                    acknowledgedShiftSwapCreates = acknowledgedShiftSwapCreates,
-                    deliveryCalendarOverrides = deliveryCalendarOverrides,
-                    currentMember = member,
-                    members = (mode as? SessionMode.Authorized)?.members.orEmpty(),
-                    isLoading = isLoadingShifts,
-                    isUpdatingShiftSwapRequest = isUpdatingShiftSwapRequest,
-                    nowMillis = effectiveNowMillis,
-                    onRequestShiftSwap = { shiftId ->
-                        onStartCreatingShiftSwap(shiftId)
-                        navigateHome(HomeDestination.SHIFT_SWAP_REQUEST)
-                    },
-                    onAcceptShiftSwapRequest = onAcceptShiftSwapRequest,
-                    onRejectShiftSwapRequest = onRejectShiftSwapRequest,
-                    onCancelShiftSwapRequest = onCancelShiftSwapRequest,
-                    onConfirmShiftSwapRequest = onConfirmShiftSwapRequest,
-                    onDismissShiftSwapActivity = onDismissShiftSwapActivity,
-                    onOpenCoverage = if (coverageModel?.isAvailableFor(coverageSession) == true) {
-                        { navigateHome(HomeDestination.SHIFT_COVERAGE) }
-                    } else null,
-                    )
+                    HomeDestination.SHIFTS -> ShiftSwapActionFeedback(
+                        visitKey = shiftsVisit,
+                        allowDialogs = {
+                            !isDrawerOpen && pendingSavedNewsId == null && pendingNewsDeletionId == null &&
+                                pendingNotificationEditorGeneration == null
+                        },
+                        currentMemberId = member?.id,
+                        shiftSwapRequests = shiftSwapRequests,
+                        dismissedShiftSwapRequestIds = dismissedShiftSwapRequestIds,
+                        isLoadingShifts = isLoadingShifts,
+                        onAcceptShiftSwapRequest = { requestId, candidateShiftId, onResponseRejected, onUnconfirmed, onAcknowledged ->
+                            onAcceptShiftSwapRequest(
+                                requestId,
+                                candidateShiftId,
+                                { reason -> if (isCurrentShiftsVisit()) onResponseRejected(reason) },
+                                { check -> if (isCurrentShiftsVisit()) onUnconfirmed(check) },
+                                { if (isCurrentShiftsVisit()) onAcknowledged() },
+                            )
+                        },
+                        onRejectShiftSwapRequest = { requestId, candidateShiftId, onResponseRejected, onUnconfirmed ->
+                            onRejectShiftSwapRequest(
+                                requestId,
+                                candidateShiftId,
+                                { reason -> if (isCurrentShiftsVisit()) onResponseRejected(reason) },
+                                { check -> if (isCurrentShiftsVisit()) onUnconfirmed(check) },
+                            )
+                        },
+                        onCancelShiftSwapRequest = { requestId, onFailure ->
+                            onCancelShiftSwapRequest(requestId) { failure ->
+                                if (isCurrentShiftsVisit()) onFailure(failure)
+                            }
+                        },
+                        onConfirmShiftSwapRequest = { requestId, candidate, onUnconfirmed, onApplyFeedback ->
+                            onConfirmShiftSwapRequest(
+                                requestId,
+                                candidate,
+                                { if (isCurrentShiftsVisit()) onUnconfirmed() },
+                                { reason -> if (isCurrentShiftsVisit()) onApplyFeedback(reason) },
+                            )
+                        },
+                        onReadShiftBoard = { retryOnFailure ->
+                            if (isCurrentShiftsVisit()) onRefreshShiftBoard(true, retryOnFailure)
+                        },
+                    ) { acceptShiftSwapRequest, rejectShiftSwapRequest, cancelShiftSwapRequest, confirmShiftSwapRequest, canShowApplied, appliedRequest ->
+                        ShiftsRoute(
+                            shifts = shiftsFeed,
+                            shiftSwapRequests = shiftSwapRequests,
+                            dismissedShiftSwapRequestIds = dismissedShiftSwapRequestIds,
+                            pendingShiftSwapAvailabilityChecks = pendingShiftSwapAvailabilityChecks,
+                            ineligibleShiftSwapTargets = ineligibleShiftSwapTargets,
+                            closedShiftSwapRequestIds = closedShiftSwapRequestIds,
+                            pendingShiftSwapApplicationChecks = pendingShiftSwapApplicationChecks,
+                            acknowledgedShiftSwapCreates = acknowledgedShiftSwapCreates,
+                            shiftSwapSubmissionStatuses = shiftSwapSubmissions.mapValues { (_, submission) -> submission.status },
+                            deliveryCalendarOverrides = deliveryCalendarOverrides,
+                            currentMember = member,
+                            members = (mode as? SessionMode.Authorized)?.members.orEmpty(),
+                            isLoading = isLoadingShifts,
+                            hasLoadFailure = hasShiftsLoadFailure,
+                            readbackFailure = shiftSwapReadbackFailure,
+                            onRetryLoad = { onRefreshShiftBoard(false, true) },
+                            isUpdatingShiftSwapRequest = isUpdatingShiftSwapRequest,
+                            cancellingShiftSwapRequestId = cancellingShiftSwapRequestId,
+                            confirmingShiftSwapApplication = confirmingShiftSwapApplication,
+                            sendingShiftSwapResponse = sendingShiftSwapResponse,
+                            nowMillis = effectiveNowMillis,
+                            selectedSegment = shiftBoardSegment.value,
+                            onSegmentSelected = { shiftBoardSegment.value = it },
+                            readForegroundNowMillis = { nowOverrideMillis ?: System.currentTimeMillis() },
+                            tracksShiftRequestClock = nowOverrideMillis == null,
+                            onRequestShiftSwap = { shiftId ->
+                                val submission = shiftSwapSubmissions[shiftId]
+                                if (isCurrentShiftsVisit() && submission?.status != ShiftSwapSubmissionStatus.SENDING &&
+                                    onStartCreatingShiftSwap(shiftId, sessionEpoch)
+                                ) {
+                                    shiftSwapStatusShiftId = shiftId.takeIf { submission != null }
+                                    navigateHome(HomeDestination.SHIFT_SWAP_REQUEST)
+                                }
+                            },
+                            onAcceptShiftSwapRequest = acceptShiftSwapRequest,
+                            onRejectShiftSwapRequest = rejectShiftSwapRequest,
+                            onCancelShiftSwapRequest = cancelShiftSwapRequest,
+                            onConfirmShiftSwapRequest = confirmShiftSwapRequest,
+                            onDismissShiftSwapActivity = { requestId -> onDismissShiftSwapActivity(requestId, sessionEpoch) },
+                            showAppliedSwapConfirmation = canShowApplied,
+                            preferredAppliedSwapRequest = appliedRequest,
+                            onOpenCoverage = if (coverageModel?.isAvailableFor(coverageSession) == true) {
+                                { navigateHome(HomeDestination.SHIFT_COVERAGE) }
+                            } else null,
+                        )
+                    }
 
                     HomeDestination.SHIFT_COVERAGE -> coverageModel?.let {
                         CoverageScreen(it, expectedSession = coverageSession)
                     }
 
-                    HomeDestination.SHIFT_SWAP_REQUEST -> ShiftSwapRequestRoute(
-                    draft = shiftSwapDraft,
-                    shifts = shiftsFeed,
-                    deliveryCalendarOverrides = deliveryCalendarOverrides,
-                    members = (mode as? SessionMode.Authorized)?.members.orEmpty(),
-                    isSaving = isSavingShiftSwapRequest,
-                    onDraftChanged = onShiftSwapDraftChanged,
-                    onCancel = {
-                        onClearShiftSwapDraft()
-                        navigateHome(HomeDestination.SHIFTS)
-                    },
-                    onSave = {
-                        onSaveShiftSwapRequest {
-                            navigateHome(HomeDestination.SHIFTS)
+                    HomeDestination.SHIFT_SWAP_REQUEST -> {
+                        if (shiftSwapStatusShiftId == null) {
+                            ShiftSwapRequestRoute(
+                                draft = shiftSwapDraft,
+                                createRejection = shiftSwapCreateRejection,
+                                onDismissCreateRejection = onDismissShiftSwapCreateRejection,
+                                submission = shiftSwapSubmissions[shiftSwapDraft.shiftId],
+                                onCheckSubmission = { receiptId ->
+                                    onCheckShiftSwapSubmission(shiftSwapDraft.shiftId, receiptId)
+                                },
+                                shifts = shiftsFeed,
+                                deliveryCalendarOverrides = deliveryCalendarOverrides,
+                                members = (mode as? SessionMode.Authorized)?.members.orEmpty(),
+                                isSaving = isSavingShiftSwapRequest,
+                                nowMillis = effectiveNowMillis,
+                                tracksShiftRequestClock = nowOverrideMillis == null,
+                                readNowMillis = { nowOverrideMillis ?: System.currentTimeMillis() },
+                                onDraftChanged = onShiftSwapDraftChanged,
+                                onSave = { onSaveShiftSwapRequest { navigateHome(HomeDestination.SHIFTS) } },
+                            )
+                        } else if (shiftSwapStatusSubmission != null) {
+                            ShiftSwapRequestStatusRoute(
+                                submission = shiftSwapStatusSubmission,
+                                shifts = shiftsFeed,
+                                deliveryCalendarOverrides = deliveryCalendarOverrides,
+                                onCheck = { receiptId ->
+                                    onCheckShiftSwapSubmission(shiftSwapStatusSubmission.draft.shiftId, receiptId)
+                                },
+                            )
                         }
-                    },
-                    )
+                    }
 
                     HomeDestination.SETTINGS -> SettingsRoute(
                     appAppearance = appAppearance,
@@ -1112,6 +1252,16 @@ internal fun HomeRoute(
         )
     }
 }
+}
+
+@Composable
+internal fun rememberShiftBoardSegment(memberId: String?, sessionEpoch: Long): MutableState<ShiftBoardSegment> =
+    key(memberId, sessionEpoch) {
+        rememberSaveable { mutableStateOf(ShiftBoardSegment.DELIVERY) }
+    }
+
+private class HomeRouteVisit {
+    var isActive = true
 }
 
 internal fun editorConfirmationMatches(

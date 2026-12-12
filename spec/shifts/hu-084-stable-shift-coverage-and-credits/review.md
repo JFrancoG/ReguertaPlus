@@ -68,6 +68,33 @@ Android uses a smaller heading and logo and the standard Regüerta primary butto
 
 The accepted Welcome artwork uses the light primary color `#3D681E` for the center and outer rim of the same transparent PNG on both platforms. Welcome selects it when the effective app appearance is light and uses the original logo in dark appearance. The Home drawer and startup keep their existing artwork. The iOS walkthrough checked light and dark. Android also checked both manual app overrides against the opposite system appearance. The approved preview is `bienvenida-logo-verde-primario.html`.
 
+## Member shift swaps / Permutas entre socios
+
+### Board and pending actions / Cuadrante y acciones en curso
+
+The iOS and Android board group outgoing requests, incoming requests, available partners and recent activity. Multiple cards in a group scroll horizontally. Outgoing request cards align their cancellation actions, and paired response controls adapt to enlarged text. The action being sent shows **Cancelando…**, **Enviando…** or **Confirmando…** in place. The pending command cannot be submitted twice.
+
+El cuadrante de iOS y Android agrupa las solicitudes propias, las recibidas, los socios disponibles y la actividad reciente. Si hay varias fichas, se desplazan horizontalmente. Las fichas propias alinean **Cancelar** y los botones de respuesta se adaptan al texto ampliado. La acción que se está enviando muestra **Cancelando…**, **Enviando…** o **Confirmando…** en su botón. Mientras esté en curso se impide repetir el envío.
+
+### Feedback and recovery / Avisos y recuperación
+
+A lost confirmation can be checked by reading the same request. **Ver estado** opens **Estado de la solicitud** from an uncertain submission, including after the shift starts. **Comprobar envío** reads, and a matching request displays **Solicitud encontrada**. Returning refreshes the board and keeps the selected segment. After a confirmed command, a failed board reload can be retried through the card. Retry reads the board without resending the command. The shared dialogs distinguish rejected changes from an unverified outcome and use confirmed history when the same request can be reconciled.
+
+Si se pierde la confirmación, el usuario puede consultar el estado de la misma solicitud. **Ver estado** abre **Estado de la solicitud** incluso después de que empiece el turno. **Comprobar envío** consulta y, si coincide la solicitud, muestra **Solicitud encontrada**. Al volver se recarga el cuadrante y se mantiene el segmento elegido. Si la acción estaba confirmada pero falla la recarga, **Reintentar** vuelve a leer sin repetir el envío. Los diálogos distinguen un rechazo de un resultado sin verificar y usan el historial confirmado cuando se puede conciliar la misma solicitud.
+
+### Time and availability / Plazo y disponibilidad
+
+The board and form hide or disable actions that no longer fit the effective time. The apps also check the time and the known assignments before sending a response or confirmation. For the offer being confirmed, the existing service cutoff remains 14 days for Delivery and the start time for Market. An open request whose original shift has started stays under **Tus solicitudes** with **El turno ya ha pasado** and **Cancelar**. A definitive server rejection only affects the related request, candidate or member as appropriate.
+
+El cuadrante y el formulario ocultan o deshabilitan las acciones que ya quedan fuera del horario efectivo. Las apps vuelven a comprobar la hora y las asignaciones conocidas antes de enviar una respuesta o una confirmación. Para la oferta que se confirma se mantiene el plazo del servicio de 14 días en Reparto y la hora de inicio en Mercado. La solicitud abierta de un turno original que ya ha empezado sigue en **Tus solicitudes**, con **El turno ya ha pasado** y **Cancelar**. Cada rechazo definitivo del servicio se aplica a la solicitud, candidatura o socio correspondiente.
+
+### Regression coverage / Pruebas de regresión
+
+The linked cases cover exact command and rejection mapping, read-only recovery, request and session ownership, deadlines and adaptive layout. / Los casos enlazados cubren el comando y rechazo exactos, la recuperación mediante lectura, la pertenencia a la solicitud y sesión, los plazos y la adaptación del diseño.
+
+- iOS [Submission status](../../../ios/Reguerta/ReguertaTests/ShiftSwapSubmissionCheckTests.swift), [mutation ownership](../../../ios/Reguerta/ReguertaTests/ShiftSwapMutationOwnershipTests.swift), [original shift deadline](../../../ios/Reguerta/ReguertaTests/ShiftSwapRequestedShiftPassedTests.swift), [response deadline](../../../ios/Reguerta/ReguertaTests/ShiftSwapResponseDeadlineTests.swift) and [acknowledged or uncertain application](../../../ios/Reguerta/ReguertaTests/ShiftSwapApplyFeedbackTests.swift).
+- Android [transition adapter](../../../android/Reguerta/app/src/test/java/com/reguerta/user/data/shiftswap/FirebaseShiftSwapTransitionClientTest.kt), [session actions](../../../android/Reguerta/app/src/test/java/com/reguerta/user/presentation/shifts/SessionShiftActionsFailureTest.kt), [board projections](../../../android/Reguerta/app/src/test/java/com/reguerta/user/presentation/shifts/ShiftPresentationHelpersTest.kt) and [board accessibility](../../../android/Reguerta/app/src/androidTest/java/com/reguerta/user/presentation/shifts/ShiftBoardAccessibilityTest.kt).
+
 ## Integrated candidate and Develop admission on 24 November 2026
 
 Merge `35d3dbb9` contains main at `7491ebae` and the completed coverage work at `a2c1c8b7`. GitHub confirmed a conflict-free draft PR with zero commits behind main. Both changelog histories were retained. The integrated Android catalog uses AGP 9.5.1 and Navigation 3 1.2.1. The Xcode project and package pins preserve the Firestore certificate update from main. [Candidate](https://github.com/JFrancoG/ReguertaPlus/pull/278).

@@ -20,10 +20,6 @@ enum ShiftsAdaptiveLayoutContract {
     }
 
     static func usesStackedNextShiftSummary(isAccessibilitySize: Bool) -> Bool { isAccessibilitySize }
-
-    static func editorMinimumHeight(minimumTouchTarget: CGFloat) -> CGFloat {
-        minimumTouchTarget * 4
-    }
 }
 
 struct ShiftBoardCardView: View {
@@ -73,8 +69,7 @@ struct ShiftBoardCardView: View {
         let boardLayout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: tokens.spacing.md))
             : AnyLayout(HStackLayout(alignment: .center, spacing: tokens.spacing.md))
-
-        VStack(alignment: .leading, spacing: tokens.spacing.sm) {
+        VStack(alignment: .leading, spacing: 0) {
             boardLayout {
                 VStack(alignment: leftAlignment, spacing: tokens.spacing.xs) {
                     ForEach(leftLines) { item in
@@ -113,21 +108,7 @@ struct ShiftBoardCardView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if highlightedIndex != nil && canRequestSwap {
-                reguertaButton(
-                    LocalizedStringKey(shiftSwapCopy.ask),
-                    variant: .secondary,
-                    fullWidth: true
-                ) {
-                    onStartSwapRequestForShift(shift.id)
-                }
-                .frame(
-                    maxWidth: ShiftsAdaptiveLayoutContract.actionMaximumWidth(
-                        isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
-                    ),
-                    alignment: .center
-                )
-            }
+            shiftSwapAction
         }
         .padding(tokens.spacing.lg)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -138,6 +119,40 @@ struct ShiftBoardCardView: View {
         )
         .clipShape(RoundedRectangle(cornerRadius: tokens.radius.md))
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder private var shiftSwapAction: some View {
+        if viewModel.canInspectShiftSwapSubmission(for: shift) {
+            shiftSwapButton("shifts.swap_submission.view_status", identifier: "shifts.swapSubmission.viewStatus")
+        } else if highlightedIndex != nil {
+            let currentSecond = Date(timeIntervalSince1970: Date.now.timeIntervalSince1970.rounded(.down))
+            TimelineView(.periodic(from: currentSecond, by: 1)) { _ in
+                if canRequestSwap {
+                    shiftSwapButton(LocalizedStringKey(shiftSwapCopy.ask))
+                }
+            }
+        }
+    }
+
+    private func shiftSwapButton(_ title: LocalizedStringKey, identifier: String? = nil) -> some View {
+        reguertaButton(
+            title,
+            variant: .secondary,
+            isEnabled: !viewModel.isLoadingShifts,
+            fullWidth: true,
+            accessibilityIdentifier: identifier
+        ) {
+            guard !viewModel.isLoadingShifts else { return }
+            onStartSwapRequestForShift(shift.id)
+        }
+        .frame(
+            maxWidth: ShiftsAdaptiveLayoutContract.actionMaximumWidth(
+                isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
+            ),
+            alignment: .center
+        )
+        .frame(maxWidth: .infinity)
+        .padding(.top, tokens.spacing.sm)
     }
 
     private func boardNameFont(index: Int) -> Font {
@@ -174,6 +189,8 @@ private struct ShiftBoardDisplayName: Identifiable {
 }
 
 struct ShiftSwapRequestRouteView: View {
+    @FocusState private var isReasonFocused: Bool
+
     let tokens: ReguertaDesignTokens
     let viewModel: ShiftsFeatureViewModel
     let shift: ShiftAssignment?
@@ -185,47 +202,81 @@ struct ShiftSwapRequestRouteView: View {
     }
 
     var body: some View {
+        let shiftId = viewModel.shiftSwapDraft.shiftId
+        let submissionStatus = viewModel.shiftSwapSubmissionStatus(for: shiftId)
         ScrollView(.vertical, showsIndicators: false) {
-            reguertaCard {
-                VStack(alignment: .leading, spacing: tokens.spacing.md) {
-                    Text(shiftSwapCopy.subtitle)
-                        .font(tokens.typography.bodySecondary)
-                        .foregroundStyle(tokens.colors.textSecondary)
-                    Text(shiftSwapCopy.shift(shiftDisplayLabel))
-                        .font(tokens.typography.bodySecondary)
-                    Text(
-                        shiftSwapCopy.broadcastScope(
-                            shift?.type == .market ? shiftSwapCopy.marketLabel : shiftSwapCopy.deliveryLabel
-                        )
-                    )
+            VStack(alignment: .leading, spacing: tokens.spacing.md) {
+                Text(shiftSwapCopy.subtitle)
                     .font(tokens.typography.bodySecondary)
                     .foregroundStyle(tokens.colors.textSecondary)
+                Text(shiftSwapCopy.shift(shiftDisplayLabel))
+                    .font(tokens.typography.bodySecondary)
+                if let shift {
+                    Text(shiftSwapCopy.broadcastScope(shift.type))
+                        .font(tokens.typography.bodySecondary)
+                        .foregroundStyle(tokens.colors.textSecondary)
+                }
+
+                VStack(alignment: .leading, spacing: tokens.spacing.xs) {
                     Text(shiftSwapCopy.reasonLabel)
                         .font(tokens.typography.label)
                         .foregroundStyle(tokens.colors.textSecondary)
-                    TextEditor(text: shiftSwapReasonBinding)
-                        .frame(
-                            minHeight: ShiftsAdaptiveLayoutContract.editorMinimumHeight(
-                                minimumTouchTarget: tokens.layout.minimumTouchTarget
-                            )
-                        )
+                        .accessibilityHidden(true)
+                    TextField("", text: shiftSwapReasonBinding, axis: .vertical)
+                        .focused($isReasonFocused)
+                        .textFieldStyle(.plain)
+                        .font(tokens.typography.body)
+                        .foregroundStyle(tokens.colors.textPrimary)
+                        .lineLimit(2 ... 3)
                         .padding(tokens.spacing.sm)
-                        .background(tokens.colors.surfaceSecondary)
-                        .clipShape(RoundedRectangle(cornerRadius: tokens.radius.sm))
+                        .background(
+                            tokens.colors.surfaceSecondary,
+                            in: RoundedRectangle(cornerRadius: tokens.radius.sm)
+                        )
+                        .accessibilityLabel(Text(shiftSwapCopy.reasonLabel))
+                        .disabled(submissionStatus != nil || viewModel.isSavingShiftSwapRequest)
+                }
+                .padding(.bottom, tokens.spacing.xl)
 
-                    reguertaButton(
-                        LocalizedStringKey(
-                            viewModel.isSavingShiftSwapRequest ? shiftSwapCopy.sending : shiftSwapCopy.send
-                        ),
-                        isEnabled: viewModel.canSubmitShiftSwapCreate(for: viewModel.shiftSwapDraft.shiftId),
-                        isLoading: viewModel.isSavingShiftSwapRequest,
-                        action: onSave
-                    )
+                submissionControls(for: shiftId, hasSubmissionStatus: submissionStatus != nil)
+                if let submissionStatus {
+                    ShiftSwapSubmissionStatusCard(
+                        status: submissionStatus,
+                        canCheck: viewModel.activeShiftSwapSubmissionCheck == nil
+                    ) {
+                        _ = viewModel.requestShiftSwapSubmissionCheck(for: shiftId)
+                    }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.bottom, tokens.spacing.sm)
         }
         .scrollDismissesKeyboard(.interactively)
+    }
+
+    private func submissionControls(for shiftId: String, hasSubmissionStatus: Bool) -> some View {
+        TimelineView(.periodic(from: .now, by: 1)) { _ in
+            VStack(spacing: tokens.spacing.md) {
+                if !hasSubmissionStatus, !viewModel.isSavingShiftSwapRequest, let shift,
+                   viewModel.hasEffectiveShiftStarted(shift) {
+                    reguertaCard(configuration: .secondary) {
+                        Text(LocalizedStringKey(AccessL10nKey.shiftSwapRequestedShiftPassedTitle))
+                            .font(tokens.typography.titleCard)
+                            .foregroundStyle(tokens.colors.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityAddTraits(.isHeader)
+                    }
+                }
+                reguertaButton(
+                    LocalizedStringKey(viewModel.isSavingShiftSwapRequest ? shiftSwapCopy.sending : shiftSwapCopy.send),
+                    isEnabled: viewModel.canSubmitShiftSwapCreate(for: shiftId),
+                    isLoading: viewModel.isSavingShiftSwapRequest
+                ) {
+                    isReasonFocused = false
+                    onSave()
+                }
+            }
+        }
     }
 
     private var shiftSwapReasonBinding: Binding<String> {

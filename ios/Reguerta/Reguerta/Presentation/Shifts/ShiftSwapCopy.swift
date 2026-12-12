@@ -22,18 +22,16 @@ struct ShiftSwapCopy {
     let cancelled: String
     let applied: String
     let ask: String
-    let deliveryLabel: String
-    let marketLabel: String
     let acceptShort: String
     let rejectShort: String
     let shift: (String) -> String
-    let broadcastScope: (String) -> String
+    let broadcastScope: (ShiftType) -> String
     let requestedBy: (String) -> String
+    let requesterShift: (String) -> String
     let offerShift: (String) -> String
     let reason: (String) -> String
-    let waitingMany: (Int) -> String
+    let outgoingStatus: (ShiftSwapRequest, Bool) -> String
     let confirmBeforeAfter: (String, String) -> String
-    let selected: (String) -> String
 
     static var localized: ShiftSwapCopy {
         ShiftSwapCopy(
@@ -58,18 +56,27 @@ struct ShiftSwapCopy {
             cancelled: l10n(AccessL10nKey.shiftSwapRequestStatusCancelled),
             applied: l10n(AccessL10nKey.shiftSwapRequestStatusApplied),
             ask: l10n(AccessL10nKey.shiftSwapRequestActionAsk),
-            deliveryLabel: l10n(AccessL10nKey.shiftSwapRequestScopeDelivery),
-            marketLabel: l10n(AccessL10nKey.shiftSwapRequestScopeMarket),
             acceptShort: l10n(AccessL10nKey.shiftSwapRequestActionAcceptShort),
             rejectShort: l10n(AccessL10nKey.shiftSwapRequestActionRejectShort),
             shift: { l10n(AccessL10nKey.shiftSwapRequestFormatShift, $0) },
-            broadcastScope: { l10n(AccessL10nKey.shiftSwapRequestFormatBroadcastScope, $0) },
+            broadcastScope: { type in
+                let typeKey = type == .market ? AccessL10nKey.shiftsTypeMarket : AccessL10nKey.shiftsTypeDelivery
+                return l10n(AccessL10nKey.shiftSwapRequestFormatBroadcastScope, l10n(typeKey))
+            },
             requestedBy: { l10n(AccessL10nKey.shiftSwapRequestFormatRequestedBy, $0) },
+            requesterShift: { l10n(AccessL10nKey.shiftSwapRequestFormatRequesterShift, $0) },
             offerShift: { l10n(AccessL10nKey.shiftSwapRequestFormatOfferShift, $0) },
             reason: { l10n(AccessL10nKey.shiftSwapRequestFormatReason, $0) },
-            waitingMany: { l10n(AccessL10nKey.shiftSwapRequestFormatWaitingMany, $0) },
-            confirmBeforeAfter: { l10n(AccessL10nKey.shiftSwapRequestFormatConfirmBeforeAfter, $0, $1) },
-            selected: { l10n(AccessL10nKey.shiftSwapRequestFormatSelected, $0) }
+            outgoingStatus: outgoingStatus(for:awaitingResponse:),
+            confirmBeforeAfter: { l10n(AccessL10nKey.shiftSwapRequestFormatConfirmBeforeAfter, $0, $1) }
         )
+    }
+
+    private static func outgoingStatus(for request: ShiftSwapRequest, awaitingResponse: Bool) -> String {
+        guard awaitingResponse else { return l10n(AccessL10nKey.shiftSwapRequestNoMembersAvailable) }
+        let count = Set(request.candidates.map(\.userId)).count
+        return count == 1
+            ? l10n(AccessL10nKey.shiftSwapRequestWaitingOne)
+            : l10n(AccessL10nKey.shiftSwapRequestFormatWaitingMany, count)
     }
 }

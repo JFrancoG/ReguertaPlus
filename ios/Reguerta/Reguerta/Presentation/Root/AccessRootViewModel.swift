@@ -54,8 +54,8 @@ final class AccessRootViewModel {
     @ObservationIgnored var startupGateGeneration: UInt64 = 0
     @ObservationIgnored var myOrderEntryTask: Task<Void, Never>?
     @ObservationIgnored var myOrderEntryGeneration: UInt64 = 0
-    @ObservationIgnored var shiftSwapRouteGeneration: UInt64 = 0
     @ObservationIgnored var skipsNextNotificationsPreparation = false
+    var shiftSwapRouteState = ShiftSwapRouteState()
     var shellState = AuthShellState()
     var splashScale: CGFloat = SplashAnimationContract.initialScale
     var splashRotation: Double = SplashAnimationContract.initialRotation
@@ -471,9 +471,7 @@ extension AccessRootViewModel {
     func handleHomeDestinationChange(from previousDestination: HomeDestination, to destination: HomeDestination) {
         guard previousDestination != destination else { return }
         invalidateHomeMyOrderEntryIntent()
-        if previousDestination == .shiftSwapRequest || destination == .shiftSwapRequest {
-            shiftSwapRouteGeneration &+= 1
-        }
+        advanceShiftSwapRoute(from: previousDestination, to: destination)
         if previousDestination == .dashboard {
             homeOrderStateGeneration &+= 1
         }

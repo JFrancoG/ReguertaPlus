@@ -12,6 +12,8 @@ extension HomeShellView {
             ShiftCoverageRouteView(model: rootViewModel.shiftsViewModel.coverage)
         case .shiftSwapRequest:
             shiftSwapRequestRoute
+        case .shiftSwapSubmissionStatus:
+            shiftSwapSubmissionStatusRoute
         case .bylaws:
             bylawsRoute
         case .news:

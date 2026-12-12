@@ -53,7 +53,47 @@ struct ShiftsFeedOwnershipTests {
         #expect(viewModel.shiftsRefreshTask == nil)
         #expect(viewModel.activeShiftsRefreshOperationId == nil)
         #expect(viewModel.isLoadingShifts == false)
+        #expect(!viewModel.hasShiftsLoadFailure)
         #expect(viewModel.feedbackCenter.messageKey == nil)
+    }
+
+    @Test func boardLoadFailureRetainsCacheUntilSuccessfulEmptyRetry() async throws {
+        let member = shiftMember(id: "member_retry", displayName: "Carmen")
+        let marketShift = shift(id: "market_cached", type: .market, dateMillis: 10, assignedUserIds: [member.id])
+        let repository = ControlledShiftsFeedRepository(pairCount: 2)
+        let viewModel = makeShiftsViewModel(
+            currentMember: member,
+            members: [member],
+            shiftRepository: repository,
+            shiftSwapRequestRepository: repository
+        )
+        viewModel.shiftsFeed = [marketShift]
+        viewModel.feedbackCenter.show(AccessL10nKey.feedbackSharedProfileSaved)
+
+        viewModel.requestShiftBoardRefresh()
+        let failedRead = try #require(viewModel.shiftsRefreshTask)
+        try await repository.waitUntilPairStarts(0)
+        await repository.failShifts(0)
+        await repository.completeRequests(0, requests: [])
+        await failedRead.value
+
+        #expect(viewModel.hasShiftsLoadFailure)
+        #expect(!viewModel.isLoadingShifts)
+        #expect(viewModel.marketShifts == [marketShift])
+        #expect(viewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackSharedProfileSaved)
+
+        viewModel.requestShiftBoardRefresh()
+        let retry = try #require(viewModel.shiftsRefreshTask)
+        try await repository.waitUntilPairStarts(1)
+        #expect(viewModel.isLoadingShifts)
+        #expect(viewModel.hasShiftsLoadFailure)
+        await repository.completePair(1, shifts: [], requests: [])
+        await retry.value
+
+        #expect(!viewModel.hasShiftsLoadFailure)
+        #expect(!viewModel.isLoadingShifts)
+        #expect(viewModel.shiftsFeed.isEmpty)
+        #expect(viewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackSharedProfileSaved)
     }
 
     @Test func signOutCancelsOwnedFeedReadEvenWhenRepositoryDoesNotCooperate() async throws {
@@ -141,6 +181,7 @@ struct ShiftsFeedOwnershipTests {
         #expect(viewModel.shiftSwapRequests.isEmpty)
         #expect(viewModel.shiftSwapAcknowledgements.isEmpty == !drift.preservesShiftSwapReceipts)
         #expect(viewModel.isLoadingShifts == false)
+        #expect(!viewModel.hasShiftsLoadFailure)
         #expect(viewModel.feedbackCenter.messageKey == nil)
     }
 

@@ -159,7 +159,65 @@ struct ShiftSwapMutationLifecycleTests {
         )
         #expect(startControlledPublicMutation(kind, fixture: fixture, suffix: "_read_failure") == nil)
         #expect(repository.records().count == 1)
-        #expect(fixture.viewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackUnableLoadData)
+        if kind == .cancel || kind == .respond {
+            #expect(fixture.viewModel.shiftsLoadFailure == .acknowledgedReadBack(
+                requestIDs: [controlledShiftSwapRequestId("_read_failure")]
+            ))
+            #expect(fixture.viewModel.feedbackCenter.messageKey == nil)
+        } else {
+            #expect(fixture.viewModel.shiftsLoadFailure == .load)
+            let expectedBanner = kind == .apply ? nil : AccessL10nKey.feedbackUnableLoadData
+            #expect(fixture.viewModel.feedbackCenter.messageKey == expectedBanner)
+        }
+    }
+
+    @Test func cancellationReadBackRetryRequiresTheCancelledRequestAndDoesNotResend() async throws {
+        let shiftRepository = ControlledShiftsFeedRepository(pairCount: 5)
+        let repository = ControlledShiftSwapMutationRepository(readOperationCount: 5)
+        let fixture = makeControlledShiftSwapMutationFixture(repository: repository, shiftRepository: shiftRepository)
+        let model = fixture.viewModel
+        let suffix = "_cancel_retry"
+        let requestID = controlledShiftSwapRequestId(suffix)
+        seedControlledPublicMutationState(.cancel, fixture: fixture, suffix: suffix)
+        let command = try #require(model.startCancellingShiftSwapRequest(requestId: requestID))
+        try await repository.waitUntilTransitionStarts()
+        await repository.completeTransition(with: .success(controlledShiftSwapResult(.cancel, suffix: suffix)))
+        #expect(await command.value)
+
+        try await shiftRepository.waitUntilShiftReadStarts(0)
+        try await repository.waitUntilSwapReadStarts(0)
+        let initialRead = try #require(model.shiftsRefreshTask)
+        model.requestShiftBoardRefresh()
+        await shiftRepository.completeShifts(0, shifts: [])
+        await repository.completeSwapRead(0, with: .failure(.unavailable(resource: "superseded")))
+        await initialRead.value
+        #expect(model.shiftsLoadFailure == nil)
+
+        let stale = controlledUnreflectedShiftSwapRequest(.cancel, member: fixture.member, suffix: suffix)
+        let wrongID = controlledWrongKeyShiftSwapRequest(.cancel, member: fixture.member, suffix: suffix)
+        let reflected = controlledReflectedShiftSwapRequest(.cancel, member: fixture.member, suffix: suffix)
+        let readFailed = ControlledShiftSwapReadOutcome.failure(.unavailable(resource: "requests"))
+        let outcomes: [ControlledShiftSwapReadOutcome] = [
+            readFailed, readFailed, .success([stale, wrongID]), .success([reflected])
+        ]
+        for (offset, outcome) in outcomes.enumerated() {
+            if offset > 0 {
+                model.requestShiftBoardRefresh()
+            }
+            let read = try #require(model.shiftsRefreshTask)
+            try await shiftRepository.waitUntilShiftReadStarts(offset + 1)
+            try await repository.waitUntilSwapReadStarts(offset + 1)
+            await shiftRepository.completeShifts(offset + 1, shifts: [])
+            await repository.completeSwapRead(offset + 1, with: outcome)
+            await read.value
+            let expectedFailure: ShiftsFeedLoadFailure? = offset < outcomes.count - 1
+                ? .acknowledgedReadBack(requestIDs: [requestID]) : nil
+            #expect(model.shiftsLoadFailure == expectedFailure)
+            #expect(model.feedbackCenter.messageKey == nil)
+        }
+
+        #expect(model.visibleShiftSwapActivity.historyCards == [reflected])
+        #expect(repository.records().map(\.requestId) == [requestID])
     }
 
     @Test(arguments: ControlledShiftSwapMutationKind.allCases)

@@ -14,6 +14,7 @@ import com.reguerta.user.presentation.root.canManageSessionProductCatalog
 import com.reguerta.user.presentation.root.hasVisibleContent
 import com.reguerta.user.presentation.root.isValidPassword
 import com.reguerta.user.presentation.root.ShiftSwapDraft
+import com.reguerta.user.presentation.root.ShiftSwapSubmissionStatus
 import com.reguerta.user.presentation.root.toDraft
 import com.reguerta.user.presentation.root.matchesCriticalDataRefreshConsumerReceipt
 
@@ -1630,6 +1631,27 @@ internal fun SessionUiState.reconcileAuthorizedShiftState(
     } else {
         emptySet()
     },
+    shiftSwapReadbackFailures = if (transition.preservesShiftData && !transition.invalidatesSessionContext) {
+        shiftSwapReadbackFailures
+    } else {
+        emptyMap()
+    },
+    pendingShiftSwapAvailabilityChecks = if (transition.preservesShiftData && !transition.invalidatesSessionContext) {
+        pendingShiftSwapAvailabilityChecks
+    } else {
+        emptySet()
+    },
+    ineligibleShiftSwapTargets = if (transition.preservesShiftData) {
+        ineligibleShiftSwapTargets
+    } else {
+        emptySet()
+    },
+    closedShiftSwapRequestIds = if (transition.preservesShiftData) closedShiftSwapRequestIds else emptySet(),
+    pendingShiftSwapApplicationChecks = if (transition.preservesShiftData && !transition.invalidatesSessionContext) {
+        pendingShiftSwapApplicationChecks
+    } else {
+        emptySet()
+    },
     acknowledgedShiftSwapCreates = if (
         transition.preservesShiftData && !transition.invalidatesSessionContext
     ) {
@@ -1637,13 +1659,31 @@ internal fun SessionUiState.reconcileAuthorizedShiftState(
     } else {
         emptyMap()
     },
+    shiftSwapSubmissions = when {
+        !transition.preservesShiftData -> emptyMap()
+        transition.invalidatesSessionContext -> shiftSwapSubmissions.mapValues { (_, submission) ->
+            when (submission.status) {
+                ShiftSwapSubmissionStatus.SENDING,
+                ShiftSwapSubmissionStatus.CHECKING,
+                    -> submission.copy(status = ShiftSwapSubmissionStatus.UNCONFIRMED)
+                else -> submission
+            }
+        }
+        else -> shiftSwapSubmissions
+    },
     shiftSwapDraft = if (transition.preservesShiftData) shiftSwapDraft else ShiftSwapDraft(),
+    shiftSwapCreateRejection = shiftSwapCreateRejection.takeUnless { transition.invalidatesSessionContext },
     nextDeliveryShift = if (transition.preservesShiftData) nextDeliveryShift else null,
     nextMarketShift = if (transition.preservesShiftData) nextMarketShift else null,
     isLoadingShifts = false,
+    hasShiftsLoadFailure = !transition.invalidatesSessionContext && hasShiftsLoadFailure,
     isLoadingDeliveryCalendar = false,
     isSavingDeliveryCalendar = false,
     isSubmittingShiftPlanningRequest = false,
-    isSavingShiftSwapRequest = false,
-    isUpdatingShiftSwapRequest = false,
+    isUpdatingShiftSwapRequest = isUpdatingShiftSwapRequest &&
+        (cancellingShiftSwapRequestId != null || confirmingShiftSwapApplication != null || sendingShiftSwapResponse != null) &&
+        !transition.invalidatesSessionContext,
+    cancellingShiftSwapRequestId = cancellingShiftSwapRequestId.takeUnless { transition.invalidatesSessionContext },
+    confirmingShiftSwapApplication = confirmingShiftSwapApplication.takeUnless { transition.invalidatesSessionContext },
+    sendingShiftSwapResponse = sendingShiftSwapResponse.takeUnless { transition.invalidatesSessionContext },
 )

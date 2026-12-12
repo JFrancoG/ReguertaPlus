@@ -45,6 +45,7 @@
     <string name="coverage_dismiss">Volver</string>
     <string name="coverage_confirm_note">Revisa la acción antes de confirmar. El servidor comprobará disponibilidad y permisos.</string>
     <string name="coverage_complete_note">Confirma solo cuando el socio haya realizado la cobertura. Esta acción genera un crédito.</string>
+    <string name="coverage_uncertain_title">Envío sin confirmar</string>
     <string name="coverage_uncertain">El resultado no está confirmado. Repite la misma operación antes de hacer otro cambio.</string>
     <string name="coverage_retry">Repetir la misma operación</string>
     <string name="coverage_unavailable">No se pudieron actualizar los datos. Inténtalo de nuevo.</string>

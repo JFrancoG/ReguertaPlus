@@ -38,12 +38,41 @@ extension ShiftsFeatureViewModel {
     }
 
     var visibleShiftSwapActivity: VisibleShiftSwapActivity {
-        shiftSwapRequests
-            .filter { !acknowledgedShiftSwapRequestIds.contains($0.id) }
-            .visibleShiftSwapActivity(
+        applyingShiftSwapDeadlines(to: shiftSwapActivityBeforeDeadlines)
+    }
+
+    var shiftSwapActivityBeforeDeadlines: VisibleShiftSwapActivity {
+        visibleShiftSwapRequests.visibleShiftSwapActivity(
             currentMemberId: currentMember?.id,
-            dismissedRequestIds: dismissedShiftSwapRequestIds
+            dismissedRequestIds: dismissedShiftSwapRequestIds,
+            hasAvailableCandidateShift: hasAvailableCandidateShift(_:requestID:),
+            eligibleApplyCandidates: { eligibleShiftSwapApplyCandidates(for: $0, checksEffectiveStart: false) }
         )
+    }
+
+    func applyingShiftSwapDeadlines(to activity: VisibleShiftSwapActivity) -> VisibleShiftSwapActivity {
+        let incoming = activity.incoming.filter { request, candidate in
+            hasShiftSwapResponseTimeRemaining(for: request, candidate: candidate)
+        }
+        let startedRequestIDs = Set(activity.availableResponses.compactMap { offer in
+            showsRequestedShiftPassedStatus(for: offer.request) ? offer.request.id : nil
+        })
+        let outgoingIDs = Set(activity.outgoing.map(\.id)).union(startedRequestIDs)
+        return VisibleShiftSwapActivity(
+            incoming: incoming,
+            availableResponses: activity.availableResponses.filter { !startedRequestIDs.contains($0.request.id) },
+            outgoing: startedRequestIDs.isEmpty ? activity.outgoing : visibleShiftSwapRequests.filter {
+                $0.status == .open && outgoingIDs.contains($0.id)
+            },
+            history: activity.history
+        )
+    }
+
+    private var visibleShiftSwapRequests: [ShiftSwapRequest] {
+        shiftSwapRequests.filter { request in
+            !acknowledgedShiftSwapRequestIds.contains(request.id) &&
+                (request.status != .open || closedShiftSwapRequests[request.id] == nil)
+        }
     }
 
     var hasVisibleShiftSwapActivity: Bool {
@@ -185,25 +214,23 @@ extension ShiftsFeatureViewModel {
     }
 
     func canRequestSwapForShift(_ shift: ShiftAssignment, currentMemberId: String) -> Bool {
-        let hasCanonicalOpenRequest = shiftSwapRequests.contains {
-            $0.requesterUserId == currentMemberId &&
-                $0.requestedShiftId == shift.id &&
-                $0.status == .open
-        }
+        let hasCanonicalOpenRequest = shiftSwapRequests.hasOpenSwap(
+            requesterUserId: currentMemberId, requestedShiftId: shift.id
+        )
         let hasUnreconciledCreate = shiftSwapAcknowledgements.values.contains {
             $0.blocksCreate(for: shift.id)
         }
         let hasUncertainCreate = uncertainShiftSwapMutationIntents[.create(requestedShiftId: shift.id)] != nil
-        guard !hasCanonicalOpenRequest, !hasUnreconciledCreate, !hasUncertainCreate else { return false }
-        let effectiveMillis = effectiveDateMillis(for: shift)
-        switch shift.type {
-        case .delivery:
-            return effectiveMillis > currentNowMillis &&
-                shift.assignedUserIds.first == currentMemberId
-        case .market:
-            return effectiveMillis > currentNowMillis &&
-                shift.assignedUserIds.contains(currentMemberId)
+        guard !hasCanonicalOpenRequest, !hasUnreconciledCreate, !hasUncertainCreate,
+              !hasEffectiveShiftStarted(shift) else { return false }
+        return switch shift.type {
+        case .delivery: shift.assignedUserIds.first == currentMemberId
+        case .market: shift.assignedUserIds.contains(currentMemberId)
         }
+    }
+
+    func hasEffectiveShiftStarted(_ shift: ShiftAssignment, nowMillis: Int64? = nil) -> Bool {
+        effectiveDateMillis(for: shift) <= (nowMillis ?? currentNowMillis)
     }
 
     func memberNames(for userIds: [String]) -> String {
@@ -225,6 +252,61 @@ extension ShiftsFeatureViewModel {
     func displayNameForSwap(_ userId: String) -> String {
         guard let currentSession else { return userId }
         return displayName(for: userId, in: currentSession)
+    }
+
+    func knownDisplayNameForSwap(_ userId: String) -> String? {
+        let name = currentSession?.members.first { $0.id == userId }?.displayName
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    func appliedShiftSwapHistoryDescription(_ request: ShiftSwapRequest) -> String? {
+        guard let (requesterId, selectedId) = appliedShiftSwapParticipants(request),
+              let memberId = currentSession?.member.id else { return nil }
+
+        if memberId == requesterId || memberId == selectedId {
+            let otherMemberId = memberId == requesterId ? selectedId : requesterId
+            return knownDisplayNameForSwap(otherMemberId).map {
+                l10n(AccessL10nKey.shiftSwapRequestHistoryOwnSwap, $0)
+            }
+        }
+        guard request.candidates.contains(where: { $0.userId == memberId }),
+              let requester = knownDisplayNameForSwap(requesterId),
+              let selected = knownDisplayNameForSwap(selectedId) else { return nil }
+        return l10n(AccessL10nKey.shiftSwapRequestHistoryOthersSwapped, requester, selected)
+    }
+
+    func appliedShiftSwapDialogMessage(_ request: ShiftSwapRequest) -> String {
+        let date = newShiftAfterSwap(request).map {
+            l10n(AccessL10nKey.shiftSwapRequestHistoryNewShift, localizedEffectiveDateOnly($0))
+        }
+        let outcome = appliedShiftSwapHistoryDescription(request)
+        let lines = [date, outcome].compactMap { $0 }
+        if !lines.isEmpty {
+            return lines.joined(separator: "\n")
+        }
+        return knownDisplayNameForSwap(request.requesterUserId).map(ShiftSwapCopy.localized.requestedBy) ?? ""
+    }
+
+    private func newShiftAfterSwap(_ request: ShiftSwapRequest) -> ShiftAssignment? {
+        guard let (requesterId, selectedId) = appliedShiftSwapParticipants(request),
+              let memberId = currentSession?.member.id else { return nil }
+        switch memberId {
+        case requesterId:
+            return shiftsFeed.first { $0.id == request.selectedCandidateShiftId }
+        case selectedId:
+            return shiftsFeed.first { $0.id == request.requestedShiftId }
+        default:
+            return nil
+        }
+    }
+
+    private func appliedShiftSwapParticipants(_ request: ShiftSwapRequest) -> (String, String)? {
+        let requesterId = request.requesterUserId.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard request.status == .applied,
+              let selectedId = request.selectedCandidateUserId?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !requesterId.isEmpty, !selectedId.isEmpty, requesterId != selectedId else { return nil }
+        return (requesterId, selectedId)
     }
 
     func shiftSwapStatusLabel(_ status: ShiftSwapRequestStatus) -> String {

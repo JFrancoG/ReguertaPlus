@@ -16,15 +16,31 @@ import com.reguerta.user.domain.shifts.ShiftPlanningRequestIntent
 import com.reguerta.user.domain.shifts.ShiftPlanningRequestStatus
 import com.reguerta.user.domain.shifts.ShiftPlanningRequestType
 import com.reguerta.user.domain.shifts.ShiftRepository
+import com.reguerta.user.domain.shifts.ShiftSwapApplyRejected
+import com.reguerta.user.domain.shifts.ShiftSwapApplyRejection
+import com.reguerta.user.domain.shifts.ShiftSwapCancellationRejected
+import com.reguerta.user.domain.shifts.ShiftSwapCancellationRejection
+import com.reguerta.user.domain.shifts.ShiftSwapCandidate
+import com.reguerta.user.domain.shifts.ShiftSwapCreateRejected
 import com.reguerta.user.domain.shifts.ShiftSwapRequest
 import com.reguerta.user.domain.shifts.ShiftSwapRequestRepository
 import com.reguerta.user.domain.shifts.ShiftSwapRequestStatus
+import com.reguerta.user.domain.shifts.ShiftSwapResponseRejected
+import com.reguerta.user.domain.shifts.ShiftSwapResponseRejection
 import com.reguerta.user.domain.shifts.ShiftSwapResponseStatus
 import com.reguerta.user.domain.shifts.ShiftType
+import com.reguerta.user.presentation.root.AcknowledgedShiftSwapReadback
 import com.reguerta.user.presentation.root.SessionMode
 import com.reguerta.user.presentation.root.SessionUiState
 import com.reguerta.user.presentation.root.HOME_LOAD_AUTOMATIC_RETRY_DELAY_MILLIS
+import com.reguerta.user.presentation.root.ShiftSwapApplication
+import com.reguerta.user.presentation.root.ShiftSwapAvailabilityCheck
+import com.reguerta.user.presentation.root.ShiftSwapResponseInFlight
+import com.reguerta.user.presentation.root.ShiftSwapTarget
+import com.reguerta.user.presentation.root.ShiftSwapCreateRejection
 import com.reguerta.user.presentation.root.ShiftSwapDraft
+import com.reguerta.user.presentation.root.ShiftSwapSubmission
+import com.reguerta.user.presentation.root.ShiftSwapSubmissionStatus
 import com.reguerta.user.presentation.root.buildDeliveryCalendarOverride
 import com.reguerta.user.presentation.root.nextAssignedShift
 import com.reguerta.user.presentation.root.swapCandidates
@@ -34,15 +50,18 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 internal class SessionShiftActions(
@@ -65,13 +84,12 @@ internal class SessionShiftActions(
     }
 
     private var nextOperationToken = 0L
-    private var activeShiftRefresh: ShiftOperation? = null
+    private var activeShiftRefresh: ShiftRefresh? = null
     private var shiftRetryJob: Job? = null
     private var activeCalendarRefresh: ShiftOperation? = null
     private var calendarRetryJob: Job? = null
     private var activeCalendarMutation: ShiftOperation? = null
     private var activePlanningMutation: ShiftOperation? = null
-    private var activeSwapCreate: ShiftOperation? = null
     private var activeSwapUpdate: ShiftOperation? = null
     private var pendingPlanningRequest: PendingPlanningRequest? = null
     private val selectedPlanningRequest = MutableStateFlow<SelectedPlanningRequest?>(null)
@@ -101,8 +119,7 @@ internal class SessionShiftActions(
                             shiftPlanningObservation = null,
                             shiftPlanningCandidate = null,
                             isLoadingShiftPlanningCandidate = false,
-                            isRefreshingShiftsAfterActivation = false,
-                        )
+                                        )
                     }
                     return@collectLatest
                 }
@@ -217,13 +234,43 @@ internal class SessionShiftActions(
         return ShiftSessionContext.from(state, mode).takeIf { mode.member.isAdmin }
     }
 
-    fun refreshShifts() {
-        shiftRetryJob?.cancel()
-        shiftRetryJob = null
-        refreshShiftsAttempt(retryOnFailure = true)
+    fun refreshShifts(showFailureMessage: Boolean = true) =
+        refreshShiftsInternal(showFailureMessage = showFailureMessage)
+
+    fun refreshShiftBoard(reuseInFlightRead: Boolean = false, retryOnFailure: Boolean = true) {
+        val state = uiState.value
+        val mode = state.mode as? SessionMode.Authorized ?: return
+        val context = ShiftSessionContext.from(state, mode)
+        val ongoingRefresh = activeShiftRefresh?.takeIf { it.operation.context == context }
+        if (reuseInFlightRead && ongoingRefresh != null) return
+        refreshShiftsInternal(
+            showFailureMessage = false,
+            retryOnFailure = retryOnFailure,
+        )
     }
 
-    private fun refreshShiftsAttempt(retryOnFailure: Boolean) {
+    private fun refreshShiftsInternal(
+        showFailureMessage: Boolean = true,
+        acknowledgedReadbacks: Map<String, AcknowledgedShiftSwapReadback> = emptyMap(),
+        retryOnFailure: Boolean = true,
+        closedRequests: Map<String, (ShiftSwapClosedRequestFeedback) -> Unit> = emptyMap(),
+    ) {
+        shiftRetryJob?.cancel()
+        shiftRetryJob = null
+        refreshShiftsAttempt(
+            retryOnFailure = retryOnFailure,
+            showFailureMessage = showFailureMessage,
+            acknowledgedReadbacks = acknowledgedReadbacks,
+            closedRequests = closedRequests,
+        )
+    }
+
+    private fun refreshShiftsAttempt(
+        retryOnFailure: Boolean,
+        showFailureMessage: Boolean,
+        acknowledgedReadbacks: Map<String, AcknowledgedShiftSwapReadback> = emptyMap(),
+        closedRequests: Map<String, (ShiftSwapClosedRequestFeedback) -> Unit> = emptyMap(),
+    ) {
         val initialState = uiState.value
         val mode = initialState.mode as? SessionMode.Authorized ?: return
         val context = ShiftSessionContext.from(initialState, mode)
@@ -231,8 +278,19 @@ internal class SessionShiftActions(
             context = context,
             acknowledgedRequestIds = initialState.acknowledgedShiftSwapRequestIds,
         )
-        val operation = nextOperation(context).also { activeShiftRefresh = it }
-        if (!updateIfCurrent(context) { it.copy(isLoadingShifts = true) }) {
+        val previousRefresh = activeShiftRefresh?.takeIf { it.operation.context == context }
+        val activeReadbacks = previousRefresh?.acknowledgedReadbacks.orEmpty()
+        val currentReadbacks = (initialState.shiftSwapReadbackFailures + activeReadbacks + acknowledgedReadbacks)
+            .filterKeys { it in initialState.acknowledgedShiftSwapRequestIds }
+        val refresh = ShiftRefresh(
+            operation = nextOperation(context),
+            acknowledgedReadbacks = currentReadbacks,
+            closedRequests = previousRefresh?.closedRequests.orEmpty() + closedRequests,
+        ).also { activeShiftRefresh = it }
+        if (!updateIfCurrent(context) {
+                it.copy(isLoadingShifts = true)
+            }
+        ) {
             activeShiftRefresh = null
             return
         }
@@ -240,7 +298,8 @@ internal class SessionShiftActions(
             try {
                 val shifts = shiftRepository.getAllShifts()
                 val requests = shiftSwapRequestRepository.getAllShiftSwapRequests()
-                if (activeShiftRefresh != operation) return@launch
+                currentCoroutineContext().ensureActive()
+                if (activeShiftRefresh != refresh) return@launch
                 activeShiftRefresh = null
                 val reflectedAcknowledgements = reflectedAcknowledgementIds(
                     context = context,
@@ -260,6 +319,14 @@ internal class SessionShiftActions(
                             it.acknowledgedShiftSwapRequestIds - reflectedAcknowledgements,
                         acknowledgedShiftSwapCreates =
                             it.acknowledgedShiftSwapCreates - reflectedCreateAcknowledgements,
+                        shiftSwapReadbackFailures =
+                            it.shiftSwapReadbackFailures - reflectedAcknowledgements,
+                        pendingShiftSwapAvailabilityChecks = it.pendingShiftSwapAvailabilityChecks.filterNotTo(mutableSetOf()) { check ->
+                            requests.any(check::isResolvedBy)
+                        },
+                        pendingShiftSwapApplicationChecks = it.pendingShiftSwapApplicationChecks.filterNotTo(mutableSetOf()) { requestId ->
+                            requests.any { request -> request.id == requestId && request.status != ShiftSwapRequestStatus.OPEN }
+                        },
                         nextDeliveryShift = shifts.nextAssignedShift(
                             memberId = context.memberId,
                             type = ShiftType.DELIVERY,
@@ -271,18 +338,24 @@ internal class SessionShiftActions(
                             nowMillis = nowMillisProvider(),
                         ),
                         isLoadingShifts = false,
+                        hasShiftsLoadFailure = false,
                     )
                 }
                 if (didPublish) {
                     reflectedAcknowledgements.forEach(acknowledgedSwapTransitions::remove)
+                    refresh.publishClosedRequests(requests)
                 }
             } catch (cancellation: CancellationException) {
-                finishShiftRefresh(operation)
+                finishShiftRefresh(refresh)
                 throw cancellation
             } catch (_: Exception) {
-                if (!finishShiftRefresh(operation)) return@launch
-                if (retryOnFailure && scheduleShiftRetry(context)) return@launch
-                if (isCurrent(context)) {
+                val failed = currentCoroutineContext().isActive
+                if (!finishShiftRefresh(refresh, failed) || !failed) return@launch
+                refresh.publishClosedRequests(emptyList())
+                val showGlobalFailure = showFailureMessage && refresh.closedRequests.isEmpty()
+                if (retryOnFailure && scheduleShiftRetry(context, showGlobalFailure, refresh.acknowledgedReadbacks)) return@launch
+                val state = uiState.value
+                if (showGlobalFailure && isCurrent(context, state) && state.shiftSwapReadbackFailures.isEmpty()) {
                     emitMessage(R.string.feedback_unable_load_data)
                 }
             }
@@ -331,7 +404,11 @@ internal class SessionShiftActions(
         }
     }
 
-    private fun scheduleShiftRetry(context: ShiftSessionContext): Boolean {
+    private fun scheduleShiftRetry(
+        context: ShiftSessionContext,
+        showFailureMessage: Boolean,
+        acknowledgedReadbacks: Map<String, AcknowledgedShiftSwapReadback>,
+    ): Boolean {
         val retryDelayMillis = automaticLoadRetryDelayMillis ?: return false
         lateinit var retryJob: Job
         retryJob = scope.launch(start = CoroutineStart.LAZY) {
@@ -339,7 +416,11 @@ internal class SessionShiftActions(
             if (shiftRetryJob !== retryJob) return@launch
             shiftRetryJob = null
             if (!isCurrent(context)) return@launch
-            refreshShiftsAttempt(retryOnFailure = false)
+            refreshShiftsAttempt(
+                retryOnFailure = false,
+                showFailureMessage = showFailureMessage,
+                acknowledgedReadbacks = acknowledgedReadbacks,
+            )
         }
         shiftRetryJob?.cancel()
         shiftRetryJob = retryJob
@@ -536,129 +617,429 @@ internal class SessionShiftActions(
     fun saveShiftSwapRequest(onSuccess: () -> Unit = {}) {
         val initialState = uiState.value
         val mode = initialState.mode as? SessionMode.Authorized ?: return
-        if (initialState.isSavingShiftSwapRequest) return
+        if (initialState.isSavingShiftSwapRequest || initialState.shiftSwapCreateRejection != null) return
         val context = ShiftSessionContext.from(initialState, mode)
         val draft = initialState.shiftSwapDraft
-        if (draft.shiftId.isBlank()) return
+        val editorRevision = initialState.shiftSwapEditorRevision
+        fun hasCurrentDraft(state: SessionUiState): Boolean =
+            state.shiftSwapEditorRevision == editorRevision && state.shiftSwapDraft == draft
+
+        if (draft.shiftId.isBlank() || draft.shiftId in initialState.shiftSwapSubmissions) return
         val blockedShiftIds = initialState.shiftSwapRequests.blockedShiftSwapRequestShiftIds(
             currentMemberId = context.memberId,
             acknowledgedCreates = initialState.acknowledgedShiftSwapCreates,
         )
         if (draft.shiftId in blockedShiftIds) return
         val shift = initialState.shiftsFeed.firstOrNull { it.id == draft.shiftId } ?: return
+        val nowMillis = initialState.nowOverrideMillis ?: nowMillisProvider()
+        if (shift.hasStarted(initialState.deliveryCalendarOverrides, nowMillis)) return
         val candidates = shift.swapCandidates(
             allShifts = initialState.shiftsFeed,
             requesterUserId = context.memberId,
-            nowMillis = nowMillisProvider(),
+            nowMillis = nowMillis,
         )
         if (candidates.isEmpty()) {
-            emitMessage(R.string.feedback_shift_swap_no_candidates)
+            val rejection = ShiftSwapCreateRejection(nextOperation(context).token, ShiftSwapCreateRejected.NO_CANDIDATES)
+            updateIfCurrent(context) { state ->
+                if (hasCurrentDraft(state) && state.shiftSwapCreateRejection == null) {
+                    state.copy(shiftSwapCreateRejection = rejection)
+                } else {
+                    state
+                }
+            }
             return
         }
-        val operation = nextOperation(context).also { activeSwapCreate = it }
-        if (!updateIfCurrent(context) { it.copy(isSavingShiftSwapRequest = true) }) {
-            activeSwapCreate = null
-            return
+        val submission = ShiftSwapSubmission(
+            receiptId = nextOperation(context).token,
+            draft = draft,
+            status = ShiftSwapSubmissionStatus.SENDING,
+        )
+        val didStart = updateIfCurrent(context) { state ->
+            if (state.isSavingShiftSwapRequest || state.shiftSwapCreateRejection != null ||
+                draft.shiftId in state.shiftSwapSubmissions || !hasCurrentDraft(state)
+            ) {
+                state
+            } else {
+                state.copy(shiftSwapSubmissions = state.shiftSwapSubmissions + (draft.shiftId to submission))
+            }
         }
+        if (!didStart || uiState.value.shiftSwapSubmissions[draft.shiftId] != submission) return
         scope.launch {
-            val acknowledgedRequestId = try {
-                shiftSwapRequestRepository.createShiftSwapRequest(
-                    requestedShiftId = shift.id,
-                    reason = draft.reason,
-                )
-            } catch (cancellation: CancellationException) {
-                finishSwapCreate(operation)
-                throw cancellation
-            } catch (_: Exception) {
-                if (finishSwapCreate(operation)) {
-                    emitMessage(R.string.feedback_shift_swap_update_failed)
+            if (!ownsSwapSubmission(context, submission)) return@launch
+            val currentState = uiState.value
+            val currentShift = currentState.shiftsFeed.firstOrNull { it.id == draft.shiftId } ?: shift
+            val sendNowMillis = currentState.nowOverrideMillis ?: nowMillisProvider()
+            if (currentShift.hasStarted(currentState.deliveryCalendarOverrides, sendNowMillis)) {
+                updateSwapSubmission(context, submission) { state ->
+                    state.copy(shiftSwapSubmissions = state.shiftSwapSubmissions - draft.shiftId)
                 }
                 return@launch
             }
-            if (activeSwapCreate != operation) return@launch
-            activeSwapCreate = null
-            val didAcknowledge = updateIfCurrent(context) { state ->
+            val requestId = try {
+                val id = shiftSwapRequestRepository.createShiftSwapRequest(
+                    requestedShiftId = shift.id,
+                    reason = draft.reason,
+                )
+                currentCoroutineContext().ensureActive()
+                id.takeIf(String::isNotBlank)
+                    ?: throw RepositoryException(RepositoryErrorKind.INVALID_DATA, "shiftSwapRequests.transition")
+            } catch (cancellation: CancellationException) {
+                setSwapSubmissionStatus(context, submission, ShiftSwapSubmissionStatus.UNCONFIRMED)
+                throw cancellation
+            } catch (error: Exception) {
+                if (error.hasUnconfirmedSwapCreateOutcome()) {
+                    setSwapSubmissionStatus(context, submission, ShiftSwapSubmissionStatus.UNCONFIRMED)
+                } else {
+                    val code = (error as? ShiftSwapCreateRejected)?.code
+                    updateSwapSubmission(context, submission) { state ->
+                        state.copy(
+                            shiftSwapSubmissions = state.shiftSwapSubmissions - draft.shiftId,
+                            shiftSwapCreateRejection = if (hasCurrentDraft(state)) {
+                                ShiftSwapCreateRejection(submission.receiptId, code)
+                            } else {
+                                state.shiftSwapCreateRejection
+                            },
+                        )
+                    }
+                }
+                return@launch
+            }
+            val shouldNavigate = hasCurrentDraft(uiState.value)
+            val didAcknowledge = updateSwapSubmission(context, submission) { state ->
                 state.copy(
-                    acknowledgedShiftSwapCreates =
-                        state.acknowledgedShiftSwapCreates + (acknowledgedRequestId to shift.id),
-                    shiftSwapDraft = if (state.shiftSwapDraft == draft) ShiftSwapDraft() else state.shiftSwapDraft,
-                    isSavingShiftSwapRequest = false,
+                    acknowledgedShiftSwapCreates = state.acknowledgedShiftSwapCreates + (requestId to shift.id),
+                    shiftSwapSubmissions = state.shiftSwapSubmissions - draft.shiftId,
+                    shiftSwapDraft = if (hasCurrentDraft(state)) ShiftSwapDraft() else state.shiftSwapDraft,
                 )
             }
             if (didAcknowledge) {
-                onSuccess()
+                if (shouldNavigate) onSuccess()
                 refreshShifts()
             }
         }
     }
 
-    fun acceptShiftSwapRequest(requestId: String, candidateShiftId: String) {
+    fun checkShiftSwapSubmission(shiftId: String, receiptId: Long) {
+        val state = uiState.value
+        val mode = state.mode as? SessionMode.Authorized ?: return
+        if (state.shiftSwapDraft.shiftId != shiftId) return
+        val submission = state.shiftSwapSubmissions[shiftId] ?: return
+        if (submission.receiptId != receiptId || submission.status == ShiftSwapSubmissionStatus.SENDING ||
+            submission.status == ShiftSwapSubmissionStatus.CHECKING
+        ) return
+        val context = ShiftSessionContext.from(state, mode)
+        val checking = submission.copy(status = ShiftSwapSubmissionStatus.CHECKING)
+        if (!setSwapSubmissionStatus(context, submission, checking.status)) return
+        scope.launch {
+            if (!ownsSwapSubmission(context, checking)) return@launch
+            val result = try {
+                val requests = shiftSwapRequestRepository.getAllShiftSwapRequests()
+                currentCoroutineContext().ensureActive()
+                if (requests.any { request ->
+                        request.status == ShiftSwapRequestStatus.OPEN &&
+                            request.requesterUserId == context.memberId && request.requestedShiftId == shiftId
+                    }
+                ) {
+                    ShiftSwapSubmissionStatus.FOUND
+                } else {
+                    ShiftSwapSubmissionStatus.NOT_FOUND
+                }
+            } catch (cancellation: CancellationException) {
+                setSwapSubmissionStatus(context, checking, submission.status)
+                throw cancellation
+            } catch (_: Exception) {
+                ShiftSwapSubmissionStatus.CHECK_FAILED
+            }
+            setSwapSubmissionStatus(context, checking, result)
+        }
+    }
+
+    private fun Exception.hasUnconfirmedSwapCreateOutcome(): Boolean = when (this) {
+        is ShiftSwapCreateRejected -> false
+        is RepositoryException -> kind == RepositoryErrorKind.UNAVAILABLE ||
+            kind == RepositoryErrorKind.INVALID_DATA || kind == RepositoryErrorKind.UNKNOWN
+        else -> true
+    }
+
+    private fun setSwapSubmissionStatus(
+        context: ShiftSessionContext,
+        submission: ShiftSwapSubmission,
+        status: ShiftSwapSubmissionStatus,
+    ): Boolean = updateSwapSubmission(context, submission) { state ->
+        state.copy(
+            shiftSwapSubmissions = state.shiftSwapSubmissions +
+                (submission.draft.shiftId to submission.copy(status = status)),
+        )
+    }
+
+    private fun ownsSwapSubmission(context: ShiftSessionContext, submission: ShiftSwapSubmission): Boolean {
+        val state = uiState.value
+        return isCurrent(context, state) && state.shiftSwapSubmissions[submission.draft.shiftId] == submission
+    }
+
+    private fun updateSwapSubmission(
+        context: ShiftSessionContext,
+        submission: ShiftSwapSubmission,
+        transform: (SessionUiState) -> SessionUiState,
+    ): Boolean {
+        var ownsSubmission = false
+        val didUpdate = updateIfCurrent(context) { state ->
+            ownsSubmission = state.shiftSwapSubmissions[submission.draft.shiftId] == submission
+            if (ownsSubmission) transform(state) else state
+        }
+        return didUpdate && ownsSubmission
+    }
+
+    fun acceptShiftSwapRequest(
+        requestId: String,
+        candidateShiftId: String,
+        onResponseRejected: ((ShiftSwapResponseRejection) -> Unit)? = null,
+        onUnconfirmed: ((ShiftSwapAvailabilityCheck) -> Unit)? = null,
+        onAcknowledged: () -> Unit = {},
+    ) {
         respondToShiftSwapRequest(
             requestId = requestId,
             candidateShiftId = candidateShiftId,
             responseStatus = ShiftSwapResponseStatus.AVAILABLE,
+            onAcknowledged = onAcknowledged,
+            onResponseRejected = onResponseRejected,
+            onAvailabilityUnconfirmed = onUnconfirmed,
         )
     }
 
-    fun rejectShiftSwapRequest(requestId: String, candidateShiftId: String) {
+    fun rejectShiftSwapRequest(
+        requestId: String,
+        candidateShiftId: String,
+        onResponseRejected: ((ShiftSwapResponseRejection) -> Unit)? = null,
+        onUnconfirmed: ((ShiftSwapAvailabilityCheck) -> Unit)? = null,
+    ) {
         respondToShiftSwapRequest(
             requestId = requestId,
             candidateShiftId = candidateShiftId,
             responseStatus = ShiftSwapResponseStatus.UNAVAILABLE,
+            onResponseRejected = onResponseRejected,
+            onAvailabilityUnconfirmed = onUnconfirmed,
         )
     }
 
-    fun cancelShiftSwapRequest(requestId: String) {
+    fun cancelShiftSwapRequest(requestId: String, onFailure: ((ShiftSwapCancellationFailure) -> Unit)? = null) {
         updateShiftSwapRequest(
             requestId = requestId,
             acknowledgedEffect = AcknowledgedSwapEffect.Cancelled,
+            onCancellationFailure = onFailure,
         ) { request ->
             shiftSwapRequestRepository.cancelShiftSwapRequest(request.id)
         }
     }
 
-    fun confirmShiftSwapRequest(requestId: String, candidateShiftId: String) {
-        val request = uiState.value.shiftSwapRequests.firstOrNull { it.id == requestId } ?: return
-        if (request.candidates.none { it.shiftId == candidateShiftId }) return
+    fun confirmShiftSwapRequest(
+        requestId: String,
+        candidate: ShiftSwapCandidate,
+        onUnconfirmed: (() -> Unit)? = null,
+        onApplyFeedback: ((ShiftSwapApplyFeedback) -> Unit)? = null,
+    ) {
+        val state = uiState.value
+        val mode = state.mode as? SessionMode.Authorized ?: return
+        val request = state.shiftSwapRequests.firstOrNull { it.id == requestId } ?: return
+        if (request.requesterUserId != mode.member.id ||
+            state.blocksShiftSwapUpdate(requestId) ||
+            requestId in state.pendingShiftSwapApplicationChecks ||
+            request.status != ShiftSwapRequestStatus.OPEN ||
+            candidate !in request.candidates ||
+            request.responses.none { response ->
+                response.userId == candidate.userId && response.shiftId == candidate.shiftId &&
+                    response.status == ShiftSwapResponseStatus.AVAILABLE
+            } ||
+            !request.canApplyShiftSwap(candidate, state.shiftsFeed, state.ineligibleShiftSwapTargets)
+        ) return
+        val nowMillis = nowMillisProvider()
+        val localRejection = state.requestedShiftRejection(request, state.nowOverrideMillis ?: nowMillis)
+            ?: if (request.isOfferedShiftExpired(candidate, state.shiftsFeed, nowMillis)) {
+                ShiftSwapTarget.Offer(requestId, candidate) to
+                    ShiftSwapApplyFeedback.CandidateExpired(request.applicationShiftType(candidate, state.shiftsFeed))
+            } else null
+        if (localRejection != null) {
+            val (target, feedback) = localRejection
+            val context = ShiftSessionContext.from(state, mode)
+            val isOwned = if (target == null) isCurrent(context) else updateIfCurrent(context) {
+                it.copy(ineligibleShiftSwapTargets = it.ineligibleShiftSwapTargets + target)
+            }
+            if (isOwned) {
+                onApplyFeedback?.invoke(feedback)
+                if (target != null) refreshShiftBoard(retryOnFailure = false)
+            }
+            return
+        }
         updateShiftSwapRequest(
             requestId = requestId,
-            acknowledgedEffect = AcknowledgedSwapEffect.Applied(candidateShiftId),
+            acknowledgedEffect = AcknowledgedSwapEffect.Applied(candidate),
+            onApplicationUnconfirmed = onUnconfirmed,
+            onApplyFeedback = onApplyFeedback,
         ) { currentRequest ->
             shiftSwapRequestRepository.applyShiftSwapRequest(
                 requestId = currentRequest.id,
-                candidateShiftId = candidateShiftId,
+                candidateShiftId = candidate.shiftId,
             )
+        }
+    }
+
+    private fun SessionUiState.requestedShiftRejection(
+        request: ShiftSwapRequest,
+        nowMillis: Long = nowOverrideMillis ?: nowMillisProvider(),
+        fallbackShifts: List<ShiftAssignment> = emptyList(),
+    ): Pair<ShiftSwapTarget?, ShiftSwapApplyFeedback>? {
+        val shift = shiftsFeed.firstOrNull { it.id == request.requestedShiftId }
+            ?: fallbackShifts.firstOrNull { it.id == request.requestedShiftId }
+            ?: return null
+        return when {
+            shift.dateMillis < nowMillis ->
+                ShiftSwapTarget.PassedRequestedShift(request.id) to ShiftSwapApplyFeedback.RequestedShiftPassed
+            shift.hasStarted(deliveryCalendarOverrides, nowMillis) -> null to ShiftSwapApplyFeedback.RequestedShiftPassed
+            else -> null
         }
     }
 
     private fun updateShiftSwapRequest(
         requestId: String,
         acknowledgedEffect: AcknowledgedSwapEffect,
+        onAcknowledged: (() -> Unit)? = null,
+        onCancellationFailure: ((ShiftSwapCancellationFailure) -> Unit)? = null,
+        onResponseRejected: ((ShiftSwapResponseRejection) -> Unit)? = null,
+        onAvailabilityUnconfirmed: ((ShiftSwapAvailabilityCheck) -> Unit)? = null,
+        onApplyFeedback: ((ShiftSwapApplyFeedback) -> Unit)? = null,
+        onApplicationUnconfirmed: (() -> Unit)? = null,
         transition: suspend (ShiftSwapRequest) -> Unit,
     ) {
         val initialState = uiState.value
         val mode = initialState.mode as? SessionMode.Authorized ?: return
-        if (
-            initialState.isUpdatingShiftSwapRequest ||
-            requestId in initialState.acknowledgedShiftSwapRequestIds
-        ) {
-            return
-        }
+        if (initialState.blocksShiftSwapUpdate(requestId)) return
         val context = ShiftSessionContext.from(initialState, mode)
         val request = initialState.shiftSwapRequests.firstOrNull { it.id == requestId } ?: return
         val operation = nextOperation(context).also { activeSwapUpdate = it }
-        if (!updateIfCurrent(context) { it.copy(isUpdatingShiftSwapRequest = true) }) {
+        val cancellingRequestId = requestId.takeIf { acknowledgedEffect == AcknowledgedSwapEffect.Cancelled }
+        val confirmingApplication = (acknowledgedEffect as? AcknowledgedSwapEffect.Applied)?.let {
+            ShiftSwapApplication(requestId, it.candidate)
+        }
+        val sendingResponse = (acknowledgedEffect as? AcknowledgedSwapEffect.Responded)?.let {
+            ShiftSwapResponseInFlight(requestId, it.candidate, it.status)
+        }
+        val enteredUpdate = updateIfCurrent(context) {
+            it.copy(
+                isUpdatingShiftSwapRequest = true,
+                cancellingShiftSwapRequestId = cancellingRequestId,
+                confirmingShiftSwapApplication = confirmingApplication,
+                sendingShiftSwapResponse = sendingResponse,
+            )
+        }
+        if (!enteredUpdate) {
             activeSwapUpdate = null
             return
         }
         scope.launch {
+            if (activeSwapUpdate != operation || !isCurrent(context)) return@launch
             try {
+                if (sendingResponse != null &&
+                    uiState.value.hasShiftSwapResponseExpired(request, sendingResponse.candidate, initialState.shiftsFeed)
+                ) {
+                    finishSwapUpdate(operation)
+                    return@launch
+                }
+                val localApplyRejection = confirmingApplication?.let {
+                    uiState.value.requestedShiftRejection(request, fallbackShifts = initialState.shiftsFeed)
+                }
+                if (localApplyRejection != null) {
+                    val (target, feedback) = localApplyRejection
+                    if (finishSwapUpdate(operation, ineligibleTarget = target)) {
+                        onApplyFeedback?.invoke(feedback)
+                        if (target != null) refreshShiftBoard(retryOnFailure = false)
+                    }
+                    return@launch
+                }
                 transition(request)
+                currentCoroutineContext().ensureActive()
             } catch (cancellation: CancellationException) {
                 finishSwapUpdate(operation)
                 throw cancellation
-            } catch (_: Exception) {
-                if (finishSwapUpdate(operation)) {
+            } catch (error: Exception) {
+                val stillActive = currentCoroutineContext().isActive
+                val couldHaveCommitted = stillActive && error.hasUncertainShiftSwapOutcome()
+                val availabilityCheck = if (couldHaveCommitted) acknowledgedEffect.availabilityCheck(requestId) else null
+                val applicationCheck = requestId.takeIf {
+                    couldHaveCommitted && acknowledgedEffect is AcknowledgedSwapEffect.Applied &&
+                        request.requesterUserId == context.memberId
+                }
+                val responseRejection = (error as? ShiftSwapResponseRejected)?.reason
+                val applyRejection = (error as? ShiftSwapApplyRejected)?.reason
+                val ineligibleTarget = when {
+                    !stillActive -> null
+                    acknowledgedEffect is AcknowledgedSwapEffect.Responded &&
+                        responseRejection == ShiftSwapResponseRejection.SHIFT_UNAVAILABLE ->
+                        ShiftSwapTarget.Offer(requestId, acknowledgedEffect.candidate)
+                    acknowledgedEffect is AcknowledgedSwapEffect.Applied &&
+                        applyRejection == ShiftSwapApplyRejection.REQUESTED_SHIFT_PASSED ->
+                        ShiftSwapTarget.PassedRequestedShift(requestId)
+                    acknowledgedEffect is AcknowledgedSwapEffect.Applied &&
+                        applyRejection == ShiftSwapApplyRejection.PARTICIPANT_INACTIVE ->
+                        ShiftSwapTarget.MemberOnRequest(requestId, acknowledgedEffect.candidate.userId)
+                    acknowledgedEffect is AcknowledgedSwapEffect.Applied &&
+                        (applyRejection == ShiftSwapApplyRejection.SHIFT_UNAVAILABLE ||
+                            applyRejection == ShiftSwapApplyRejection.CANDIDATE_EXPIRED) ->
+                        ShiftSwapTarget.Offer(requestId, acknowledgedEffect.candidate)
+                    else -> null
+                }
+                val closedRequestId = requestId.takeIf {
+                    stillActive && request.requesterUserId == context.memberId && when (acknowledgedEffect) {
+                        AcknowledgedSwapEffect.Cancelled ->
+                            (error as? ShiftSwapCancellationRejected)?.reason == ShiftSwapCancellationRejection.REQUEST_CLOSED
+                        is AcknowledgedSwapEffect.Applied -> applyRejection == ShiftSwapApplyRejection.REQUEST_CLOSED
+                        else -> false
+                    }
+                }
+                if (!finishSwapUpdate(operation, availabilityCheck, applicationCheck, ineligibleTarget, closedRequestId) ||
+                    !stillActive
+                ) return@launch
+                if (closedRequestId != null) {
+                    val report: ((ShiftSwapClosedRequestFeedback) -> Unit)? = when (acknowledgedEffect) {
+                        AcknowledgedSwapEffect.Cancelled -> onCancellationFailure
+                        is AcknowledgedSwapEffect.Applied -> onApplyFeedback
+                        else -> null
+                    }
+                    refreshShiftsInternal(
+                        showFailureMessage = false,
+                        retryOnFailure = false,
+                        closedRequests = report?.let { mapOf(closedRequestId to it) }.orEmpty(),
+                    )
+                } else if (ineligibleTarget != null) {
+                    when {
+                        responseRejection == ShiftSwapResponseRejection.SHIFT_UNAVAILABLE ->
+                            onResponseRejected?.invoke(responseRejection)
+                        applyRejection == ShiftSwapApplyRejection.CANDIDATE_EXPIRED && ineligibleTarget is ShiftSwapTarget.Offer -> {
+                            val type = request.applicationShiftType(ineligibleTarget.candidate, initialState.shiftsFeed)
+                            onApplyFeedback?.invoke(ShiftSwapApplyFeedback.CandidateExpired(type))
+                        }
+                        ineligibleTarget is ShiftSwapTarget.PassedRequestedShift ->
+                            onApplyFeedback?.invoke(ShiftSwapApplyFeedback.RequestedShiftPassed)
+                        ineligibleTarget is ShiftSwapTarget.MemberOnRequest ->
+                            onApplyFeedback?.invoke(ShiftSwapApplyFeedback.ParticipantUnavailable)
+                        else -> onApplyFeedback?.invoke(ShiftSwapApplyFeedback.ShiftUnavailable)
+                    }
+                    refreshShiftBoard(retryOnFailure = false)
+                } else if (availabilityCheck != null || applicationCheck != null) {
+                    availabilityCheck?.let { onAvailabilityUnconfirmed?.invoke(it) }
+                    if (applicationCheck != null) onApplicationUnconfirmed?.invoke()
+                    refreshShiftBoard(retryOnFailure = false)
+                } else if (onCancellationFailure != null && request.requesterUserId == context.memberId) {
+                    val failure = if (error.isDefinitiveCancellationRejection()) {
+                        ShiftSwapCancellationFailure.Rejected
+                    } else {
+                        ShiftSwapCancellationFailure.Unconfirmed
+                    }
+                    onCancellationFailure(failure)
+                } else if (onResponseRejected != null && responseRejection == ShiftSwapResponseRejection.REQUEST_CLOSED) {
+                    onResponseRejected(responseRejection)
+                } else if (onApplyFeedback != null && applyRejection == ShiftSwapApplyRejection.CANDIDATE_UNAVAILABLE) {
+                    onApplyFeedback(ShiftSwapApplyFeedback.CandidateUnavailable)
+                } else {
                     emitMessage(R.string.feedback_shift_swap_update_failed)
                 }
                 return@launch
@@ -670,6 +1051,9 @@ internal class SessionShiftActions(
                     it.copy(
                         acknowledgedShiftSwapRequestIds = it.acknowledgedShiftSwapRequestIds + requestId,
                         isUpdatingShiftSwapRequest = false,
+                        cancellingShiftSwapRequestId = null,
+                        confirmingShiftSwapApplication = null,
+                        sendingShiftSwapResponse = null,
                     )
                 }
             if (didAcknowledge) {
@@ -677,7 +1061,18 @@ internal class SessionShiftActions(
                     context = context,
                     effect = acknowledgedEffect,
                 )
-                refreshShifts()
+                onAcknowledged?.invoke()
+                val readbackKind = when {
+                    acknowledgedEffect == AcknowledgedSwapEffect.Cancelled && request.requesterUserId == context.memberId ->
+                        AcknowledgedShiftSwapReadback.CANCELLATION
+                    acknowledgedEffect is AcknowledgedSwapEffect.Responded ->
+                        AcknowledgedShiftSwapReadback.RESPONSE
+                    else -> null
+                }
+                refreshShiftsInternal(
+                    showFailureMessage = acknowledgedEffect !is AcknowledgedSwapEffect.Applied,
+                    acknowledgedReadbacks = readbackKind?.let { mapOf(requestId to it) }.orEmpty(),
+                )
             }
         }
     }
@@ -686,19 +1081,32 @@ internal class SessionShiftActions(
         requestId: String,
         candidateShiftId: String,
         responseStatus: ShiftSwapResponseStatus,
+        onAcknowledged: (() -> Unit)? = null,
+        onResponseRejected: ((ShiftSwapResponseRejection) -> Unit)? = null,
+        onAvailabilityUnconfirmed: ((ShiftSwapAvailabilityCheck) -> Unit)? = null,
     ) {
-        val mode = uiState.value.mode as? SessionMode.Authorized ?: return
-        val request = uiState.value.shiftSwapRequests.firstOrNull { it.id == requestId } ?: return
+        val state = uiState.value
+        val mode = state.mode as? SessionMode.Authorized ?: return
+        val request = state.shiftSwapRequests.firstOrNull { it.id == requestId } ?: return
         val candidate = request.candidates.firstOrNull {
             it.userId == mode.member.id && it.shiftId == candidateShiftId
         } ?: return
+        if (ShiftSwapTarget.Offer(requestId, candidate) in state.ineligibleShiftSwapTargets ||
+            state.shiftsFeed.excludesShiftSwapCandidate(candidate) ||
+            state.hasShiftSwapResponseExpired(request, candidate)
+        ) return
+        val check = ShiftSwapAvailabilityCheck(requestId, candidate, responseStatus)
+        val hasPendingCheck = state.pendingShiftSwapAvailabilityChecks.any { it.matches(requestId, candidate) }
+        if (hasPendingCheck || check.isResolvedBy(request)) return
         updateShiftSwapRequest(
             requestId = requestId,
             acknowledgedEffect = AcknowledgedSwapEffect.Responded(
-                userId = mode.member.id,
-                candidateShiftId = candidate.shiftId,
+                candidate = candidate,
                 status = responseStatus,
             ),
+            onAcknowledged = onAcknowledged,
+            onResponseRejected = onResponseRejected,
+            onAvailabilityUnconfirmed = onAvailabilityUnconfirmed,
         ) { currentRequest ->
             shiftSwapRequestRepository.respondToShiftSwapRequest(
                 requestId = currentRequest.id,
@@ -707,6 +1115,14 @@ internal class SessionShiftActions(
             )
         }
     }
+
+    private fun SessionUiState.hasShiftSwapResponseExpired(
+        request: ShiftSwapRequest,
+        candidate: ShiftSwapCandidate,
+        fallbackShifts: List<ShiftAssignment> = emptyList(),
+    ): Boolean = shiftsFeed.hasShiftSwapResponseExpired(
+        request, candidate, deliveryCalendarOverrides, nowOverrideMillis ?: nowMillisProvider(), fallbackShifts,
+    )
 
     private fun reflectedAcknowledgementIds(
         context: ShiftSessionContext,
@@ -743,10 +1159,22 @@ internal class SessionShiftActions(
     private fun nextOperation(context: ShiftSessionContext): ShiftOperation =
         ShiftOperation(context = context, token = ++nextOperationToken)
 
-    private fun finishShiftRefresh(operation: ShiftOperation): Boolean {
-        if (activeShiftRefresh != operation) return false
+    private fun finishShiftRefresh(refresh: ShiftRefresh, failed: Boolean = false): Boolean {
+        if (activeShiftRefresh != refresh) return false
         activeShiftRefresh = null
-        return updateIfCurrent(operation.context) { it.copy(isLoadingShifts = false) }
+        return updateIfCurrent(refresh.operation.context) {
+            val failedReadbacks = if (failed) {
+                refresh.acknowledgedReadbacks.filterKeys { requestId -> requestId in it.acknowledgedShiftSwapRequestIds }
+            } else {
+                emptyMap()
+            }
+            it.copy(
+                isLoadingShifts = false,
+                hasShiftsLoadFailure = failed || it.hasShiftsLoadFailure,
+                shiftSwapReadbackFailures =
+                    it.shiftSwapReadbackFailures + failedReadbacks,
+                )
+        }
     }
 
     private fun finishCalendarRefresh(operation: ShiftOperation): Boolean {
@@ -767,16 +1195,40 @@ internal class SessionShiftActions(
         return updateIfCurrent(operation.context) { it.copy(isSubmittingShiftPlanningRequest = false) }
     }
 
-    private fun finishSwapCreate(operation: ShiftOperation): Boolean {
-        if (activeSwapCreate != operation) return false
-        activeSwapCreate = null
-        return updateIfCurrent(operation.context) { it.copy(isSavingShiftSwapRequest = false) }
-    }
-
-    private fun finishSwapUpdate(operation: ShiftOperation): Boolean {
+    private fun finishSwapUpdate(
+        operation: ShiftOperation,
+        availabilityCheck: ShiftSwapAvailabilityCheck? = null,
+        applicationCheck: String? = null,
+        ineligibleTarget: ShiftSwapTarget? = null,
+        closedRequestId: String? = null,
+    ): Boolean {
         if (activeSwapUpdate != operation) return false
         activeSwapUpdate = null
-        return updateIfCurrent(operation.context) { it.copy(isUpdatingShiftSwapRequest = false) }
+        return updateIfCurrent(operation.context) {
+            it.copy(
+                isUpdatingShiftSwapRequest = false,
+                cancellingShiftSwapRequestId = null,
+                confirmingShiftSwapApplication = null,
+                sendingShiftSwapResponse = null,
+                ineligibleShiftSwapTargets = if (ineligibleTarget == null) {
+                    it.ineligibleShiftSwapTargets
+                } else {
+                    it.ineligibleShiftSwapTargets + ineligibleTarget
+                },
+                closedShiftSwapRequestIds = closedRequestId?.let { id -> it.closedShiftSwapRequestIds + id }
+                    ?: it.closedShiftSwapRequestIds,
+                pendingShiftSwapAvailabilityChecks = if (availabilityCheck == null) {
+                    it.pendingShiftSwapAvailabilityChecks
+                } else {
+                    it.pendingShiftSwapAvailabilityChecks + availabilityCheck
+                },
+                pendingShiftSwapApplicationChecks = if (applicationCheck == null) {
+                    it.pendingShiftSwapApplicationChecks
+                } else {
+                    it.pendingShiftSwapApplicationChecks + applicationCheck
+                },
+            )
+        }
     }
 
     private fun updateIfCurrent(
@@ -830,6 +1282,40 @@ internal class SessionShiftActions(
     ): Boolean = isCurrent(context, state) && (state.mode as? SessionMode.Authorized)?.member?.isAdmin == true
 }
 
+private fun SessionUiState.blocksShiftSwapUpdate(requestId: String): Boolean =
+    isUpdatingShiftSwapRequest ||
+        requestId in acknowledgedShiftSwapRequestIds ||
+        requestId in closedShiftSwapRequestIds
+
+internal sealed interface ShiftSwapCancellationFailure {
+    data object Rejected : ShiftSwapCancellationFailure
+    data object Unconfirmed : ShiftSwapCancellationFailure
+}
+
+internal sealed interface ShiftSwapApplyFeedback {
+    data object CandidateUnavailable : ShiftSwapApplyFeedback
+    data object ParticipantUnavailable : ShiftSwapApplyFeedback
+    data object ShiftUnavailable : ShiftSwapApplyFeedback
+    data class CandidateExpired(val shiftType: ShiftType?) : ShiftSwapApplyFeedback
+    data object RequestedShiftPassed : ShiftSwapApplyFeedback
+}
+
+internal sealed interface ShiftSwapClosedRequestFeedback : ShiftSwapApplyFeedback, ShiftSwapCancellationFailure {
+    data object Unresolved : ShiftSwapClosedRequestFeedback
+    data object Cancelled : ShiftSwapClosedRequestFeedback
+    data class Applied(val request: ShiftSwapRequest) : ShiftSwapClosedRequestFeedback
+}
+
+private fun Exception.hasUncertainShiftSwapOutcome(): Boolean =
+    this is RepositoryException && (kind == RepositoryErrorKind.UNAVAILABLE || kind == RepositoryErrorKind.INVALID_DATA)
+
+private fun AcknowledgedSwapEffect.availabilityCheck(requestId: String): ShiftSwapAvailabilityCheck? =
+    (this as? AcknowledgedSwapEffect.Responded)?.let { ShiftSwapAvailabilityCheck(requestId, it.candidate, it.status) }
+
+private fun Exception.isDefinitiveCancellationRejection(): Boolean =
+    this is ShiftSwapCancellationRejected ||
+        this is RepositoryException && (kind == RepositoryErrorKind.PERMISSION_DENIED || kind == RepositoryErrorKind.NOT_FOUND)
+
 private data class ShiftSessionContext(
     val epoch: Long,
     val environment: String?,
@@ -855,6 +1341,26 @@ private data class ShiftOperation(
     val token: Long,
 )
 
+private data class ShiftRefresh(
+    val operation: ShiftOperation,
+    val acknowledgedReadbacks: Map<String, AcknowledgedShiftSwapReadback>,
+    val closedRequests: Map<String, (ShiftSwapClosedRequestFeedback) -> Unit>,
+) {
+    fun publishClosedRequests(requests: List<ShiftSwapRequest>) {
+        closedRequests.forEach { (requestId, report) ->
+            val request = requests.firstOrNull {
+                it.id == requestId && it.requesterUserId == operation.context.memberId
+            }
+            val feedback = when (request?.status) {
+                ShiftSwapRequestStatus.CANCELLED -> ShiftSwapClosedRequestFeedback.Cancelled
+                ShiftSwapRequestStatus.APPLIED -> ShiftSwapClosedRequestFeedback.Applied(request)
+                else -> ShiftSwapClosedRequestFeedback.Unresolved
+            }
+            report(feedback)
+        }
+    }
+}
+
 private data class PendingPlanningRequest(
     val context: ShiftSessionContext,
     val request: ShiftPlanningRequest,
@@ -875,26 +1381,25 @@ private sealed interface AcknowledgedSwapEffect {
             }
     }
 
-    data class Applied(val candidateShiftId: String) : AcknowledgedSwapEffect {
+    data class Applied(val candidate: ShiftSwapCandidate) : AcknowledgedSwapEffect {
         override fun isReflectedIn(requests: List<ShiftSwapRequest>, requestId: String): Boolean =
             requests.any { request ->
                 request.id == requestId &&
                     request.status == ShiftSwapRequestStatus.APPLIED &&
-                    request.selectedCandidateShiftId == candidateShiftId
+                    request.selectedCandidateShiftId == candidate.shiftId
             }
     }
 
     data class Responded(
-        val userId: String,
-        val candidateShiftId: String,
+        val candidate: ShiftSwapCandidate,
         val status: ShiftSwapResponseStatus,
     ) : AcknowledgedSwapEffect {
         override fun isReflectedIn(requests: List<ShiftSwapRequest>, requestId: String): Boolean =
             requests.firstOrNull { request -> request.id == requestId }
                 ?.responses
                 ?.any { response ->
-                    response.userId == userId &&
-                        response.shiftId == candidateShiftId &&
+                    response.userId == candidate.userId &&
+                        response.shiftId == candidate.shiftId &&
                         response.status == status
                 } == true
     }

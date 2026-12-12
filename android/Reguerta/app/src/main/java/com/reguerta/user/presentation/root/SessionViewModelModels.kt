@@ -19,7 +19,10 @@ import com.reguerta.user.domain.products.ProductStockMode
 import com.reguerta.user.domain.shifts.ShiftAssignment
 import com.reguerta.user.domain.shifts.ShiftPlanningCandidate
 import com.reguerta.user.domain.shifts.ShiftPlanningRequestObservation
+import com.reguerta.user.domain.shifts.ShiftSwapCandidate
 import com.reguerta.user.domain.shifts.ShiftSwapRequest
+import com.reguerta.user.domain.shifts.ShiftSwapRequestStatus
+import com.reguerta.user.domain.shifts.ShiftSwapResponseStatus
 
 data class MemberDraft(
     val displayName: String = "",
@@ -112,6 +115,61 @@ data class ShiftSwapDraft(
     val shiftId: String = "",
     val reason: String = "",
 )
+
+data class ShiftSwapAvailabilityCheck(
+    val requestId: String,
+    val candidate: ShiftSwapCandidate,
+    val expectedStatus: ShiftSwapResponseStatus,
+) {
+    internal fun matches(requestId: String, candidate: ShiftSwapCandidate): Boolean =
+        this.requestId == requestId && this.candidate == candidate
+
+    internal fun isConfirmedBy(request: ShiftSwapRequest): Boolean =
+        request.id == requestId && request.status == ShiftSwapRequestStatus.OPEN &&
+            recordedStatus(request) == expectedStatus
+
+    internal fun isResolvedBy(request: ShiftSwapRequest): Boolean =
+        request.id == requestId && (request.status != ShiftSwapRequestStatus.OPEN || recordedStatus(request) != null)
+
+    private fun recordedStatus(request: ShiftSwapRequest): ShiftSwapResponseStatus? =
+        request.responses.firstOrNull { it.userId == candidate.userId && it.shiftId == candidate.shiftId }?.status
+}
+
+sealed interface ShiftSwapTarget {
+    data class Offer(val requestId: String, val candidate: ShiftSwapCandidate) : ShiftSwapTarget
+    data class MemberOnRequest(val requestId: String, val memberId: String) : ShiftSwapTarget
+    data class PassedRequestedShift(val requestId: String) : ShiftSwapTarget
+}
+
+data class ShiftSwapApplication(val requestId: String, val candidate: ShiftSwapCandidate)
+
+enum class AcknowledgedShiftSwapReadback { CANCELLATION, RESPONSE }
+
+data class ShiftSwapResponseInFlight(
+    val requestId: String,
+    val candidate: ShiftSwapCandidate,
+    val status: ShiftSwapResponseStatus,
+)
+
+data class ShiftSwapCreateRejection(
+    val id: Long,
+    val code: String? = null,
+)
+
+data class ShiftSwapSubmission(
+    val receiptId: Long,
+    val draft: ShiftSwapDraft,
+    val status: ShiftSwapSubmissionStatus,
+)
+
+enum class ShiftSwapSubmissionStatus {
+    SENDING,
+    UNCONFIRMED,
+    CHECKING,
+    FOUND,
+    NOT_FOUND,
+    CHECK_FAILED,
+}
 
 data class BylawsCitation(
     val articleNumber: Int?,
@@ -230,8 +288,16 @@ data class SessionUiState(
     val shiftSwapRequests: List<ShiftSwapRequest> = emptyList(),
     val dismissedShiftSwapRequestIds: Set<String> = emptySet(),
     val acknowledgedShiftSwapRequestIds: Set<String> = emptySet(),
+    val shiftSwapReadbackFailures: Map<String, AcknowledgedShiftSwapReadback> = emptyMap(),
+    val pendingShiftSwapAvailabilityChecks: Set<ShiftSwapAvailabilityCheck> = emptySet(),
+    val ineligibleShiftSwapTargets: Set<ShiftSwapTarget> = emptySet(),
+    val closedShiftSwapRequestIds: Set<String> = emptySet(),
+    val pendingShiftSwapApplicationChecks: Set<String> = emptySet(),
     val acknowledgedShiftSwapCreates: Map<String, String> = emptyMap(),
+    val shiftSwapSubmissions: Map<String, ShiftSwapSubmission> = emptyMap(),
     val shiftSwapDraft: ShiftSwapDraft = ShiftSwapDraft(),
+    val shiftSwapEditorRevision: Long = 0L,
+    val shiftSwapCreateRejection: ShiftSwapCreateRejection? = null,
     val bylawsQueryInput: String = "",
     val bylawsAssistantCapability: BylawsAssistantCapability = BylawsAssistantCapability.Checking,
     val bylawsAnswerResult: BylawsAnswerResult? = null,
@@ -260,6 +326,7 @@ data class SessionUiState(
     val isUploadingSharedProfileImage: Boolean = false,
     val isDeletingSharedProfile: Boolean = false,
     val isLoadingShifts: Boolean = false,
+    val hasShiftsLoadFailure: Boolean = false,
     val isLoadingDeliveryCalendar: Boolean = false,
     val isSavingDeliveryCalendar: Boolean = false,
     val isSubmittingShiftPlanningRequest: Boolean = false,
@@ -267,11 +334,25 @@ data class SessionUiState(
     val shiftPlanningCandidate: ShiftPlanningCandidate? = null,
     val isLoadingShiftPlanningCandidate: Boolean = false,
     val isRefreshingShiftsAfterActivation: Boolean = false,
-    val isSavingShiftSwapRequest: Boolean = false,
     val isUpdatingShiftSwapRequest: Boolean = false,
+    val cancellingShiftSwapRequestId: String? = null,
+    val confirmingShiftSwapApplication: ShiftSwapApplication? = null,
+    val sendingShiftSwapResponse: ShiftSwapResponseInFlight? = null,
     val isAskingBylaws: Boolean = false,
     val nowOverrideMillis: Long? = null,
 ) {
+    val isSavingShiftSwapRequest: Boolean
+        get() = shiftSwapSubmissions.values.any { it.status == ShiftSwapSubmissionStatus.SENDING }
+
+    val shiftSwapReadbackFailure: AcknowledgedShiftSwapReadback?
+        get() = when {
+            shiftSwapReadbackFailures.containsValue(AcknowledgedShiftSwapReadback.CANCELLATION) ->
+                AcknowledgedShiftSwapReadback.CANCELLATION
+            shiftSwapReadbackFailures.containsValue(AcknowledgedShiftSwapReadback.RESPONSE) ->
+                AcknowledgedShiftSwapReadback.RESPONSE
+            else -> null
+        }
+
     val notificationFeedItems: List<NotificationFeedItem>
         get() = notificationsFeed.map { notification ->
             NotificationFeedItem(

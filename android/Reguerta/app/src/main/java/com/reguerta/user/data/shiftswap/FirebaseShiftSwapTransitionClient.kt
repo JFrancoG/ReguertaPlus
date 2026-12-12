@@ -2,8 +2,16 @@ package com.reguerta.user.data.shiftswap
 
 import com.reguerta.user.data.access.AuthenticatedFunctionCaller
 import com.reguerta.user.data.access.AuthenticatedFunctionException
+import com.reguerta.user.data.access.functionErrorCode
 import com.reguerta.user.domain.RepositoryErrorKind
 import com.reguerta.user.domain.RepositoryException
+import com.reguerta.user.domain.shifts.ShiftSwapApplyRejected
+import com.reguerta.user.domain.shifts.ShiftSwapApplyRejection
+import com.reguerta.user.domain.shifts.ShiftSwapCancellationRejected
+import com.reguerta.user.domain.shifts.ShiftSwapCancellationRejection
+import com.reguerta.user.domain.shifts.ShiftSwapCreateRejected
+import com.reguerta.user.domain.shifts.ShiftSwapResponseRejected
+import com.reguerta.user.domain.shifts.ShiftSwapResponseRejection
 import com.reguerta.user.domain.shifts.ShiftSwapResponseStatus
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -36,6 +44,12 @@ internal class FirebaseShiftSwapTransitionClient(
                 expectedAction = "create",
                 expectedRequestId = null,
             ).requestId
+        } catch (error: AuthenticatedFunctionException) {
+            val code = error.functionErrorCode()
+            if (error.statusCode in setOf(400, 409, 422) && !code.isNullOrBlank()) {
+                throw ShiftSwapCreateRejected(code = code, cause = error)
+            }
+            throw error.toShiftSwapTransitionException()
         } catch (error: Exception) {
             throw error.toShiftSwapTransitionException()
         }
@@ -90,6 +104,39 @@ internal class FirebaseShiftSwapTransitionClient(
                 expectedAction = action,
                 expectedRequestId = normalizedRequestId,
             )
+        } catch (error: AuthenticatedFunctionException) {
+            if (action == "cancel" && error.statusCode in setOf(400, 409, 422)) {
+                val code = error.functionErrorCode()
+                if (!code.isNullOrBlank()) {
+                    val reason = if (error.statusCode == 409 && code == "shift_swap_closed") {
+                        ShiftSwapCancellationRejection.REQUEST_CLOSED
+                    } else {
+                        ShiftSwapCancellationRejection.REJECTED
+                    }
+                    throw ShiftSwapCancellationRejected(reason, error)
+                }
+            }
+            if (action == "respond") {
+                val reason = when (error.statusCode to error.functionErrorCode()) {
+                    409 to "shift_swap_closed" -> ShiftSwapResponseRejection.REQUEST_CLOSED
+                    403 to "invalid_shift_swap_candidate" -> ShiftSwapResponseRejection.SHIFT_UNAVAILABLE
+                    else -> null
+                }
+                if (reason != null) throw ShiftSwapResponseRejected(reason, error)
+            }
+            if (action == "apply" && error.statusCode == 409) {
+                val reason = when (error.functionErrorCode()) {
+                    "available_response_required" -> ShiftSwapApplyRejection.CANDIDATE_UNAVAILABLE
+                    "shift_assignments_changed" -> ShiftSwapApplyRejection.SHIFT_UNAVAILABLE
+                    "shift_swap_closed" -> ShiftSwapApplyRejection.REQUEST_CLOSED
+                    "shift_in_past" -> ShiftSwapApplyRejection.REQUESTED_SHIFT_PASSED
+                    "shift_swap_candidate_expired" -> ShiftSwapApplyRejection.CANDIDATE_EXPIRED
+                    "shift_swap_participant_inactive" -> ShiftSwapApplyRejection.PARTICIPANT_INACTIVE
+                    else -> null
+                }
+                if (reason != null) throw ShiftSwapApplyRejected(reason, error)
+            }
+            throw error.toShiftSwapTransitionException()
         } catch (error: Exception) {
             throw error.toShiftSwapTransitionException()
         }
