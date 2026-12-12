@@ -1248,6 +1248,7 @@ internal fun HomeRoute(
                 label = stringResource(R.string.common_action_close),
                 onClick = onDismissPushNotificationPermissionDialog,
             ),
+            equalWidthActionsAtStandardTextSize = true,
             onDismissRequest = onDismissPushNotificationPermissionDialog,
         )
     }

@@ -174,6 +174,17 @@ Ambas apps muestran **Cargando noticias…** en una tarjeta durante la carga ini
 
 The earlier comparisons `noticias-carga-tarjeta.png` and `noticias-visibles-al-actualizar.html` exercised initial loading, a successful empty read and a refresh with an existing article on iPhone 17 with iOS 26.5 and Android API 35. The refresh fetched the new article first and kept the existing article below it, with zero article writes.
 
+
+## Notification permission / Permiso de notificaciones
+
+### Native notification settings
+
+At standard text size the Android permission dialog places **Cerrar** and **Ir a Ajustes** side by side at equal widths. At an accessibility text size the shared dialog stacks the actions. Android continues to request app-specific notification settings for the installed package. On iOS, **Ir a Ajustes** requests the app-specific notification settings URL.
+
+Con letra normal, el diálogo de Android muestra **Cerrar** e **Ir a Ajustes** en una fila con el mismo ancho. Con letra ampliada, el diálogo compartido coloca las acciones una debajo de otra. Android solicita los ajustes de notificaciones del paquete instalado. En iOS, **Ir a Ajustes** solicita directamente la página de notificaciones de la app.
+
+The earlier comparisons `notificaciones-permiso-botones.png` and `notificaciones-ajustes-sistema.png` documented both sizes on Android and verified the app notification page there. The iPhone 17 simulators running iOS 26.5 and 27.0 opened the Settings home even after real notification permission was denied. The physical iPhone destination remains an open check.
+
 ## Integrated candidate and Develop admission on 24 November 2026
 
 Merge `35d3dbb9` contains main at `7491ebae` and the completed coverage work at `a2c1c8b7`. GitHub confirmed a conflict-free draft PR with zero commits behind main. Both changelog histories were retained. The integrated Android catalog uses AGP 9.5.1 and Navigation 3 1.2.1. The Xcode project and package pins preserve the Firestore certificate update from main. [Candidate](https://github.com/JFrancoG/ReguertaPlus/pull/278).
