@@ -1,5 +1,14 @@
 import SwiftUI
 
+@MainActor
+private func shiftsSectionHeading(_ title: Text, tokens: ReguertaDesignTokens) -> some View {
+    title
+        .font(tokens.typography.titleCard)
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .accessibilityAddTraits(.isHeader)
+}
+
 private struct IncomingShiftSwapOption: Identifiable {
     let request: ShiftSwapRequest
     let candidate: ShiftSwapCandidate
@@ -34,10 +43,9 @@ struct ShiftsRouteView: View {
                     )
                 }
 
-                MyNextShiftsSectionView(
-                    tokens: tokens,
-                    viewModel: viewModel
-                )
+                if !viewModel.shiftsFeed.isEmpty {
+                    MyNextShiftsSectionView(tokens: tokens, viewModel: viewModel)
+                }
 
                 ShiftBoardSectionView(
                     tokens: tokens,
@@ -62,53 +70,40 @@ private struct MyNextShiftsSectionView: View {
 
     var body: some View {
         VStack(alignment: .center, spacing: tokens.spacing.sm) {
-            Text(localizedKey(AccessL10nKey.shiftsNextTitle))
-                .font(tokens.typography.body)
-                .fontWeight(.regular)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .accessibilityAddTraits(.isHeader)
+            shiftsSectionHeading(Text(localizedKey(AccessL10nKey.shiftsNextTitle)), tokens: tokens)
 
-            if viewModel.isLoadingShifts {
-                Text(localizedKey(AccessL10nKey.shiftsLoading))
-                    .font(tokens.typography.bodySecondary)
-                    .foregroundStyle(tokens.colors.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, alignment: .center)
-            } else {
-                reguertaCard {
-                    VStack(alignment: .center, spacing: tokens.spacing.sm) {
-                        nextShiftRow(titleKey: AccessL10nKey.shiftsTypeDelivery) {
-                            VStack(
-                                alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .center,
-                                spacing: tokens.spacing.sm
-                            ) {
-                                nextDateLine(
-                                    titleKey: AccessL10nKey.shiftsNextDeliveryHelper,
-                                    value: dateLabel(viewModel.nextDeliveryHelperShift),
-                                    prominent: false
-                                )
-                                nextDateLine(
-                                    titleKey: AccessL10nKey.shiftsNextDeliveryLead,
-                                    value: dateLabel(viewModel.nextDeliveryLeadShift),
-                                    prominent: true
-                                )
-                            }
-                        }
-                        Divider()
-                            .overlay(tokens.colors.borderSubtle.opacity(0.65))
-                        nextShiftRow(titleKey: AccessL10nKey.shiftsTypeMarket) {
-                            Text(dateLabel(viewModel.nextMarketAssignedShift))
-                                .font(tokens.typography.bodySecondary)
-                                .fontWeight(.regular)
-                                .foregroundStyle(tokens.colors.textPrimary)
-                                .multilineTextAlignment(nextShiftTextAlignment)
-                                .fixedSize(horizontal: false, vertical: true)
+            reguertaCard {
+                VStack(alignment: .center, spacing: tokens.spacing.sm) {
+                    nextShiftRow(titleKey: AccessL10nKey.shiftsTypeDelivery) {
+                        VStack(
+                            alignment: dynamicTypeSize.isAccessibilitySize ? .leading : .center,
+                            spacing: tokens.spacing.sm
+                        ) {
+                            nextDateLine(
+                                titleKey: AccessL10nKey.shiftsNextDeliveryHelper,
+                                value: dateLabel(viewModel.nextDeliveryHelperShift),
+                                prominent: false
+                            )
+                            nextDateLine(
+                                titleKey: AccessL10nKey.shiftsNextDeliveryLead,
+                                value: dateLabel(viewModel.nextDeliveryLeadShift),
+                                prominent: true
+                            )
                         }
                     }
+                    Divider()
+                        .overlay(tokens.colors.borderSubtle.opacity(0.65))
+                    nextShiftRow(titleKey: AccessL10nKey.shiftsTypeMarket) {
+                        Text(dateLabel(viewModel.nextMarketAssignedShift))
+                            .font(tokens.typography.bodySecondary)
+                            .fontWeight(.regular)
+                            .foregroundStyle(tokens.colors.textPrimary)
+                            .multilineTextAlignment(nextShiftTextAlignment)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                .accessibilityElement(children: .combine)
             }
+            .accessibilityElement(children: .combine)
         }
         .frame(maxWidth: .infinity, alignment: .center)
     }
@@ -144,7 +139,7 @@ private struct MyNextShiftsSectionView: View {
     }
 
     private func nextDateLine(titleKey: String, value: String, prominent: Bool) -> some View {
-        Text("\(value) \(l10n(titleKey))")
+        Text(l10n(AccessL10nKey.shiftsNextRoleAssignment, l10n(titleKey), value))
             .font(prominent ? tokens.typography.body : tokens.typography.bodySecondary)
             .fontWeight(.regular)
             .foregroundStyle(tokens.colors.textPrimary)
@@ -263,9 +258,7 @@ private struct ShiftSwapRequestsCardView: View {
         if activity.hasContent {
             reguertaCard {
                 VStack(alignment: .leading, spacing: tokens.spacing.md) {
-                    Text(shiftSwapCopy.requestsTitle)
-                        .font(tokens.typography.titleCard)
-                        .accessibilityAddTraits(.isHeader)
+                    shiftsSectionHeading(Text(shiftSwapCopy.requestsTitle), tokens: tokens)
                     Text(shiftSwapCopy.requestsSubtitle)
                         .font(tokens.typography.bodySecondary)
                         .foregroundStyle(tokens.colors.textSecondary)

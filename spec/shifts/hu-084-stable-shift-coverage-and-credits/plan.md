@@ -21,6 +21,14 @@ Preparation 06 was delivered in `29ea717c`. Its authorized attempt ended at the 
 
 Use this table for the next decision. Keep detailed results once in the relevant runbook or acceptance record. Reuse the completed physical accessibility and push-transport evidence for unchanged clients. Repeat the affected journey for a changed contract or a reproducible defect. The dated checkpoints below describe earlier revisions.
 
+## UI and UX pass for Shifts
+
+Review each journey with iOS on the left and Android on the right. Match the role, data, language, theme, system text setting and operation state. Capture the same points before and after the changes. Use the app's other screens and the [design system](../../../docs/design-system/README.md) to evaluate navigation, text hierarchy, spacing, colors and the placement of primary and destructive actions. Match the meaning, available actions and feedback across platforms while preserving familiar native controls.
+
+Use the existing Cabin Sketch typography roles and the colors, dimensions and variants already defined by the shared controls. Visible action buttons should have a recognizable shape and prioritize the main action. Match the hierarchy of titles, text, status and actions between platforms. Use each platform's familiar back navigation, button shape and confirmation presentation. Keep text responsive to system settings. Use the pending Market offer as the first implementation and visual check for these criteria.
+
+On the Shifts board, center **Solicitudes de cambio** and **Mis próximos turnos** with the same typography. Show the personal summary when either segment contains assignments and keep it visible while previously loaded data is refreshing. If both segments are empty, show only the selector and the active segment's notice. During the initial read, show **Cargando turnos…** once. In the iOS Delivery summary, put the role before the date as on Android.
+
 On 11 November the real sharing form passed the unsent rehearsal with the revised
 adapter; cancellation restored the owner/four-reader list. Cloud controls, writer
 isolation and indexes matched the retained review. The fresh read-only Firestore

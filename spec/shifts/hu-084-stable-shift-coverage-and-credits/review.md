@@ -1,5 +1,29 @@
 # HU-084 provisional review
 
+## Shifts board comparison on 26 November
+
+The local iOS and Android fixtures compared the same member in Spanish with Delivery and Market assignments. In the iOS upcoming summary, **Apoyo** and **Responsable** precede the date, matching Android and keeping localized formatting.
+
+## Single loading message in Shifts on 29 November
+
+Both clients show **Cargando turnos…** once, in the card below the **Reparto / Mercado** selector. **Mis próximos turnos** is shown with its summary after the read. The selector remains available during loading.
+
+Android Debug, 556 unit tests, lint and one focused API 35 check passed. Switching to **Mercado** and back to **Reparto** during loading preserved the single card. Releasing the data restored the summary and both assignments with zero commands. The loaded Android capture matched the previous screen below the status bar.
+
+On iPhone 17 with iOS 26.5, switching segments during the held read kept one loading message and releasing the data restored the summary and rows. All 23 visible summary and board accessibility elements matched the loaded baseline in labels, roles and frames, excluding scroll indicators. iOS Debug and SwiftLint passed, along with 950 fast-lane tests and all four UI smoke tests. One opt-in unit test was skipped. The local fixture submitted zero commands.
+
+The updated paired captures are `turnos-carga-un-aviso.png` and `turnos-carga-un-aviso-completada.png`.
+
+## Empty board without the personal summary on 29 November
+
+Both clients omit **Mis próximos turnos** when the complete board has zero assignments. The selector and the empty card for its active segment are visible. The summary is shown when either segment contains assignments, including when the selected segment is empty.
+
+The paired captures `turnos-vacios-sin-resumen-reparto.png` and `turnos-vacios-sin-resumen-mercado.png` show the two empty segments. The normal iPhone 17 iOS 26.5 walkthrough and one focused Android API 35 check verified the empty state and that the summary remains visible when Market is selected and only Delivery has assignments. Both used local data and submitted zero commands. Debug on both platforms and SwiftLint passed. This visibility-only change used focused validation.
+
+## Centered Shifts board headings on 30 November
+
+Both apps center **Solicitudes de cambio** and **Mis próximos turnos** with the same typography. The local paired review showed this alignment on iPhone 17 with iOS 26.5 and Android API 35.
+
 ## Integrated candidate and Develop admission on 24 November 2026
 
 Merge `35d3dbb9` contains main at `7491ebae` and the completed coverage work at `a2c1c8b7`. GitHub confirmed a conflict-free draft PR with zero commits behind main. Both changelog histories were retained. The integrated Android catalog uses AGP 9.5.1 and Navigation 3 1.2.1. The Xcode project and package pins preserve the Firestore certificate update from main. [Candidate](https://github.com/JFrancoG/ReguertaPlus/pull/278).

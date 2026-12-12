@@ -58,12 +58,7 @@ internal fun ShiftSwapRequestsCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = stringResource(R.string.shift_swap_requests_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.semantics { heading() },
-            )
+            ShiftSectionHeading(stringResource(R.string.shift_swap_requests_title))
             Text(
                 text = stringResource(R.string.shift_swap_requests_subtitle),
                 style = MaterialTheme.typography.bodySmall,

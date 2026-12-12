@@ -9,6 +9,13 @@
 - [x] Record the maintainer’s review of the offer labels on iOS and Android. [Feedback](review.md#maintainer-feedback-on-21-november-2026).
 - [ ] Complete one UI and UX pass across all new member and administration screens on both platforms once Shifts is fully implemented and before release. [Scope and acceptance](plan.md#remaining-work-as-of-2026-11-20).
 
+## Shifts board headings and summary
+
+- [x] Compare the Delivery role and date order on iOS and Android. [Shifts board comparison](review.md#shifts-board-comparison-on-26-november).
+- [x] Show one loading message below the shift-type selector in both clients. [Single board loading message](review.md#single-loading-message-in-shifts-on-29-november).
+- [x] Omit the upcoming-shifts summary when both board segments are empty. [Empty board without the summary](review.md#empty-board-without-the-personal-summary-on-29-november).
+- [x] Center **Solicitudes de cambio** and **Mis próximos turnos** with the same heading style. [Centered board headings](review.md#centered-shifts-board-headings-on-30-november).
+
 - [x] Compare the approved D01–D15 policy against the candidate and identify the engineering work needed before shared acceptance. [Reconciliation](ratification.md#technical-reconciliation-on-20-november-2026).
 - [x] Label the absent member and the offer recipient on both clients, and preserve the distinction between confirmed rejection and uncertain acceptance on Android. [Comparative review](review.md#comparative-mobile-review-on-20-november-2026).
 

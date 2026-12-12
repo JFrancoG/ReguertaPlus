@@ -140,13 +140,14 @@ fun ShiftsRoute(
                     )
                 }
 
-                MyNextShiftsSection(
-                    shifts = shifts,
-                    deliveryCalendarOverrides = deliveryCalendarOverrides,
-                    currentMemberId = currentMemberId,
-                    nowMillis = nowMillis,
-                    isLoading = isLoading,
-                )
+                if (shifts.isNotEmpty()) {
+                    MyNextShiftsSection(
+                        shifts = shifts,
+                        deliveryCalendarOverrides = deliveryCalendarOverrides,
+                        currentMemberId = currentMemberId,
+                        nowMillis = nowMillis,
+                    )
+                }
             }
             ShiftBoardSection(
                 modifier = Modifier.weight(1f),
@@ -167,12 +168,24 @@ fun ShiftsRoute(
 }
 
 @Composable
+internal fun ShiftSectionHeading(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { heading() },
+    )
+}
+
+@Composable
 private fun MyNextShiftsSection(
     shifts: List<ShiftAssignment>,
     deliveryCalendarOverrides: List<DeliveryCalendarOverride>,
     currentMemberId: String?,
     nowMillis: Long,
-    isLoading: Boolean,
 ) {
     val leadShift = remember(shifts, deliveryCalendarOverrides, currentMemberId, nowMillis) {
         currentMemberId?.let {
@@ -207,78 +220,60 @@ private fun MyNextShiftsSection(
         verticalArrangement = Arrangement.spacedBy(10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            text = stringResource(R.string.shifts_next_title),
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.Normal,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { heading() },
-        )
+        ShiftSectionHeading(stringResource(R.string.shifts_next_title))
 
-        if (isLoading) {
-            Text(
-                text = stringResource(R.string.shifts_loading),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
+        ReguertaCard(
+            modifier = Modifier.semantics(mergeDescendants = true) {},
+        ) {
+            Column(
                 modifier = Modifier.fillMaxWidth(),
-            )
-        } else {
-            ReguertaCard(
-                modifier = Modifier.semantics(mergeDescendants = true) {},
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    ShiftInfoRow(spacing = 16.dp) {
-                        Text(
-                            text = stringResource(R.string.shifts_type_delivery),
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.weight(1f),
+                ShiftInfoRow(spacing = 16.dp) {
+                    Text(
+                        text = stringResource(R.string.shifts_type_delivery),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Column(
+                        modifier = Modifier.weight(2f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        NextShiftDateLine(
+                            label = stringResource(R.string.shifts_next_delivery_helper),
+                            value = helperShift.shiftShortDateLabel(deliveryCalendarOverrides),
+                            prominent = false,
                         )
-                        Column(
-                            modifier = Modifier.weight(2f),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            NextShiftDateLine(
-                                label = stringResource(R.string.shifts_next_delivery_helper),
-                                value = helperShift.shiftShortDateLabel(deliveryCalendarOverrides),
-                                prominent = false,
-                            )
-                            NextShiftDateLine(
-                                label = stringResource(R.string.shifts_next_delivery_lead),
-                                value = leadShift.shiftShortDateLabel(deliveryCalendarOverrides),
-                                prominent = true,
-                            )
-                        }
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
-                    ShiftInfoRow(spacing = 16.dp) {
-                        Text(
-                            text = stringResource(R.string.shifts_type_market),
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Text(
-                            text = marketShift.shiftShortDateLabel(deliveryCalendarOverrides),
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Normal,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.weight(2f),
+                        NextShiftDateLine(
+                            label = stringResource(R.string.shifts_next_delivery_lead),
+                            value = leadShift.shiftShortDateLabel(deliveryCalendarOverrides),
+                            prominent = true,
                         )
                     }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+                ShiftInfoRow(spacing = 16.dp) {
+                    Text(
+                        text = stringResource(R.string.shifts_type_market),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = marketShift.shiftShortDateLabel(deliveryCalendarOverrides),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Normal,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.weight(2f),
+                    )
                 }
             }
         }

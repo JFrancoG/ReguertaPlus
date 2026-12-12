@@ -6,6 +6,7 @@ extension AccessL10nKey {
     static let shiftsNextDelivery = "shifts.next.delivery"
     static let shiftsNextDeliveryLead = "shifts.next.delivery.lead"
     static let shiftsNextDeliveryHelper = "shifts.next.delivery.helper"
+    static let shiftsNextRoleAssignment = "shifts.next_role_assignment"
     static let shiftsNextMarket = "shifts.next.market"
     static let shiftsNextPending = "shifts.next.pending"
 
