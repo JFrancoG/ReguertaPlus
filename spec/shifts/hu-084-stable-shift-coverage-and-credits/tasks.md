@@ -60,6 +60,11 @@
 
 - [x] Keep the open detail visible after a failed refresh, present the shared dialog and allow a fresh read after dismissal. / Mantener la ficha visible si falla la actualización, mostrar el diálogo de Regüerta y permitir reintentar al cerrarlo. [Retry an open coverage detail](review.md#keeping-a-coverage-detail-visible-after-a-failed-refresh).
 
+
+## News list / Lista de noticias
+
+- [x] Match the initial loading and empty cards and keep the loaded articles on screen during refresh. / Unificar las tarjetas de carga inicial y vacío y conservar las noticias visibles durante la actualización. [News cards during refresh](review.md#news-cards-stay-visible-during-refresh).
+
 - [x] Compare the approved D01–D15 policy against the candidate and identify the engineering work needed before shared acceptance. [Reconciliation](ratification.md#technical-reconciliation-on-20-november-2026).
 - [x] Label the absent member and the offer recipient on both clients, and preserve the distinction between confirmed rejection and uncertain acceptance on Android. [Comparative review](review.md#comparative-mobile-review-on-20-november-2026).
 

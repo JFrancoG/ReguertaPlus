@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -50,14 +51,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -72,10 +77,14 @@ import com.reguerta.user.domain.notifications.NotificationContentPolicy
 import com.reguerta.user.domain.notifications.NotificationEvent
 import com.reguerta.user.domain.notifications.ShiftNotificationDetail
 import com.reguerta.user.presentation.shifts.labelRes
+import com.reguerta.user.ui.components.ReguertaMessageCard
+import com.reguerta.user.ui.components.auth.ReguertaButton
+import com.reguerta.user.ui.components.auth.ReguertaCard
 import com.reguerta.user.ui.components.auth.ReguertaDeleteListActionButton
 import com.reguerta.user.ui.components.auth.ReguertaEditListActionButton
 import com.reguerta.user.ui.components.auth.ReguertaFloatingActionButton
 import com.reguerta.user.ui.components.auth.ReguertaListItemCard
+import com.reguerta.user.ui.theme.ReguertaThemeTokens
 
 @Composable
 fun NewsFeedRoute(
@@ -88,6 +97,13 @@ fun NewsFeedRoute(
     onRequestDeleteNews: (String) -> Unit,
 ) {
     val listState = rememberLazyListState()
+    val spacing = ReguertaThemeTokens.spacing
+    var createButtonHeight by remember(isAdmin) { mutableIntStateOf(0) }
+    val trailingSpace = if (isAdmin) {
+        with(LocalDensity.current) { createButtonHeight.toDp() } + spacing.xs
+    } else {
+        0.dp
+    }
 
     LaunchedEffect(highlightedNewsId, articles) {
         val targetIndex = articles.indexOfFirst { article -> article.id == highlightedNewsId }
@@ -99,25 +115,23 @@ fun NewsFeedRoute(
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
-            modifier = Modifier
-                .fillMaxSize(),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = trailingSpace),
             verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(bottom = if (isAdmin) 128.dp else 0.dp),
         ) {
-            if (isLoading) {
+            if (isLoading && articles.isEmpty()) {
                 item {
-                    Text(
-                        text = stringResource(R.string.news_loading),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
+                    ReguertaCard(modifier = Modifier.padding(top = spacing.xs)) {
+                        Text(
+                            text = stringResource(R.string.news_loading),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             } else if (articles.isEmpty()) {
                 item {
-                    Text(
-                        text = stringResource(R.string.news_empty_state),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    ReguertaMessageCard(stringResource(R.string.news_empty_state))
                 }
             } else {
                 itemsIndexed(
@@ -130,6 +144,7 @@ fun NewsFeedRoute(
                             index = index,
                             metaText = stringResource(R.string.news_meta_format, article.publishedBy),
                             isAdmin = isAdmin,
+                            actionsEnabled = !isLoading,
                             bodyMaxLines = Int.MAX_VALUE,
                             onEditNews = onEditNews,
                             onRequestDeleteNews = onRequestDeleteNews,
@@ -140,9 +155,15 @@ fun NewsFeedRoute(
         }
 
         if (isAdmin) {
-            ReguertaFloatingActionButton(
+            ReguertaButton(
                 label = stringResource(R.string.news_create_action),
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .onSizeChanged { createButtonHeight = it.height }
+                    .navigationBarsPadding()
+                    .padding(start = 28.dp, end = 28.dp, bottom = 8.dp)
+                    .heightIn(min = 48.dp),
+                verticalPadding = spacing.sm,
                 onClick = onCreateNews,
             )
         }
@@ -155,6 +176,7 @@ private fun NewsArticleSummaryRow(
     index: Int,
     metaText: String?,
     isAdmin: Boolean,
+    actionsEnabled: Boolean = true,
     bodyMaxLines: Int,
     onEditNews: (String) -> Unit,
     onRequestDeleteNews: (String) -> Unit,
@@ -219,11 +241,13 @@ private fun NewsArticleSummaryRow(
                 ReguertaEditListActionButton(
                     contentDescription = stringResource(R.string.news_edit_action),
                     onClick = { onEditNews(article.id) },
+                    enabled = actionsEnabled,
                 )
                 Spacer(modifier = Modifier.size(8.dp))
                 ReguertaDeleteListActionButton(
                     contentDescription = stringResource(R.string.news_delete_action),
                     onClick = { onRequestDeleteNews(article.id) },
+                    enabled = actionsEnabled,
                 )
             }
         }

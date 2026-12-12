@@ -163,6 +163,17 @@ En **Solo consulta**, el aviso aparece debajo de la introducción en la primera 
 
 The earlier comparison `dialogo-actualizar-cobertura.html` used the normal app route on iPhone 17 with iOS 26.5 and Android API 35. After the failed read, the walkthrough closed the dialog and recovered the same Market detail with one overview read, three reads of the same notice and zero writes per app.
 
+
+## News list / Lista de noticias
+
+### News cards stay visible during refresh
+
+Both apps use **Cargando noticias…** in a shared card while the first read is pending and **Todavía no hay noticias para mostrar.** after a successful empty read. Previously loaded articles remain visible during a refresh. The administrative actions on each card are disabled during the read and become available again after it finishes. Android uses a compact **Nueva noticia** button that floats above the list and grows with larger text.
+
+Ambas apps muestran **Cargando noticias…** en una tarjeta durante la carga inicial y **Todavía no hay noticias para mostrar.** si la consulta termina sin artículos. Las noticias ya cargadas siguen visibles durante la actualización. Las acciones de administración de cada tarjeta se deshabilitan durante la consulta. En Android, **Nueva noticia** flota sobre la lista y puede crecer con letra ampliada.
+
+The earlier comparisons `noticias-carga-tarjeta.png` and `noticias-visibles-al-actualizar.html` exercised initial loading, a successful empty read and a refresh with an existing article on iPhone 17 with iOS 26.5 and Android API 35. The refresh fetched the new article first and kept the existing article below it, with zero article writes.
+
 ## Integrated candidate and Develop admission on 24 November 2026
 
 Merge `35d3dbb9` contains main at `7491ebae` and the completed coverage work at `a2c1c8b7`. GitHub confirmed a conflict-free draft PR with zero commits behind main. Both changelog histories were retained. The integrated Android catalog uses AGP 9.5.1 and Navigation 3 1.2.1. The Xcode project and package pins preserve the Firestore certificate update from main. [Candidate](https://github.com/JFrancoG/ReguertaPlus/pull/278).

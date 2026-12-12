@@ -15,12 +15,13 @@ struct NewsListRouteView: View {
             ScrollViewReader { proxy in
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(alignment: .leading, spacing: tokens.spacing.lg) {
-                        if viewModel.isLoadingNews {
-                            Text(LocalizedStringKey(AccessL10nKey.newsLoading))
-                                .font(tokens.typography.bodySecondary)
+                        if viewModel.isLoadingNews, viewModel.newsFeed.isEmpty {
+                            reguertaCard {
+                                Text(LocalizedStringKey(AccessL10nKey.newsLoading))
+                                    .font(tokens.typography.bodySecondary)
+                            }
                         } else if viewModel.newsFeed.isEmpty {
-                            Text(LocalizedStringKey(AccessL10nKey.newsEmptyState))
-                                .font(tokens.typography.bodySecondary)
+                            feedNoticeCard(LocalizedStringKey(AccessL10nKey.newsEmptyState), tokens: tokens)
                         } else {
                             ForEach(Array(viewModel.newsFeed.enumerated()), id: \.element.id) { index, article in
                                 NewsArticleCardView(
@@ -28,6 +29,7 @@ struct NewsListRouteView: View {
                                     article: article,
                                     index: index,
                                     isAdmin: viewModel.canPublishNews,
+                                    actionsEnabled: !viewModel.isLoadingNews,
                                     isHighlighted: viewModel.highlightedNewsId == article.id,
                                     loadNewsImageData: loadNewsImageData,
                                     newsMetaText: newsMetaText,
@@ -87,6 +89,7 @@ private struct NewsArticleCardView: View {
     let article: NewsArticle
     let index: Int
     let isAdmin: Bool
+    let actionsEnabled: Bool
     let isHighlighted: Bool
     let loadNewsImageData: @Sendable (URL) async throws -> Data
     let newsMetaText: (NewsArticle) -> String
@@ -118,6 +121,7 @@ private struct NewsArticleCardView: View {
                             accessibilityLabel: l10n(AccessL10nKey.newsEditAction),
                             backgroundColor: tokens.colors.actionPrimary,
                             foregroundColor: tokens.colors.actionOnPrimary,
+                            isEnabled: actionsEnabled,
                             action: { onEditNews(article.id) }
                         )
 
@@ -126,6 +130,7 @@ private struct NewsArticleCardView: View {
                             accessibilityLabel: l10n(AccessL10nKey.newsDeleteAction),
                             backgroundColor: tokens.colors.feedbackError,
                             foregroundColor: tokens.colors.feedbackOnError,
+                            isEnabled: actionsEnabled,
                             action: { onDeleteNews(article.id) }
                         )
                         Spacer().frame(width: tokens.spacing.md)
