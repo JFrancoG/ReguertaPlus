@@ -5,8 +5,9 @@ extension ShiftCoverageViewModel {
     func memberName(_ id: String) -> String { snapshot?.members?.first { $0.memberId == id }?.displayName ?? id }
 
     /// Controls are hints from the current projection; the server remains the authority for every command.
-    func actions(for item: ShiftCoverageSnapshot.Case) -> [ShiftCoverageCommand.Action] {
-        guard let snapshot, !isBusy, !hasPendingCommand, item.writable else { return [] }
+    func actions(for item: ShiftCoverageSnapshot.Case, showDisabled: Bool = false) -> [ShiftCoverageCommand.Action] {
+        guard let snapshot, !hasPendingCommand, item.writable else { return [] }
+        guard showDisabled || (!isBusy && !isDetailActionBlocked(for: item.caseId)) else { return [] }
         var actions = memberActions(item, snapshot: snapshot)
         if snapshot.isAdmin {
             actions += adminActions(item, policy: snapshot.policy)

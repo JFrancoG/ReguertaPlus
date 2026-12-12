@@ -87,6 +87,97 @@ class ShiftCoverageClientTest {
         assertTrue(harness.transport.commands.isEmpty())
     }
 
+    @Test fun detailRefreshKeepsTheNoticeCaseAndLocksStaleOfferActionsUntilRetrySucceeds() = runTest {
+        val harness = Harness()
+        val acceptedResponse = harness.transport.notification
+        harness.transport.notification = acceptedResponse.replace("\"accepted\"", "\"offered\"")
+        val caseId = checkNotNull(harness.model.openNotification("coverage-fixture-event"))
+        val offered = checkNotNull(harness.model.state.value.snapshot)
+        val offeredCase = offered.cases.single()
+        val responses = listOf(ShiftCoverageCommand.Action.accept, ShiftCoverageCommand.Action.decline)
+        assertEquals(responses, harness.model.actions(offeredCase))
+
+        harness.transport.whileRequestPending = {
+            assertEquals(CoverageDetailRefresh.Loading, harness.model.state.value.detailRefresh)
+            assertEquals(offered, harness.model.state.value.snapshot)
+            assertEquals(responses, harness.model.displayedActions(offeredCase))
+            assertTrue(harness.model.actions(offeredCase).isEmpty())
+            throw IOException("Local detail refresh failed")
+        }
+        harness.model.refreshDetail(caseId)
+        assertEquals(offered, harness.model.state.value.snapshot)
+        assertEquals(CoverageDetailRefresh.Failure, harness.model.state.value.detailRefresh)
+        assertNull(harness.model.state.value.failure)
+
+        val requests = harness.transport.requests
+        harness.model.dismissDetailRefreshFailure()
+        assertEquals(CoverageDetailRefresh.AwaitingRetry, harness.model.state.value.detailRefresh)
+        assertEquals(responses, harness.model.displayedActions(offeredCase))
+        assertTrue(harness.model.actions(offeredCase).isEmpty())
+        harness.model.submit(harness.command.copy(expectedRevision = offeredCase.revision))
+        assertEquals(requests, harness.transport.requests)
+        assertTrue(harness.transport.commands.isEmpty())
+
+        harness.transport.whileRequestPending = null
+        harness.transport.notification = acceptedResponse
+        harness.model.refreshDetail(caseId)
+        assertEquals(requests + 1, harness.transport.requests)
+        assertEquals(caseId, harness.model.state.value.snapshot?.notification?.caseId)
+        assertEquals(ShiftCoverageSnapshot.Status.accepted, harness.model.state.value.snapshot?.cases?.single()?.status)
+        assertNull(harness.model.state.value.detailRefresh)
+    }
+
+    @Test fun detailRefreshFromAnOverviewCaseStillUsesTheOverviewAndReplacesTheOldCase() = runTest {
+        val harness = Harness()
+        harness.model.refresh()
+        val overview = checkNotNull(harness.model.state.value.snapshot)
+        harness.transport.whileRequestPending = { throw IOException("Local direct case read failed") }
+        harness.model.refreshDetail("case-a")
+        assertEquals(overview, harness.model.state.value.snapshot)
+        assertEquals(CoverageDetailRefresh.Failure, harness.model.state.value.detailRefresh)
+
+        harness.model.dismissDetailRefreshFailure()
+        harness.transport.whileRequestPending = null
+        harness.transport.overview = harness.transport.overview.replace("\"case-a\"", "\"another-case\"")
+        harness.model.refreshDetail("case-a")
+        val refreshed = checkNotNull(harness.model.state.value.snapshot)
+        assertEquals("another-case", refreshed.cases.single().caseId)
+        assertNull(refreshed.notification)
+        assertNull(harness.model.state.value.detailRefresh)
+    }
+
+    @Test fun detailRefreshDropsTheCaseWhenTheNoticeOrAccessIsDenied() = runTest {
+        for ((status, code) in listOf(403 to "auth_invalid", 409 to "coverage_notification_unavailable")) {
+            val harness = Harness()
+            val caseId = checkNotNull(harness.model.openNotification("coverage-fixture-event"))
+            harness.transport.rejectionStatus = status
+            harness.transport.rejectionCode = code
+
+            harness.model.refreshDetail(caseId)
+            assertNull(harness.model.state.value.snapshot)
+            assertNull(harness.model.state.value.detailRefresh)
+            assertEquals(ShiftCoverageFailure.Rejected(status, code), harness.model.state.value.failure)
+            assertEquals(status == 403, harness.model.state.value.session == null)
+        }
+    }
+
+    @Test fun leavingWhileDetailRefreshRunsRestoresOverviewWithoutTheDetailError() = runTest {
+        val harness = Harness()
+        val caseId = checkNotNull(harness.model.openNotification("coverage-fixture-event"))
+        harness.transport.whileRequestPending = {
+            harness.transport.whileRequestPending = null
+            harness.model.refreshOverview()
+            assertNull(harness.model.state.value.snapshot)
+            throw IOException("Local detail refresh failed after Back")
+        }
+        harness.model.refreshDetail(caseId)
+        val overview = checkNotNull(harness.model.state.value.snapshot)
+        assertNull(overview.notification)
+        assertEquals(ShiftCoverageSnapshot.Status.offered, overview.cases.single().status)
+        assertNull(harness.model.state.value.detailRefresh)
+        assertNull(harness.model.state.value.failure)
+    }
+
     @Test fun notificationLoadsCurrentCaseWithoutReplayingOldOffer() = runTest {
         val harness = Harness()
         harness.model.refresh()
@@ -316,6 +407,7 @@ class ShiftCoverageClientTest {
         var failReadBack = false
         var wrongReceipt = false
         var rejectionStatus: Int? = null
+        var rejectionCode = "auth_invalid"
         var whileRequestPending: (suspend () -> Unit)? = null
         var beforeResponse: (() -> Unit)? = null
 
@@ -337,7 +429,7 @@ class ShiftCoverageClientTest {
                 response = overview.replace("\"offered\"", "\"accepted\"")
             }
             beforeResponse?.invoke()
-            if (rejectionStatus != null) response = """{"ok":false,"code":"auth_invalid"}"""
+            if (rejectionStatus != null) response = """{"ok":false,"code":"$rejectionCode"}"""
             return CoverageHttpResponse(rejectionStatus ?: 200, response)
         }
     }

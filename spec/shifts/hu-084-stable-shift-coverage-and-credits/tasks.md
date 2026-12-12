@@ -55,6 +55,11 @@
 - [x] Align the administration cards, notices for proposal availability and read-only state, and spacing and style of member actions. / Alinear las tarjetas, los avisos sobre la propuesta y el modo de consulta, y el espacio y estilo de las acciones. [Reserves and exceptions](review.md#matching-layout-for-reserves-and-exceptions) · [Read-only actions](review.md#matching-read-only-notice-and-outlined-member-actions).
 - [x] Match active reserve dates and the publication notice, and align compensation counts and recorded departure. / Unificar las fechas de reserva activa y el aviso de publicación, y alinear los recuentos de compensaciones y el estado de baja. [Publication and reserve dates](review.md#shared-publication-notice-and-reserve-entry-dates) · [Departure and credits](review.md#matching-recorded-departure-and-credit-rows).
 
+
+## Coverage detail refresh / Actualizar el detalle de Coberturas
+
+- [x] Keep the open detail visible after a failed refresh, present the shared dialog and allow a fresh read after dismissal. / Mantener la ficha visible si falla la actualización, mostrar el diálogo de Regüerta y permitir reintentar al cerrarlo. [Retry an open coverage detail](review.md#keeping-a-coverage-detail-visible-after-a-failed-refresh).
+
 - [x] Compare the approved D01–D15 policy against the candidate and identify the engineering work needed before shared acceptance. [Reconciliation](ratification.md#technical-reconciliation-on-20-november-2026).
 - [x] Label the absent member and the offer recipient on both clients, and preserve the distinction between confirmed rejection and uncertain acceptance on Android. [Comparative review](review.md#comparative-mobile-review-on-20-november-2026).
 

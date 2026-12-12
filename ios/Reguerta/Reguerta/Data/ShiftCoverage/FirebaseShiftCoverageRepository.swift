@@ -22,22 +22,24 @@ struct FirebaseShiftCoverageRepository: ShiftCoverageRepository {
     }
 
     func read(caseId: String?, session: ShiftCoverageSession) async throws -> ShiftCoverageSnapshot {
-        let policy = try await admittedPolicy(session)
+        let policy = try await admittedPolicy(session, forSnapshot: true)
         let result: ShiftCoverageSnapshot = try await post(
             body: Query(
                 environment: session.environment, action: caseId == nil ? "overview" : "detail", caseId: caseId
             ),
-            session: session
+            session: session,
+            forSnapshot: true
         )
         try validate(result, session: session, policy: policy)
         return result
     }
 
     func readNotification(eventId: String, session: ShiftCoverageSession) async throws -> ShiftCoverageSnapshot {
-        let policy = try await admittedPolicy(session)
+        let policy = try await admittedPolicy(session, forSnapshot: true)
         let result: ShiftCoverageSnapshot = try await post(
             body: Query(environment: session.environment, action: "notification", caseId: nil, eventId: eventId),
-            session: session
+            session: session,
+            forSnapshot: true
         )
         try validate(result, session: session, policy: policy)
         guard let reference = result.notification, reference.eventId == eventId, reference.caseRevision > 0,
@@ -105,9 +107,14 @@ struct FirebaseShiftCoverageRepository: ShiftCoverageRepository {
         }
     }
 
-    private func admittedPolicy(_ session: ShiftCoverageSession) async throws -> String {
+    private func admittedPolicy(_ session: ShiftCoverageSession, forSnapshot: Bool = false) async throws -> String {
         let access = try await resolveAccess(session: session)
-        guard access.enabled, let policy = access.policyRevision else { throw ShiftCoverageFailure.unavailable }
+        guard access.enabled, let policy = access.policyRevision else {
+            if forSnapshot {
+                throw ShiftCoverageReadAccessDenied()
+            }
+            throw ShiftCoverageFailure.unavailable
+        }
         return policy
     }
 
@@ -119,7 +126,8 @@ struct FirebaseShiftCoverageRepository: ShiftCoverageRepository {
     private func post<Body: Encodable, Value: Decodable>(
         function: FirebaseFunctionEndpoint = .shiftCoverage,
         body: Body,
-        session: ShiftCoverageSession
+        session: ShiftCoverageSession,
+        forSnapshot: Bool = false
     ) async throws -> Value {
         do {
             if function == .resolveShiftCoverageAccess {
@@ -137,6 +145,9 @@ struct FirebaseShiftCoverageRepository: ShiftCoverageRepository {
             guard result.ok else { throw ShiftCoverageFailure.invalidResponse }
             return result.data
         } catch let error as FirebaseFunctionClientError {
+            if forSnapshot, case .conflict("coverage_unavailable", _) = error {
+                throw ShiftCoverageReadAccessDenied()
+            }
             throw map(error)
         }
     }

@@ -3,6 +3,9 @@ package com.reguerta.user.presentation.shiftcoverage
 import com.reguerta.user.ui.theme.ReguertaThemeTokens
 import com.reguerta.user.ui.components.auth.ReguertaButtonVariant
 import com.reguerta.user.ui.components.auth.ReguertaButton
+import com.reguerta.user.ui.components.auth.ReguertaDialog
+import com.reguerta.user.ui.components.auth.ReguertaDialogAction
+import com.reguerta.user.ui.components.auth.ReguertaDialogType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.graphics.Color
@@ -65,7 +68,7 @@ internal fun CoverageScreen(
 ) {
     val currentState by model.coverage.state.collectAsStateWithLifecycle()
     val state = if (!model.isRehearsal && currentState.session != expectedSession) currentState.copy(
-        snapshot = null, administration = null, pendingCommand = null, pendingAdministration = null,
+        snapshot = null, administration = null, pendingCommand = null, pendingAdministration = null, detailRefresh = null,
     ) else currentState
     val rehearsal = model as? CoverageRehearsalViewModel
     val caseId = model.selectedCaseId
@@ -75,7 +78,9 @@ internal fun CoverageScreen(
     LaunchedEffect(Unit) { while (true) { delay(1000); tick++ } }
     BackHandler(enabled = (caseId != null || state.isAdministration) && model.draft == null && model.administrationDraft == null) { model.showOverview() }
     val selected = state.snapshot?.cases?.firstOrNull { it.caseId == caseId }
-    val actions = remember(state, selected, tick) { selected?.let { model.coverage.actions(it) }.orEmpty() }
+    val actions = remember(state, selected, tick) { selected?.let { model.coverage.displayedActions(it) }.orEmpty() }
+    val detailActionsEnabled = !state.isBusy && state.detailRefresh == null
+    val showsDetailRefreshFailure = selected != null && state.detailRefresh == CoverageDetailRefresh.Failure
     val cardColors = CardDefaults.cardColors(
         containerColor = MaterialTheme.colorScheme.surfaceVariant,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -118,7 +123,11 @@ internal fun CoverageScreen(
                                 modifier = Modifier.testTag("coverage.administration")) { Text(stringResource(R.string.coverage_admin_title)) }
                         }
                     }
-                    TextButton(onClick = model::refresh, enabled = !state.isBusy) { Text(stringResource(R.string.coverage_refresh)) }
+                    TextButton(
+                        onClick = model::refreshFromToolbar,
+                        enabled = !state.isBusy && !showsDetailRefreshFailure && state.detailRefresh != CoverageDetailRefresh.AccessWithdrawn,
+                        modifier = Modifier.testTag("coverage.refresh"),
+                    ) { Text(stringResource(R.string.coverage_refresh)) }
                     if (rehearsal != null) TextButton(onClick = rehearsal::signOut, modifier = Modifier.testTag("coverage.signOut")) {
                         Text(stringResource(R.string.coverage_sign_out))
                     }
@@ -164,7 +173,11 @@ internal fun CoverageScreen(
                     item {
                         CoverageDetail(selected, model, state.snapshot.policy.drawAvailable, Action.revealDraw in actions)
                         actions.forEach { action ->
-                            Button(onClick = { model.present(action, selected) }, modifier = Modifier.fillMaxWidth().testTag("coverage.action.${action.name}")) {
+                            Button(
+                                onClick = { model.present(action, selected) },
+                                enabled = detailActionsEnabled,
+                                modifier = Modifier.fillMaxWidth().testTag("coverage.action.${action.name}"),
+                            ) {
                                 Text(stringResource(coverageActionLabel(action)))
                             }
                         }
@@ -176,6 +189,17 @@ internal fun CoverageScreen(
     if (model.isRehearsal || state.session == expectedSession && expectedSession != null) {
         model.draft?.let { CoverageCommandDialog(it, model) }
         if (state.session != null) model.administrationDraft?.let { CoverageAdministrationDialog(it, model) }
+        if (showsDetailRefreshFailure) {
+            val dismiss = model.coverage::dismissDetailRefreshFailure
+            ReguertaDialog(
+                type = ReguertaDialogType.ERROR,
+                title = stringResource(R.string.coverage_detail_refresh_failure_title),
+                message = stringResource(R.string.coverage_read_failure_message),
+                primaryAction = ReguertaDialogAction(stringResource(R.string.common_action_close), dismiss),
+                dismissible = true,
+                onDismissRequest = dismiss,
+            )
+        }
     }
 }
 
@@ -338,7 +362,8 @@ internal fun coverageFailureLabel(failure: ShiftCoverageFailure): Int = when (fa
     }
     ShiftCoverageFailure.LocalOnly -> R.string.coverage_local_note
     ShiftCoverageFailure.Disabled -> R.string.coverage_feature_disabled
-    ShiftCoverageFailure.InvalidResponse, ShiftCoverageFailure.Unavailable -> R.string.coverage_unavailable
+    ShiftCoverageFailure.InvalidResponse, ShiftCoverageFailure.Unavailable,
+    ShiftCoverageFailure.ReadAccessWithdrawn -> R.string.coverage_unavailable
 }
 
 private fun drawFailureLabel(code: String): Int? = when (code) {

@@ -84,4 +84,6 @@
     <string name="coverage_action_fail">Mark as not completed</string>
     <string name="coverage_feature_disabled">Shift coverage is not available yet.</string>
     <string name="coverage_personal_session_required">Use your own authorized session to manage shift coverage.</string>
+    <string name="coverage_detail_refresh_failure_title">Could not refresh the coverage</string>
+    <string name="coverage_read_failure_message">Try again.</string>
 </resources>

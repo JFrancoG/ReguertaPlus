@@ -73,6 +73,35 @@ class FirebaseShiftCoverageIntegrationTest {
         assertEquals(ShiftCoverageFailure.Disabled, harness.model.state.value.failure)
     }
 
+    @Test fun aGateThatClosesAfterReadAdmissionDropsThePreviouslyVisibleCase() = runTest {
+        for (notice in listOf(false, true)) {
+            val harness = Harness()
+            val caseId = if (notice) {
+                checkNotNull(harness.model.openNotification(harness.transport.notificationEventId))
+            } else {
+                harness.model.refresh()
+                checkNotNull(harness.model.state.value.snapshot).cases.single().caseId
+            }
+            harness.transport.readAdmissionConflict = true
+            harness.model.refreshDetail(caseId)
+
+            assertNull(harness.model.state.value.snapshot)
+            assertEquals(CoverageDetailRefresh.AccessWithdrawn, harness.model.state.value.detailRefresh)
+            assertEquals(ShiftCoverageFailure.ReadAccessWithdrawn, harness.model.state.value.failure)
+            assertEquals(2, harness.transport.businessReads)
+            assertTrue(harness.transport.commands.isEmpty())
+            harness.model.refreshDetail(caseId)
+            assertEquals(2, harness.transport.businessReads)
+
+            harness.transport.readAdmissionConflict = false
+            harness.model.refreshOverview()
+            assertNull(harness.model.state.value.detailRefresh)
+            assertNull(harness.model.state.value.snapshot?.notification)
+            assertNotNull(harness.model.state.value.snapshot)
+            assertEquals(3, harness.transport.businessReads)
+        }
+    }
+
     @Test fun refreshedPolicyCannotReinterpretAnUncertainIntent() = runTest {
         val harness = Harness()
         harness.model.refresh()
@@ -463,6 +492,7 @@ class FirebaseShiftCoverageIntegrationTest {
         var failReadBack = false
         var commandStatus = 200
         var commandCode = "coverage_rejected"
+        var readAdmissionConflict = false
         var notificationEventId = "coverage-fixture-event"
         var beforeMutationWrite: (() -> Unit)? = null
         var beforeBusinessResponse: (suspend () -> Unit)? = null
@@ -497,6 +527,9 @@ class FirebaseShiftCoverageIntegrationTest {
             }
             if (action in listOf("overview", "detail", "notification", "administration")) {
                 businessReads++
+                if (readAdmissionConflict) {
+                    return reply(409, """{"error":{"code":"coverage_unavailable","message":"Rejected"}}""")
+                }
                 if (failReadBack && commands.isNotEmpty()) throw IOException("Read back unavailable")
                 val fixture = when (action) {
                     "administration" -> if (committedAction == "reconcileMembership") "shift-coverage-administration-after-departure.json" else "shift-coverage-administration.json"

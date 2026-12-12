@@ -6,14 +6,28 @@ import Observation
 @MainActor
 @Observable
 final class CoverageRouteViewModel {
+    struct DetailRefreshFailure: Identifiable {
+        let id = UUID()
+    }
+
     let coverage: ShiftCoverageViewModel
-    var casePath: [String] = []
+    var casePath: [String] = [] {
+        didSet {
+            guard casePath != oldValue else { return }
+            caseVisitRevision &+= 1
+            detailRefreshFailure = nil
+            detailRefreshDenied = false
+        }
+    }
     var draft: CoverageCommandDraft?
     var showsAdministration = false
     var administrationDraft: CoverageAdministrationDraft?
     private(set) var pendingPushEventID: String?
     private(set) var isResolvingAccess = false
     private(set) var access: ShiftCoverageAccess?
+    private var detailRefreshFailure: DetailRefreshFailure?
+    private var detailRefreshDenied = false
+    @ObservationIgnored private var caseVisitRevision: UInt64 = 0
     @ObservationIgnored private let repository: any ShiftCoverageRepository
     @ObservationIgnored private let sessionProvider: (@MainActor () -> ShiftCoverageSession?)?
     @ObservationIgnored private var authorization: ShiftCoverageSession?
@@ -101,6 +115,44 @@ final class CoverageRouteViewModel {
         await coverage.refresh()
     }
 
+    var visibleDetailRefreshFailure: DetailRefreshFailure? {
+        hasCurrentSession ? detailRefreshFailure : nil
+    }
+
+    var canRefreshDetail: Bool {
+        hasCurrentSession && !coverage.isBusy && !coverage.hasPendingCommand && detailRefreshFailure == nil &&
+            !detailRefreshDenied && draft == nil && administrationDraft == nil && !showsAdministration
+    }
+
+    func refreshDetail(_ caseID: String) async {
+        guard casePath.last == caseID, canRefreshDetail else { return }
+        guard coverage.caseItem(caseID) != nil else {
+            await coverage.refresh()
+            return
+        }
+        let session = coverage.session
+        let visit = caseVisitRevision
+        let isCurrent: @MainActor () -> Bool = {
+            self.caseVisitRevision == visit && self.coverage.session == session && self.hasCurrentSession
+                && !self.showsAdministration && self.draft == nil && self.administrationDraft == nil
+        }
+        let outcome = await coverage.refreshVisibleDetail(caseID: caseID, isCurrent: isCurrent)
+        guard isCurrent() else { return }
+        switch outcome {
+        case .failed:
+            detailRefreshFailure = DetailRefreshFailure()
+        case .accessDenied:
+            detailRefreshDenied = true
+        case .loaded, .ignored:
+            break
+        }
+    }
+
+    func dismissDetailRefreshFailure(id: UUID) {
+        guard visibleDetailRefreshFailure?.id == id else { return }
+        detailRefreshFailure = nil
+    }
+
     /// A push grants no access. Defer its authenticated read until login and command reconciliation finish.
     func acceptPush(_ reference: ShiftNotificationPushReference) {
         guard reference.isCoverage else { return }
@@ -110,7 +162,7 @@ final class CoverageRouteViewModel {
     var readyPushEventID: String? {
         guard hasCurrentSession, !coverage.isBusy,
               !coverage.hasPendingCommand, draft == nil, administrationDraft == nil,
-              !showsAdministration else { return nil }
+              detailRefreshFailure == nil, !showsAdministration else { return nil }
         return pendingPushEventID
     }
 
@@ -121,7 +173,8 @@ final class CoverageRouteViewModel {
     }
 
     func openNotification(_ eventId: String) async {
-        guard draft == nil, administrationDraft == nil, !showsAdministration else { return }
+        guard draft == nil, administrationDraft == nil, detailRefreshFailure == nil,
+              !showsAdministration else { return }
         if let caseId = await coverage.openNotification(eventId) {
             casePath = [caseId]
         }
@@ -139,7 +192,10 @@ final class CoverageRouteViewModel {
 
     func present(_ action: ShiftCoverageCommand.Action, item: ShiftCoverageSnapshot.Case? = nil) {
         guard hasCurrentSession, let snapshot = coverage.snapshot, !coverage.isBusy, !coverage.hasPendingCommand,
-              administrationDraft == nil else { return }
+              administrationDraft == nil, detailRefreshFailure == nil else { return }
+        if let item, coverage.isDetailActionBlocked(for: item.caseId) {
+            return
+        }
         draftSession = coverage.session
         draft = CoverageCommandDraft(
             action: action,

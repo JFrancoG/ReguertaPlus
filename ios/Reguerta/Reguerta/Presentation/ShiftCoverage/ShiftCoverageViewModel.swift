@@ -6,6 +6,18 @@ import Observation
 @MainActor
 @Observable
 final class ShiftCoverageViewModel {
+    enum ReadOutcome {
+        case loaded(caseId: String?)
+        case failed
+        case accessDenied
+        case ignored
+    }
+
+    private struct RetainedRead {
+        let detailCaseID: String
+        let isCurrent: @MainActor () -> Bool
+    }
+
     private(set) var session: ShiftCoverageSession?
     private(set) var snapshot: ShiftCoverageSnapshot?
     private(set) var pendingCommand: ShiftCoverageCommand?
@@ -14,6 +26,8 @@ final class ShiftCoverageViewModel {
     private(set) var failure: ShiftCoverageFailure?
     private(set) var acceptanceRejectedBySession = false
     private(set) var isBusy = false
+    private var refreshingDetailCaseID: String?
+    private var staleDetailCaseID: String?
     @ObservationIgnored private let repository: any ShiftCoverageRepository
     @ObservationIgnored private var receivedAt = ContinuousClock.now
     @ObservationIgnored private var detailEventId: String?
@@ -37,6 +51,8 @@ final class ShiftCoverageViewModel {
         failure = nil
         acceptanceRejectedBySession = false
         isBusy = false
+        refreshingDetailCaseID = nil
+        staleDetailCaseID = nil
     }
 
     var nowMillis: Int64 {
@@ -77,8 +93,25 @@ final class ShiftCoverageViewModel {
         _ = await load(notificationEventId: detailEventId)
     }
 
+    /// Re-read the visible case from its original source. Cached actions are read-only until success.
+    func refreshVisibleDetail(
+        caseID: String,
+        isCurrent: @escaping @MainActor () -> Bool
+    ) async -> ReadOutcome {
+        guard !hasPendingCommand, caseItem(caseID) != nil, isCurrent() else { return .ignored }
+        let retainedRead = RetainedRead(detailCaseID: caseID, isCurrent: isCurrent)
+        return await load(notificationEventId: detailEventId, retaining: retainedRead)
+    }
+
+    func isDetailActionBlocked(for caseID: String) -> Bool {
+        refreshingDetailCaseID == caseID || staleDetailCaseID == caseID
+    }
+
     func refreshOverview() async {
         overviewRequested = true
+        if refreshingDetailCaseID != nil, detailEventId != nil {
+            snapshot = nil
+        }
         guard !isBusy else { return }
         overviewRequested = false
         detailEventId = nil
@@ -87,17 +120,22 @@ final class ShiftCoverageViewModel {
 
     func openNotification(_ eventId: String) async -> String? {
         guard !hasPendingCommand else { return nil }
-        return await load(notificationEventId: eventId)
+        guard case .loaded(let caseId) = await load(notificationEventId: eventId) else { return nil }
+        return caseId
     }
 
-    private func load(notificationEventId: String?) async -> String? {
-        guard let session, !isBusy else { return nil }
+    private func load(notificationEventId: String?, retaining retainedRead: RetainedRead? = nil) async -> ReadOutcome {
+        guard let session, !isBusy else { return .ignored }
         let owner = generation
         isBusy = true
-        snapshot = nil
+        refreshingDetailCaseID = retainedRead?.detailCaseID
+        if retainedRead == nil {
+            snapshot = nil
+            staleDetailCaseID = nil
+        }
         administration = nil
         failure = nil
-        var selectedCaseId: String?
+        var outcome = ReadOutcome.ignored
         do {
             let result: ShiftCoverageSnapshot
             if let notificationEventId {
@@ -105,27 +143,49 @@ final class ShiftCoverageViewModel {
             } else {
                 result = try await repository.read(caseId: nil, session: session)
             }
-            guard generation == owner else { return nil }
+            guard generation == owner else { return .ignored }
             try Task.checkCancellation()
-            receivedAt = .now
-            snapshot = result
-            detailEventId = notificationEventId
-            selectedCaseId = result.notification?.caseId
+            if retainedRead.map({ $0.isCurrent() && !overviewRequested }) ?? true {
+                receivedAt = .now
+                snapshot = result
+                detailEventId = notificationEventId
+                staleDetailCaseID = nil
+                outcome = .loaded(caseId: result.notification?.caseId)
+            }
         } catch {
-            guard generation == owner else { return nil }
-            record(error)
+            guard generation == owner else { return .ignored }
+            outcome = finishLoadFailure(error, retaining: retainedRead)
         }
-        guard generation == owner else { return nil }
+        guard generation == owner else { return .ignored }
+        refreshingDetailCaseID = nil
         isBusy = false
         if overviewRequested {
             await refreshOverview()
-            return nil
+            return .ignored
         }
-        return selectedCaseId
+        return outcome
+    }
+
+    private func finishLoadFailure(_ error: any Error, retaining retainedRead: RetainedRead?) -> ReadOutcome {
+        let failure = error as? ShiftCoverageFailure ?? .unavailable
+        let accessDenied = error is ShiftCoverageReadAccessDenied ||
+            failure == .rejected(status: 409, code: "coverage_unavailable")
+        guard let retainedRead, !accessDenied, failure == .unavailable || failure == .invalidResponse else {
+            snapshot = nil
+            staleDetailCaseID = nil
+            record(error)
+            return accessDenied ? .accessDenied : .ignored
+        }
+        guard !Task.isCancelled, !(error is CancellationError), !overviewRequested, retainedRead.isCurrent() else {
+            return .ignored
+        }
+        staleDetailCaseID = retainedRead.detailCaseID
+        return .failed
     }
 
     func submit(_ command: ShiftCoverageCommand) async {
-        guard let session, !isBusy, snapshot != nil, !hasPendingCommand else { return }
+        guard let session, !isBusy, snapshot != nil, !hasPendingCommand,
+              !isDetailActionBlocked(for: command.caseId) else { return }
         pendingCommand = command
         await executePending(session: session, isRetry: false)
     }

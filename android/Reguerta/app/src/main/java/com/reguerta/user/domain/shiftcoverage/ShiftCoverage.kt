@@ -155,6 +155,7 @@ internal sealed class ShiftCoverageFailure : Exception() {
     data object SessionChanged : ShiftCoverageFailure()
     data object LocalOnly : ShiftCoverageFailure()
     data object Disabled : ShiftCoverageFailure()
+    data object ReadAccessWithdrawn : ShiftCoverageFailure()
     data object InvalidResponse : ShiftCoverageFailure()
     data object Unavailable : ShiftCoverageFailure()
     data class Rejected(val status: Int, val code: String) : ShiftCoverageFailure()

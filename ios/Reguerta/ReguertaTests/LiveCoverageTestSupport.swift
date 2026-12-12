@@ -67,6 +67,7 @@ final class LiveCoverageTransport: HTTPDataLoading {
     static let eventID = "coverage-" + String(repeating: "a", count: 64)
     let environment: SessionEnvironment
     var enabled = true
+    var deniesSnapshotRead = false
     var corruptOverview: String?
     var policyRevision = "admitted-policy-v1"
     var isAdmin = false
@@ -111,7 +112,12 @@ final class LiveCoverageTransport: HTTPDataLoading {
             "enabled":\(enabled),"policyRevision":\(policy)}
             """
         } else if ["overview", "notification", "administration"].contains(command.action) {
-            json = queryResponse(action: command.action)
+            if deniesSnapshotRead, command.action != "administration" {
+                status = 409
+                json = #"{"error":{"code":"coverage_unavailable","message":"Unavailable"}}"#
+            } else {
+                json = queryResponse(action: command.action)
+            }
         } else {
             commandBodies.append(body)
             if loseFirstCommand && commandBodies.count == 1 {

@@ -84,4 +84,6 @@
     <string name="coverage_action_fail">Marcar como no realizada</string>
     <string name="coverage_feature_disabled">Las coberturas de turnos aún no están disponibles.</string>
     <string name="coverage_personal_session_required">Usa tu propia sesión autorizada para gestionar coberturas.</string>
+    <string name="coverage_detail_refresh_failure_title">No se pudo actualizar la cobertura</string>
+    <string name="coverage_read_failure_message">Inténtalo de nuevo.</string>
 </resources>

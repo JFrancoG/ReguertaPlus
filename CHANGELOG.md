@@ -48,6 +48,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- 2026-12-12 | 🐛 fix(coverage): keep detail visible on refresh failure
+
 - 2026-12-12 | 🐛 fix(coverage): align credit and reserve cards on mobile
 
 - 2026-12-12 | 🐛 fix(settings): align mobile appearance controls and status bar

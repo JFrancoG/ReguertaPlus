@@ -71,14 +71,16 @@ internal open class CoverageRouteViewModel(
         }
     }
 
-    val canOpen: Boolean get() = !coverage.state.value.isBusy && !coverage.state.value.hasPendingMutation &&
-        !coverage.state.value.isAdministration &&
-        coverage.state.value.snapshot?.availableShifts?.any { it.writable } == true
+    val canOpen: Boolean get() = coverage.state.value.let { state ->
+        !state.isBusy && !state.hasPendingMutation && !state.isAdministration && state.detailRefresh == null &&
+            state.snapshot?.availableShifts?.any { it.writable } == true
+    }
 
     fun present(action: ShiftCoverageCommand.Action, item: ShiftCoverageSnapshot.Case? = null) {
-        if (coverage.state.value.isBusy || coverage.state.value.hasPendingMutation || administrationDraft != null) return
-        val snapshot = coverage.state.value.snapshot ?: return
-        draftSession = coverage.state.value.session
+        val state = coverage.state.value
+        if (state.isBusy || state.hasPendingMutation || state.detailRefresh != null || administrationDraft != null) return
+        val snapshot = state.snapshot ?: return
+        draftSession = state.session
         draft = CoverageCommandDraft(action, item, snapshot, coverage.nowMillis)
     }
 
@@ -87,7 +89,7 @@ internal open class CoverageRouteViewModel(
         val command = draft?.command ?: return false
         val state = coverage.state.value
         val snapshot = state.snapshot ?: return false
-        if (draftSession != state.session || state.isBusy || state.hasPendingMutation ||
+        if (draftSession != state.session || state.isBusy || state.hasPendingMutation || state.detailRefresh != null ||
             command.environment != snapshot.environment || command.expectedPolicyRevision != snapshot.policyRevision) return false
         if (command.expiresAtMillis?.let { it <= now } == true) return false
         if (command.action == ShiftCoverageCommand.Action.open) {
@@ -167,7 +169,8 @@ internal open class CoverageRouteViewModel(
         val state = coverage.state.value
         return pendingPushEventId.takeIf {
             state.session != null && !authenticationInFlight && !state.isBusy && !state.hasPendingMutation && draft == null &&
-                administrationDraft == null && !state.isAdministration
+                administrationDraft == null && !state.isAdministration &&
+                state.detailRefresh != CoverageDetailRefresh.Failure && state.detailRefresh != CoverageDetailRefresh.AccessWithdrawn
         }
     }
 
@@ -196,6 +199,17 @@ internal open class CoverageRouteViewModel(
         if (coverage.state.value.session == null) boundSession?.let(coverage::bind)
         routeScope.launch { coverage.refresh() }
     }
+    fun refreshFromToolbar() {
+        val caseId = selectedCaseId
+        if (caseId == null || coverage.state.value.session == null) {
+            refresh()
+        } else if (draft == null && administrationDraft == null) {
+            routeScope.launch {
+                if (selectedCaseId == caseId) coverage.refreshDetail(caseId)
+            }
+        }
+    }
+
     fun retryPending() { routeScope.launch { coverage.retryPending() } }
 
     override fun onCleared() { bindSession(null) }

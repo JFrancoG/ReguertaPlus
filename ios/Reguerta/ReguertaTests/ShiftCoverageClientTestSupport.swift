@@ -8,6 +8,7 @@ final class CoverageClientHarness {
     var current: ShiftCoverageSession?
     var token = CoverageClientHarness.token(project: "demo-reguerta-hu084-coverage", uid: "auth-a")
     var onToken: (@MainActor () -> Void)?
+    private(set) var repository: LocalShiftCoverageRepository!
     private(set) var model: ShiftCoverageViewModel!
     let command = ShiftCoverageCommand(
         expectedPolicyRevision: "hu084-provisional-v1",
@@ -29,7 +30,7 @@ final class CoverageClientHarness {
             memberId: "member-a",
             authorizationRevision: 1
         )
-        let repository = try LocalShiftCoverageRepository(
+        repository = try LocalShiftCoverageRepository(
             port: 8799,
             currentSession: { [weak self] in self?.current },
             tokenProvider: { [weak self] in
@@ -67,6 +68,7 @@ final class CoverageClientHarness {
 final class CoverageClientTransport: HTTPDataLoading {
     var overview: String
     var notification: String = ""
+    var notificationError: (any Error)?
     var commands: [Data] = []
     var requests = 0
     var loseFirstCommandResponse = false
@@ -91,6 +93,9 @@ final class CoverageClientTransport: HTTPDataLoading {
         await whileRequestPending?()
         var response = overview
         if action == "notification" {
+            if let notificationError {
+                throw notificationError
+            }
             response = notification
         } else if action != "overview" && action != "detail" {
             commands.append(body)

@@ -1286,6 +1286,23 @@
       }
     }
   },
+  "coverage.read_failure_message": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Try again."
+        }
+      },
+      "es": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Inténtalo de nuevo."
+        }
+      }
+    }
+  },
   "coverage.read_only": {
     "localizations": {
       "en": {
@@ -1440,6 +1457,23 @@
         "stringUnit": {
           "state": "translated",
           "value": "Confirmar"
+        }
+      }
+    }
+  },
+  "coverage.detail_refresh_failure_title": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Could not refresh the coverage"
+        }
+      },
+      "es": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "No se pudo actualizar la cobertura"
         }
       }
     }

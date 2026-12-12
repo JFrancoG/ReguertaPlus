@@ -136,6 +136,9 @@ enum ShiftCoverageFailure: Error, Equatable {
     case rejected(status: Int, code: String)
 }
 
+/// A known denial of snapshot access must clear cached details, even when other read failures are recoverable.
+struct ShiftCoverageReadAccessDenied: Error {}
+
 @MainActor
 protocol ShiftCoverageRepository {
     func resolveAccess(session: ShiftCoverageSession) async throws -> ShiftCoverageAccess

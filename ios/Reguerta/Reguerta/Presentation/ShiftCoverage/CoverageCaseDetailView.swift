@@ -6,6 +6,15 @@ struct CoverageCaseDetailView: View {
     let caseId: String
 
     var body: some View {
+        let failure = model.visibleDetailRefreshFailure
+        let presentation = Binding(
+            get: { failure },
+            set: { updated in
+                if updated == nil, let failure {
+                    model.dismissDetailRefreshFailure(id: failure.id)
+                }
+            }
+        )
         TimelineView(.periodic(from: .now, by: 1)) { _ in
             List {
                 if dynamicTypeSize.isAccessibilitySize {
@@ -16,7 +25,8 @@ struct CoverageCaseDetailView: View {
                 }
                 CoverageFeedbackSection(model: model.coverage)
                 if model.hasCurrentSession, let item = model.coverage.caseItem(caseId) {
-                    let actions = model.coverage.actions(for: item)
+                    let actionsBlocked = model.coverage.isDetailActionBlocked(for: caseId)
+                    let actions = model.coverage.actions(for: item, showDisabled: actionsBlocked)
                     Section {
                         Text(CoverageCopy.text(item.type.rawValue)).font(.headline)
                         Text(CoverageCopy.shiftDate(item.scheduledAtMillis))
@@ -74,15 +84,50 @@ struct CoverageCaseDetailView: View {
                         ForEach(actions, id: \.rawValue) { action in
                             Button(CoverageCopy.text("action_\(action.rawValue)")) { model.present(action, item: item) }
                                 .accessibilityIdentifier("coverage.action.\(action.rawValue)")
+                                .disabled(actionsBlocked)
                         }
                     }
                 }
-                Button(CoverageCopy.text("refresh")) { Task { await model.coverage.refresh() } }
-                    .disabled(model.coverage.isBusy)
             }
         }
         .navigationTitle(dynamicTypeSize.isAccessibilitySize ? "" : CoverageCopy.text("title"))
         .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .automatic)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    Task { await model.refreshDetail(caseId) }
+                } label: {
+                    Label("coverage.refresh", systemImage: "arrow.clockwise")
+                        .labelStyle(.iconOnly)
+                }
+                .accessibilityIdentifier("coverage.refresh")
+                .disabled(!model.canRefreshDetail)
+            }
+        }
+        .allowsHitTesting(failure == nil)
+        .disabled(failure != nil)
+        .accessibilityHidden(failure != nil)
+        .fullScreenCover(item: presentation) { failure in
+            detailRefreshFailureDialog(failure)
+                .presentationBackground(.clear)
+                .interactiveDismissDisabled()
+        }
+    }
+
+    private func detailRefreshFailureDialog(_ failure: CoverageRouteViewModel.DetailRefreshFailure) -> some View {
+        let dismiss = { model.dismissDetailRefreshFailure(id: failure.id) }
+        return reguertaDialog(
+            type: .error,
+            title: CoverageCopy.text("detail_refresh_failure_title"),
+            message: CoverageCopy.text("read_failure_message"),
+            primaryAction: ReguertaDialogAction(
+                title: l10n(AccessL10nKey.commonActionClose),
+                accessibilityIdentifier: "coverage.detail.failureDismiss",
+                action: dismiss
+            ),
+            keepsContentInsideSafeArea: true
+        )
+        .accessibilityAction(.escape, dismiss)
     }
 }
 
@@ -90,6 +135,9 @@ struct CoverageCaseDetailView: View {
 #Preview("Ensayo local", traits: .modifier(ReguertaDesignSystemPreviewModifier())) {
     @Previewable @State var model = CoveragePreviewAccess.model().route
     NavigationStack { CoverageCaseDetailView(model: model, caseId: "preview-case") }
-        .task { await model.coverage.refresh() }
+        .task {
+            model.casePath = ["preview-case"]
+            await model.coverage.refresh()
+        }
 }
 #endif

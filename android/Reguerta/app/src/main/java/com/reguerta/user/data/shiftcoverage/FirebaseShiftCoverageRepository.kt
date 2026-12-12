@@ -44,15 +44,22 @@ internal class FirebaseShiftCoverageRepository(
 
     override suspend fun read(caseId: String?, session: ShiftCoverageSession): ShiftCoverageSnapshot {
         val access = admitted(session)
-        val result: ShiftCoverageSnapshot = request(Query(environment = session.environment,
-            action = if (caseId == null) "overview" else "detail", caseId = caseId), session)
+        val result: ShiftCoverageSnapshot = request(
+            Query(environment = session.environment, action = if (caseId == null) "overview" else "detail", caseId = caseId),
+            session,
+            checksReadAccess = true,
+        )
         validateSnapshot(result, access, session)
         return result
     }
 
     override suspend fun readNotification(eventId: String, session: ShiftCoverageSession): ShiftCoverageSnapshot {
         val access = admitted(session)
-        val result: ShiftCoverageSnapshot = request(Query(environment = session.environment, action = "notification", eventId = eventId), session)
+        val result: ShiftCoverageSnapshot = request(
+            Query(environment = session.environment, action = "notification", eventId = eventId),
+            session,
+            checksReadAccess = true,
+        )
         validateSnapshot(result, access, session)
         val reference = result.notification
         val item = result.cases.singleOrNull()
@@ -119,11 +126,16 @@ internal class FirebaseShiftCoverageRepository(
             value.policyRevision != access.policyRevision) throw ShiftCoverageFailure.InvalidResponse
     }
 
-    private suspend inline fun <reified Request, reified Result> request(value: Request, session: ShiftCoverageSession): Result =
-        decode<Envelope<Result>>(send("shiftCoverage", json.encodeToString(value), session)).let {
-            if (!it.ok) throw ShiftCoverageFailure.InvalidResponse
-            it.data
-        }
+    private suspend inline fun <reified Request, reified Result> request(
+        value: Request,
+        session: ShiftCoverageSession,
+        checksReadAccess: Boolean = false,
+    ): Result = decode<Envelope<Result>>(
+        send("shiftCoverage", json.encodeToString(value), session, checksReadAccess),
+    ).let {
+        if (!it.ok) throw ShiftCoverageFailure.InvalidResponse
+        it.data
+    }
 
     private inline fun <reified Value> decode(body: String): Value = try {
         json.decodeFromString<Value>(body)
@@ -131,7 +143,12 @@ internal class FirebaseShiftCoverageRepository(
         throw ShiftCoverageFailure.InvalidResponse
     }
 
-    private suspend fun send(function: String, body: String, session: ShiftCoverageSession): String {
+    private suspend fun send(
+        function: String,
+        body: String,
+        session: ShiftCoverageSession,
+        checksReadAccess: Boolean = false,
+    ): String {
         requireCurrent(session)
         try {
             val result = functionCaller.postAuthorized(
@@ -149,7 +166,10 @@ internal class FirebaseShiftCoverageRepository(
             if (code in setOf("environment_changed", "session_changed", "coverage_environment_changed", "coverage_session_changed")) {
                 throw ShiftCoverageFailure.SessionChanged
             }
-            if (error.statusCode == 409 && code == "coverage_unavailable") throw ShiftCoverageFailure.Unavailable
+            if (error.statusCode == 409 && code == "coverage_unavailable") {
+                if (checksReadAccess) throw ShiftCoverageFailure.ReadAccessWithdrawn
+                throw ShiftCoverageFailure.Unavailable
+            }
             if (error.statusCode in listOf(400, 401, 403, 409) && !code.isNullOrBlank()) {
                 throw ShiftCoverageFailure.Rejected(error.statusCode, code)
             }
