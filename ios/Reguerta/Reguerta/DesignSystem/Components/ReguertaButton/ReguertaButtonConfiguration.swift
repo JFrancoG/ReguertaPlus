@@ -4,6 +4,7 @@ enum ReguertaButtonVariant {
     case primary
     case secondary
     case destructive
+    case archive
     case text
 }
 
@@ -14,6 +15,9 @@ struct ReguertaButtonConfiguration {
     let isLoading: Bool
     let fullWidth: Bool
     let fixedWidth: CGFloat?
+    let horizontalContentPadding: CGFloat
+    let cornerRadius: CGFloat?
+    var disabledBackgroundColor: Color?
     let accessibilityIdentifier: String?
     let action: () -> Void
 
@@ -22,13 +26,16 @@ struct ReguertaButtonConfiguration {
     }
 
     func backgroundColor(tokens: ReguertaDesignTokens) -> Color {
-        switch variant {
+        let inactiveBackground = (!isEnabled ? disabledBackgroundColor : nil) ?? tokens.colors.surfaceSecondary
+        return switch variant {
         case .primary:
-            isInteractive ? tokens.colors.actionPrimary : tokens.colors.surfaceSecondary
+            isInteractive ? tokens.colors.actionPrimary : inactiveBackground
         case .secondary:
-            isInteractive ? tokens.colors.surfacePrimary : tokens.colors.surfaceSecondary
+            isInteractive ? tokens.colors.surfacePrimary : inactiveBackground
         case .destructive:
-            isInteractive ? tokens.colors.feedbackError : tokens.colors.surfaceSecondary
+            isInteractive ? tokens.colors.feedbackError : inactiveBackground
+        case .archive:
+            isInteractive ? tokens.colors.archiveActionBackground : inactiveBackground
         case .text:
             .clear
         }
@@ -44,6 +51,8 @@ struct ReguertaButtonConfiguration {
             tokens.colors.actionOnPrimary
         case .destructive:
             tokens.colors.feedbackOnError
+        case .archive:
+            tokens.colors.archiveActionForeground
         case .secondary:
             tokens.colors.textPrimary
         case .text:
@@ -53,7 +62,7 @@ struct ReguertaButtonConfiguration {
 
     func progressTint(tokens: ReguertaDesignTokens) -> Color {
         switch variant {
-        case .primary, .destructive:
+        case .primary, .destructive, .archive:
             foregroundColor(tokens: tokens)
         case .secondary, .text:
             tokens.colors.actionPrimary
@@ -62,7 +71,7 @@ struct ReguertaButtonConfiguration {
 
     func fontStyle(tokens: ReguertaDesignTokens) -> Font {
         switch variant {
-        case .primary, .destructive:
+        case .primary, .destructive, .archive:
             tokens.button.primaryFont
         case .secondary:
             tokens.button.secondaryFont
@@ -81,6 +90,9 @@ func reguertaButton(
     isLoading: Bool = false,
     fullWidth: Bool = true,
     fixedWidth: CGFloat? = nil,
+    horizontalContentPadding: CGFloat = 0,
+    cornerRadius: CGFloat? = nil,
+    disabledBackgroundColor: Color? = nil,
     accessibilityIdentifier: String? = nil,
     action: @escaping () -> Void
 ) -> some View {
@@ -92,6 +104,9 @@ func reguertaButton(
             isLoading: isLoading,
             fullWidth: fullWidth,
             fixedWidth: fixedWidth,
+            horizontalContentPadding: horizontalContentPadding,
+            cornerRadius: cornerRadius,
+            disabledBackgroundColor: disabledBackgroundColor,
             accessibilityIdentifier: accessibilityIdentifier,
             action: action
         )

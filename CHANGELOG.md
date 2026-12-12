@@ -48,6 +48,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- 2026-12-12 | 🐛 fix(ui): unify shared mobile component styles
+
 - 2026-11-24 | 🐛 fix(shifts): scope Develop coverage to the test roster
 
 - 2026-11-20 | 🐛 fix(shifts): complete the Develop migration

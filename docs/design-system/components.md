@@ -88,6 +88,10 @@ The component contract is:
 - Card, Inline Feedback, Input, Header, List Item, Dialog, Button, and Scaffold
   consume semantic spacing, radius, icon, layout, typography, color, and motion
   values. Feature code does not use width-derived `.resize*` scaling.
+- The shared screen header uses `titleScreen`, a 30-point Cabin Sketch Bold
+  style that follows Dynamic Type. Standard titles may use two lines and
+  shrink by up to 10 percent if needed. Accessibility sizes allow wrapping
+  without a line limit or scaling down.
 - Input keeps localized label content unchanged for accessibility; uppercase is
   not applied to the localized semantic string.
 - `ReguertaScreenScaffold` receives the current container width, caps readable

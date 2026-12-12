@@ -18,10 +18,16 @@ struct ReguertaScreenHeaderView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: tokens.spacing.sm) {
-            ReguertaScreenHeaderTopRowView(configuration: configuration)
+            if configuration.leadingAction != nil || configuration.leadingText != nil
+                || configuration.trailingAction != nil || configuration.secondTrailingAction != nil {
+                ReguertaScreenHeaderTopRowView(configuration: configuration)
+            }
 
             if let title = configuration.title {
-                ReguertaScreenHeaderTitleView(title: title)
+                ReguertaScreenHeaderTitleView(
+                    title: title,
+                    allowsUnlimitedLines: configuration.allowsUnlimitedTitleLines
+                )
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -43,6 +49,10 @@ private struct ReguertaScreenHeaderTopRowView: View {
 
             if let trailingAction = configuration.trailingAction {
                 ReguertaGlassIconButton(iconAction: trailingAction)
+            }
+
+            if let secondTrailingAction = configuration.secondTrailingAction {
+                ReguertaGlassIconButton(iconAction: secondTrailingAction)
             }
         }
         .frame(
@@ -77,15 +87,20 @@ private struct ReguertaScreenHeaderLeadingTextView: View {
 
 private struct ReguertaScreenHeaderTitleView: View {
     @Environment(\.reguertaTokens) private var tokens
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let title: ReguertaHeaderText
+    let allowsUnlimitedLines: Bool
 
     var body: some View {
+        let wrapsWithoutLineLimit = allowsUnlimitedLines || dynamicTypeSize.isAccessibilitySize
+
         title.viewText
-            .font(tokens.typography.titleSection)
+            .font(tokens.typography.titleScreen)
             .foregroundStyle(tokens.colors.textPrimary)
-            .lineLimit(2)
-            .minimumScaleFactor(0.78)
+            .lineLimit(wrapsWithoutLineLimit ? nil : 2)
+            .minimumScaleFactor(wrapsWithoutLineLimit ? 1 : 0.9)
+            .fixedSize(horizontal: false, vertical: wrapsWithoutLineLimit)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("reguerta.screenHeader.title")
@@ -102,7 +117,16 @@ struct ReguertaGlassIconButton: View {
     }
     private let effectPadding = ReguertaScreenHeaderLayout.glassEffectPadding
 
+    private var accessibilityBadgeCount: Int? {
+        guard case .count(let count)? = iconAction.badge, count > 0 else { return nil }
+        return count
+    }
+
     var body: some View {
+        let count = accessibilityBadgeCount
+        let archiveFill = iconAction.isArchiveAction
+            ? tokens.colors.archiveActionBackground.opacity(iconAction.opacity)
+            : nil
         ZStack(alignment: .topTrailing) {
             Button(action: iconAction.action) {
                 Image(systemName: iconAction.systemImageName)
@@ -114,12 +138,10 @@ struct ReguertaGlassIconButton: View {
             .buttonStyle(.plain)
             .disabled(!iconAction.isEnabled)
             .opacity(iconAction.opacity)
-            .reguertaHeaderGlassButton(
-                isEnabled: iconAction.isEnabled,
-                colorScheme: colorScheme
-            )
+            .reguertaHeaderGlassButton(isEnabled: iconAction.isEnabled, colorScheme: colorScheme, fill: archiveFill)
             .padding(effectPadding)
             .accessibilityLabel(iconAction.accessibilityLabel.viewText)
+            .accessibilityValue(Text(count ?? 0, format: .number), isEnabled: count != nil)
             .reguertaHeaderAccessibilityIdentifier(iconAction.accessibilityIdentifier)
 
             ReguertaHeaderBadgeView(badge: iconAction.badge)
@@ -139,6 +161,7 @@ private struct ReguertaHeaderBadgeView: View {
                 ReguertaHeaderDotBadgeView()
             } else if let countText = badge?.countText {
                 ReguertaHeaderCountBadgeView(text: countText)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             } else {
                 EmptyView()
             }
@@ -170,18 +193,19 @@ private struct ReguertaHeaderDotBadgeView: View {
 
 private struct ReguertaHeaderCountBadgeView: View {
     @Environment(\.reguertaTokens) private var tokens
+    @ScaledMetric(relativeTo: .footnote) private var diameter = ReguertaScreenHeaderLayout.badgeMinimumSize
 
     let text: String
 
     var body: some View {
+        let isSingleDigit = text.count == 1
         Text(text)
             .font(tokens.typography.labelRegular)
             .foregroundStyle(tokens.colors.feedbackOnError)
-            .frame(
-                minWidth: ReguertaScreenHeaderLayout.badgeMinimumSize,
-                minHeight: ReguertaScreenHeaderLayout.badgeMinimumSize
-            )
-            .padding(.horizontal, tokens.spacing.xs)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, isSingleDigit ? 0 : tokens.spacing.xs)
+            .frame(width: isSingleDigit ? diameter : nil, height: diameter)
             .background(tokens.colors.feedbackError, in: Capsule())
             .overlay(
                 Capsule().stroke(

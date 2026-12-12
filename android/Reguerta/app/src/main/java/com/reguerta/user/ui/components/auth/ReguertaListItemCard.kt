@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,8 +19,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
@@ -34,19 +37,23 @@ private val ReguertaListActionButtonSize = 44.dp
 fun ReguertaListItemCard(
     modifier: Modifier = Modifier,
     isHighlighted: Boolean = false,
+    containerColor: Color? = null,
+    outlineHighlightOnly: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(16.dp)
+    val emphasizeSurface = isHighlighted && !outlineHighlightOnly
     val highlightAlpha by animateFloatAsState(
         targetValue = if (isHighlighted) 0.9f else 0f,
         label = "listItemHighlightBorderAlpha",
     )
-    val containerColor by animateColorAsState(
-        targetValue = MaterialTheme.colorScheme.primary.copy(alpha = if (isHighlighted) 0.22f else 0.15f),
+    val animatedContainerColor by animateColorAsState(
+        targetValue = containerColor
+            ?: MaterialTheme.colorScheme.primary.copy(alpha = if (emphasizeSurface) 0.22f else 0.15f),
         label = "listItemContainerColor",
     )
     val shadowElevation by animateDpAsState(
-        targetValue = if (isHighlighted) 10.dp else 0.dp,
+        targetValue = if (emphasizeSurface) 10.dp else 0.dp,
         label = "listItemShadowElevation",
     )
 
@@ -55,11 +62,14 @@ fun ReguertaListItemCard(
             .fillMaxWidth()
             .shadow(shadowElevation, shape = shape, clip = false),
         shape = shape,
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        border = BorderStroke(3.dp, MaterialTheme.colorScheme.primary.copy(alpha = highlightAlpha)),
+        colors = CardDefaults.cardColors(containerColor = animatedContainerColor),
+        border = BorderStroke(
+            width = if (outlineHighlightOnly) 2.dp else 3.dp,
+            color = MaterialTheme.colorScheme.primary.copy(alpha = highlightAlpha),
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        androidx.compose.foundation.layout.Box(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
@@ -78,20 +88,32 @@ fun ReguertaListActionIconButton(
     modifier: Modifier = Modifier,
     size: Dp = ReguertaListActionButtonSize,
     enabled: Boolean = true,
+    backgroundSize: Dp? = null,
 ) {
+    val shape = RoundedCornerShape(12.dp)
+    val backgroundColor = if (enabled) containerColor else containerColor.copy(alpha = 0.45f)
+    val buttonModifier = if (backgroundSize == null) {
+        modifier.size(size).clip(shape).background(backgroundColor)
+    } else {
+        modifier.minimumInteractiveComponentSize().size(size)
+    }
+
     IconButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (enabled) containerColor else containerColor.copy(alpha = 0.45f)),
+        modifier = buttonModifier,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = contentColor,
-        )
+        val backgroundModifier = backgroundSize?.let { Modifier.size(it).background(backgroundColor, shape) }
+        Box(
+            modifier = backgroundModifier ?: Modifier,
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = contentColor,
+            )
+        }
     }
 }
 

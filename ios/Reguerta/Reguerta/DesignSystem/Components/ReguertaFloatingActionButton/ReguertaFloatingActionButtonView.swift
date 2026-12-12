@@ -12,35 +12,22 @@ struct ReguertaFloatingActionButtonView: View {
 
     let title: Text
     let isEnabled: Bool
+    var isLoading = false
     let accessibilityIdentifier: String?
     var bottomPadding: CGFloat = ReguertaFloatingActionButtonLayout.bottomPadding
     let action: () -> Void
 
+    private var isInteractive: Bool { isEnabled && !isLoading }
+
     var body: some View {
-        Button {
-            action()
-        } label: {
-            title
-                .font(tokens.typography.body.weight(.semibold))
-                .foregroundStyle(isEnabled ? tokens.colors.actionOnPrimary : tokens.colors.textPrimary.opacity(0.86))
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, tokens.spacing.sm)
-                .frame(
-                    minHeight: max(
-                        ReguertaFloatingActionButtonLayout.minimumHeight,
-                        tokens.layout.minimumTouchTarget
-                    )
-                )
-                .background(
-                    isEnabled ? tokens.colors.actionPrimary : tokens.colors.surfaceSecondary,
-                    in: Capsule()
-                )
-                .clipShape(Capsule())
+        Group {
+            if isLoading {
+                actionButton.buttonStyle(ReguertaContrastPreservingButtonStyle())
+            } else {
+                actionButton.buttonStyle(.plain)
+            }
         }
-        .buttonStyle(.plain)
-        .disabled(!isEnabled)
+        .disabled(!isInteractive)
         .padding(.horizontal, tokens.spacing.xl + tokens.spacing.sm)
         .padding(.bottom, bottomPadding)
         .shadow(
@@ -49,6 +36,29 @@ struct ReguertaFloatingActionButtonView: View {
             y: ReguertaFloatingActionButtonLayout.shadowVerticalOffset
         )
         .reguertaOptionalAccessibilityIdentifier(accessibilityIdentifier)
+    }
+
+    private var actionButton: some View {
+        let foregroundColor = isInteractive ? tokens.colors.actionOnPrimary : tokens.colors.textPrimary.opacity(0.86)
+        return Button(action: action) {
+            HStack(spacing: tokens.spacing.sm) {
+                if isLoading {
+                    ProgressView()
+                        .tint(foregroundColor)
+                        .accessibilityHidden(true)
+                }
+                title
+                    .font(tokens.typography.body.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .foregroundStyle(foregroundColor)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, tokens.spacing.sm)
+            .frame(minHeight: max(ReguertaFloatingActionButtonLayout.minimumHeight, tokens.layout.minimumTouchTarget))
+            .background(isInteractive ? tokens.colors.actionPrimary : tokens.colors.surfaceSecondary, in: Capsule())
+            .clipShape(Capsule())
+        }
     }
 }
 
@@ -97,12 +107,14 @@ struct ReguertaFloatingActionButtonView: View {
 func reguertaFloatingActionButton(
     _ title: LocalizedStringKey,
     isEnabled: Bool = true,
+    isLoading: Bool = false,
     accessibilityIdentifier: String? = nil,
     action: @escaping () -> Void
 ) -> some View {
     ReguertaFloatingActionButtonView(
         title: Text(title),
         isEnabled: isEnabled,
+        isLoading: isLoading,
         accessibilityIdentifier: accessibilityIdentifier,
         action: action
     )
