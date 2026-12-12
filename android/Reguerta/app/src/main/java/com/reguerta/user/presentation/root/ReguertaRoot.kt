@@ -200,6 +200,7 @@ fun ReguertaRoot(
                 HomeRoute(
                     modifier = Modifier.fillMaxSize(),
                     mode = state.mode,
+                    sessionEpoch = state.sessionEpoch,
                     appAppearance = appAppearance,
                     myOrderFreshnessState = state.myOrderFreshnessState,
                     myOrderFreshnessGeneration = state.myOrderFreshnessGeneration,
@@ -238,6 +239,7 @@ fun ReguertaRoot(
                     bylawsQueryInput = state.bylawsQueryInput,
                     bylawsAssistantCapability = state.bylawsAssistantCapability,
                     bylawsAnswerResult = state.bylawsAnswerResult,
+                    bylawsAnswerNotice = state.bylawsAnswerNotice,
                     nextDeliveryShift = state.nextDeliveryShift,
                     nextMarketShift = state.nextMarketShift,
                     editingProductId = state.editingProductId,
@@ -337,6 +339,7 @@ fun ReguertaRoot(
                     onAskBylawsQuestion = viewModel::askBylawsQuestion,
                     onPrepareBylawsModel = viewModel::prepareBylawsModel,
                     onClearBylawsResult = viewModel::clearBylawsResult,
+                    onDismissBylawsAnswerNotice = viewModel::dismissBylawsAnswerNotice,
                     onDismissShiftSwapActivity = viewModel::dismissShiftSwapActivity,
                     onSaveSharedProfile = viewModel::saveSharedProfile,
                     onDeleteSharedProfile = viewModel::deleteSharedProfile,

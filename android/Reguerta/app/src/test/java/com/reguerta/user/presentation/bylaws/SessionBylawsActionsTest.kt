@@ -11,6 +11,7 @@ import com.reguerta.user.domain.bylaws.BylawsGenerationRequest
 import com.reguerta.user.domain.bylaws.BylawsGenerationResult
 import com.reguerta.user.domain.bylaws.BylawsKnowledgeSource
 import com.reguerta.user.domain.bylaws.BylawsOnDeviceAssistant
+import com.reguerta.user.presentation.root.BylawsAnswerNoticeKind
 import com.reguerta.user.presentation.root.SessionUiState
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -137,7 +138,7 @@ class SessionBylawsActionsTest {
     }
 
     @Test
-    fun `NO CONSTA output is discarded and directs the user to the PDF`() = runTest {
+    fun `NO CONSTA offers another question without disabling the local model`() = runTest {
         listOf("NO_CONSTA", "NO CONSTA", "No consta.").forEach { noAnswerOutput ->
             val fixture = fixture(
                 initialState = availableQuestionState(),
@@ -155,13 +156,66 @@ class SessionBylawsActionsTest {
             advanceUntilIdle()
 
             assertNull(noAnswerOutput, fixture.state.value.bylawsAnswerResult)
-            assertEquals(BylawsAssistantStatus.UNAVAILABLE, fixture.state.value.bylawsAssistantCapability.status)
-            assertEquals(listOf(R.string.bylaws_answer_not_found), fixture.messages)
+            assertEquals(BylawsAssistantStatus.AVAILABLE, fixture.state.value.bylawsAssistantCapability.status)
+            assertEquals(BylawsAnswerNoticeKind.NO_ANSWER, fixture.state.value.bylawsAnswerNotice?.kind)
+            assertTrue(fixture.messages.isEmpty())
         }
     }
 
     @Test
-    fun `empty model output is discarded and directs the user to the PDF`() = runTest {
+    fun `unrelated question offers another try without calling the model or losing the draft`() = runTest {
+        val question = "¿Qué tiempo hará mañana en Gines?"
+        val initialState = availableQuestionState().copy(bylawsQueryInput = question, sessionEpoch = 5)
+        val assistant = FakeAssistant()
+        val fixture = fixture(initialState = initialState, assistant = assistant)
+
+        fixture.actions.askBylawsQuestion()
+        advanceUntilIdle()
+
+        val firstNotice = requireNotNull(fixture.state.value.bylawsAnswerNotice)
+        assertEquals(BylawsAnswerNoticeKind.NO_ANSWER, firstNotice.kind)
+        assertEquals(5L, firstNotice.sessionEpoch)
+        assertEquals(initialState.bylawsAssistantCapability, fixture.state.value.bylawsAssistantCapability)
+        assertFalse(fixture.state.value.isAskingBylaws)
+        assertNull(fixture.state.value.bylawsAnswerResult)
+        assertEquals(0, assistant.generateCalls)
+        assertTrue(fixture.messages.isEmpty())
+
+        fixture.actions.dismissBylawsAnswerNotice(firstNotice)
+        assertNull(fixture.state.value.bylawsAnswerNotice)
+        assertEquals(question, fixture.state.value.bylawsQueryInput)
+
+        fixture.actions.askBylawsQuestion()
+        advanceUntilIdle()
+        val secondNotice = requireNotNull(fixture.state.value.bylawsAnswerNotice)
+        fixture.actions.dismissBylawsAnswerNotice(firstNotice)
+        assertEquals(secondNotice, fixture.state.value.bylawsAnswerNotice)
+
+        fixture.actions.cancelBylawsConsultation()
+        assertNull(fixture.state.value.bylawsAnswerNotice)
+        assertEquals(question, fixture.state.value.bylawsQueryInput)
+        assertEquals(0, assistant.generateCalls)
+        assertTrue(fixture.messages.isEmpty())
+    }
+
+    @Test
+    fun `missing generation offers reformulation and keeps the model available`() = runTest {
+        val initialState = availableQuestionState()
+        val assistant = FakeAssistant()
+        val fixture = fixture(initialState = initialState, assistant = assistant)
+
+        fixture.actions.askBylawsQuestion()
+        advanceUntilIdle()
+
+        assertEquals(1, assistant.generateCalls)
+        assertNull(fixture.state.value.bylawsAnswerResult)
+        assertEquals(BylawsAnswerNoticeKind.UNUSABLE_GENERATION, fixture.state.value.bylawsAnswerNotice?.kind)
+        assertEquals(initialState.bylawsAssistantCapability, fixture.state.value.bylawsAssistantCapability)
+        assertTrue(fixture.messages.isEmpty())
+    }
+
+    @Test
+    fun `empty model output is discarded without disabling the model`() = runTest {
         val fixture = fixture(
             initialState = availableQuestionState(),
             assistant = FakeAssistant(
@@ -178,25 +232,54 @@ class SessionBylawsActionsTest {
         advanceUntilIdle()
 
         assertNull(fixture.state.value.bylawsAnswerResult)
-        assertEquals(BylawsAssistantStatus.UNAVAILABLE, fixture.state.value.bylawsAssistantCapability.status)
-        assertEquals(listOf(R.string.bylaws_answer_not_found), fixture.messages)
+        assertEquals(BylawsAssistantStatus.AVAILABLE, fixture.state.value.bylawsAssistantCapability.status)
+        assertEquals(BylawsAnswerNoticeKind.UNUSABLE_GENERATION, fixture.state.value.bylawsAnswerNotice?.kind)
+        assertTrue(fixture.messages.isEmpty())
     }
 
     @Test
-    fun `generation failure exposes no synthetic answer and keeps PDF fallback`() = runTest {
-        val fixture = fixture(
-            initialState = availableQuestionState(),
-            assistant = FakeAssistant(generationFailure = IllegalStateException("model failed")),
+    fun `generation failure preserves the question and an edited retry can return a cited answer`() = runTest {
+        val initialState = availableQuestionState()
+        val answer = "Las personas asociadas pueden participar en las actividades."
+        val assistant = FakeAssistant(
+            firstGenerationFailure = IllegalStateException("model failed"),
+            generationResult = BylawsGenerationResult(
+                text = answer,
+                modelId = "local-test-model",
+                inputTokenCount = 120,
+                suppliedEvidenceCount = 1,
+            ),
         )
+        val fixture = fixture(initialState = initialState, assistant = assistant)
 
         fixture.actions.askBylawsQuestion()
         advanceUntilIdle()
 
         assertNull(fixture.state.value.bylawsAnswerResult)
         assertFalse(fixture.state.value.isAskingBylaws)
-        assertEquals(BylawsAssistantStatus.UNAVAILABLE, fixture.state.value.bylawsAssistantCapability.status)
-        assertTrue(fixture.state.value.bylawsAssistantCapability.canRetry)
-        assertEquals(listOf(R.string.bylaws_answer_unavailable), fixture.messages)
+        assertEquals(initialState.bylawsQueryInput, fixture.state.value.bylawsQueryInput)
+        assertEquals(initialState.bylawsAssistantCapability, fixture.state.value.bylawsAssistantCapability)
+        val notice = requireNotNull(fixture.state.value.bylawsAnswerNotice)
+        assertEquals(BylawsAnswerNoticeKind.GENERATION_FAILURE, notice.kind)
+        assertTrue(fixture.messages.isEmpty())
+
+        fixture.actions.dismissBylawsAnswerNotice(notice)
+        assertNull(fixture.state.value.bylawsAnswerNotice)
+        assertEquals(initialState.bylawsQueryInput, fixture.state.value.bylawsQueryInput)
+
+        val editedQuestion = "¿Qué derechos tienen las personas asociadas?"
+        fixture.actions.onBylawsQueryChanged(editedQuestion)
+        fixture.actions.askBylawsQuestion()
+        advanceUntilIdle()
+
+        val result = requireNotNull(fixture.state.value.bylawsAnswerResult)
+        assertEquals(2, assistant.generateCalls)
+        assertEquals(editedQuestion, assistant.lastGenerationQuestion)
+        assertEquals(answer, result.answer)
+        assertEquals(5, result.citations.single().articleNumber)
+        assertEquals(4, result.citations.single().pageStart)
+        assertNull(fixture.state.value.bylawsAnswerNotice)
+        assertTrue(fixture.messages.isEmpty())
     }
 
     @Test
@@ -215,6 +298,7 @@ class SessionBylawsActionsTest {
         advanceUntilIdle()
 
         assertNull(fixture.state.value.bylawsAnswerResult)
+        assertNull(fixture.state.value.bylawsAnswerNotice)
         assertFalse(fixture.state.value.isAskingBylaws)
         assertTrue(fixture.messages.isEmpty())
     }
@@ -246,8 +330,9 @@ class SessionBylawsActionsTest {
             advanceUntilIdle()
 
             assertNull(unsupportedReference, fixture.state.value.bylawsAnswerResult)
-            assertEquals(BylawsAssistantStatus.UNAVAILABLE, fixture.state.value.bylawsAssistantCapability.status)
-            assertEquals(listOf(R.string.bylaws_answer_not_found), fixture.messages)
+            assertEquals(BylawsAssistantStatus.AVAILABLE, fixture.state.value.bylawsAssistantCapability.status)
+            assertEquals(BylawsAnswerNoticeKind.UNUSABLE_GENERATION, fixture.state.value.bylawsAnswerNotice?.kind)
+            assertTrue(fixture.messages.isEmpty())
         }
     }
 
@@ -277,8 +362,9 @@ class SessionBylawsActionsTest {
             advanceUntilIdle()
 
             assertNull(unsupportedReference, fixture.state.value.bylawsAnswerResult)
-            assertEquals(BylawsAssistantStatus.UNAVAILABLE, fixture.state.value.bylawsAssistantCapability.status)
-            assertEquals(listOf(R.string.bylaws_answer_not_found), fixture.messages)
+            assertEquals(BylawsAssistantStatus.AVAILABLE, fixture.state.value.bylawsAssistantCapability.status)
+            assertEquals(BylawsAnswerNoticeKind.UNUSABLE_GENERATION, fixture.state.value.bylawsAnswerNotice?.kind)
+            assertTrue(fixture.messages.isEmpty())
         }
     }
 
@@ -349,7 +435,7 @@ class SessionBylawsActionsTest {
         ),
         private val preparedCapability: BylawsAssistantCapability = capability,
         private val generationResult: BylawsGenerationResult? = null,
-        private val generationFailure: Throwable? = null,
+        private val firstGenerationFailure: Throwable? = null,
         private val suspendGeneration: Boolean = false,
         private val checkCapabilities: List<BylawsAssistantCapability> = emptyList(),
     ) : BylawsOnDeviceAssistant {
@@ -358,6 +444,8 @@ class SessionBylawsActionsTest {
         var prepareCalls: Int = 0
             private set
         var generateCalls: Int = 0
+            private set
+        var lastGenerationQuestion: String? = null
             private set
 
         override suspend fun checkCapability(): BylawsAssistantCapability {
@@ -375,8 +463,9 @@ class SessionBylawsActionsTest {
 
         override suspend fun generate(request: BylawsGenerationRequest): BylawsGenerationResult? {
             generateCalls += 1
+            lastGenerationQuestion = request.question
             if (suspendGeneration) awaitCancellation()
-            generationFailure?.let { throw it }
+            if (generateCalls == 1) firstGenerationFailure?.let { throw it }
             return generationResult
         }
 

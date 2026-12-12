@@ -419,6 +419,8 @@ class SessionViewModel internal constructor(
 
     fun clearBylawsResult() = bylawsActions.clearBylawsResult()
 
+    fun dismissBylawsAnswerNotice(notice: BylawsAnswerNotice) = bylawsActions.dismissBylawsAnswerNotice(notice)
+
     fun startCreatingShiftSwap(shiftId: String) = formActions.startCreatingShiftSwap(shiftId)
 
     fun clearShiftSwapDraft() = formActions.clearShiftSwapDraft()

@@ -2795,19 +2795,54 @@
         }
       }
     },
-    "bylaws.open_pdf.action" : {
+    "bylaws.no_answer.message" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Read the full bylaws"
+            "value" : "Try another question about the bylaws or read the full PDF."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Consultar los estatutos completos"
+            "value" : "Prueba con otra pregunta sobre los estatutos o consulta el PDF completo."
+          }
+        }
+      }
+    },
+    "bylaws.no_answer.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No answer found"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se encontró una respuesta"
+          }
+        }
+      }
+    },
+    "bylaws.open_pdf.action" : {
+      "comment" : "Primary button that opens the bundled full bylaws PDF.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Read bylaws"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Consultar estatutos"
           }
         }
       }
@@ -2829,19 +2864,36 @@
         }
       }
     },
-    "bylaws.pdf.viewer.unavailable" : {
+    "bylaws.pdf.open_failed.message" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "PDF file could not be opened on this device."
+            "value" : "Try again."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo abrir el PDF en este dispositivo."
+            "value" : "Inténtalo de nuevo."
+          }
+        }
+      }
+    },
+    "bylaws.pdf.open_failed.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not open the bylaws PDF"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo abrir el PDF de los estatutos"
           }
         }
       }
@@ -2859,6 +2911,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Escribe primero una pregunta sobre los estatutos."
+          }
+        }
+      }
+    },
+    "bylaws.question.heading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask a question about the bylaws"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Haz una pregunta sobre los estatutos"
+          }
+        }
+      }
+    },
+    "bylaws.question.language_note" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask in Spanish. The summary follows the app language."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pregunta en español. El resumen sigue el idioma de la app."
           }
         }
       }
@@ -2886,13 +2972,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ask in Spanish; the local summary follows the app language. Every result keeps the exact official excerpt in Spanish and its PDF pages."
+            "value" : "You can ask questions about the bylaws if your device supports it. The full document is always available."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Pregunta en español; el resumen local sigue el idioma de la app. Cada resultado conserva el extracto oficial exacto en español y sus páginas del PDF."
+            "value" : "Puedes hacer preguntas sobre los estatutos si tu dispositivo lo permite. El documento completo está siempre disponible."
           }
         }
       }
@@ -2920,13 +3006,30 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "I found related information, but couldn't generate a reliable summary. Try rephrasing the question or read the PDF."
+            "value" : "Try again or open the bylaws PDF."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "He encontrado información relacionada, pero no he podido generar un resumen fiable. Prueba a reformular la pregunta o consulta el PDF."
+            "value" : "Inténtalo de nuevo o consulta el PDF de los estatutos."
+          }
+        }
+      }
+    },
+    "bylaws.summary.generation_failed.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Couldn't answer"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo responder"
           }
         }
       }

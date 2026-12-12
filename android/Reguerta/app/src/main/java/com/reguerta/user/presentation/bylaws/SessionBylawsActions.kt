@@ -8,6 +8,8 @@ import com.reguerta.user.domain.bylaws.BylawsGenerationRequest
 import com.reguerta.user.domain.bylaws.BylawsKnowledgeSource
 import com.reguerta.user.domain.bylaws.BylawsOnDeviceAssistant
 import com.reguerta.user.presentation.root.BylawsAnswerDiagnostics
+import com.reguerta.user.presentation.root.BylawsAnswerNotice
+import com.reguerta.user.presentation.root.BylawsAnswerNoticeKind
 import com.reguerta.user.presentation.root.BylawsAnswerResult
 import com.reguerta.user.presentation.root.BylawsCitation
 import com.reguerta.user.presentation.root.BylawsEvidenceDiagnostic
@@ -17,7 +19,9 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -37,6 +41,7 @@ internal class SessionBylawsActions(
 ) {
     private var capabilityJob: Job? = null
     private var generationJob: Job? = null
+    private var nextRequestId = 0L
 
     fun prepareBylawsRoute() {
         generationJob?.cancel()
@@ -45,6 +50,7 @@ internal class SessionBylawsActions(
             it.copy(
                 bylawsAssistantCapability = BylawsAssistantCapability.Checking,
                 bylawsAnswerResult = null,
+                bylawsAnswerNotice = null,
                 isAskingBylaws = false,
             )
         }
@@ -100,6 +106,7 @@ internal class SessionBylawsActions(
             it.copy(
                 bylawsQueryInput = value,
                 bylawsAnswerResult = null,
+                bylawsAnswerNotice = null,
                 isAskingBylaws = false,
             )
         }
@@ -113,6 +120,7 @@ internal class SessionBylawsActions(
         uiState.update {
             it.copy(
                 bylawsAnswerResult = null,
+                bylawsAnswerNotice = null,
                 isAskingBylaws = false,
             )
         }
@@ -124,38 +132,56 @@ internal class SessionBylawsActions(
             it.copy(
                 bylawsQueryInput = "",
                 bylawsAnswerResult = null,
+                bylawsAnswerNotice = null,
                 isAskingBylaws = false,
             )
         }
     }
 
+    fun dismissBylawsAnswerNotice(notice: BylawsAnswerNotice) {
+        uiState.update { state ->
+            if (state.bylawsAnswerNotice == notice && state.sessionEpoch == notice.sessionEpoch) {
+                state.copy(bylawsAnswerNotice = null)
+            } else {
+                state
+            }
+        }
+    }
+
     fun askBylawsQuestion() {
-        val query = uiState.value.bylawsQueryInput.trim()
+        val initialState = uiState.value
+        val query = initialState.bylawsQueryInput.trim()
         if (query.isBlank()) {
             emitMessage(R.string.bylaws_query_required)
             return
         }
-        if (uiState.value.bylawsAssistantCapability.status != BylawsAssistantStatus.AVAILABLE) {
+        if (initialState.bylawsAssistantCapability.status != BylawsAssistantStatus.AVAILABLE) {
             emitMessage(R.string.bylaws_local_unavailable)
             return
         }
 
         generationJob?.cancel()
+        val requestId = ++nextRequestId
+        val sessionEpoch = initialState.sessionEpoch
         uiState.update {
             it.copy(
                 isAskingBylaws = true,
                 bylawsAnswerResult = null,
+                bylawsAnswerNotice = null,
             )
         }
         generationJob = scope.launch {
+            if (uiState.value.sessionEpoch != sessionEpoch) return@launch
             val outcome = try {
                 resolveAnswer(query)
             } catch (exception: CancellationException) {
                 throw exception
             } catch (_: Exception) {
-                AnswerOutcome.Failure
+                AnswerOutcome.Notice(BylawsAnswerNoticeKind.GENERATION_FAILURE)
             }
 
+            currentCoroutineContext().ensureActive()
+            if (uiState.value.sessionEpoch != sessionEpoch) return@launch
             when (outcome) {
                 is AnswerOutcome.Answer -> uiState.update {
                     it.copy(
@@ -164,26 +190,11 @@ internal class SessionBylawsActions(
                     )
                 }
 
-                AnswerOutcome.NoAnswer -> {
-                    uiState.update {
-                        it.copy(
-                            bylawsAssistantCapability = BylawsAssistantCapability.retryableUnavailable(),
-                            isAskingBylaws = false,
-                            bylawsAnswerResult = null,
-                        )
-                    }
-                    emitMessage(R.string.bylaws_answer_not_found)
-                }
-
-                AnswerOutcome.Failure -> {
-                    uiState.update {
-                        it.copy(
-                            bylawsAssistantCapability = BylawsAssistantCapability.retryableUnavailable(),
-                            isAskingBylaws = false,
-                            bylawsAnswerResult = null,
-                        )
-                    }
-                    emitMessage(R.string.bylaws_answer_unavailable)
+                is AnswerOutcome.Notice -> uiState.update {
+                    it.copy(
+                        isAskingBylaws = false,
+                        bylawsAnswerNotice = BylawsAnswerNotice(requestId, sessionEpoch, outcome.kind),
+                    )
                 }
             }
         }
@@ -207,11 +218,11 @@ internal class SessionBylawsActions(
         val evidence = withContext(retrievalDispatcher) {
             evidenceRetriever.retrieve(question = query, document = document)
         }
-        if (evidence.isEmpty()) return AnswerOutcome.NoAnswer
+        if (evidence.isEmpty()) return AnswerOutcome.Notice(BylawsAnswerNoticeKind.NO_ANSWER)
 
         val generation = onDeviceAssistant.generate(
             BylawsGenerationRequest(question = query, evidence = evidence),
-        ) ?: return AnswerOutcome.NoAnswer
+        ) ?: return AnswerOutcome.Notice(BylawsAnswerNoticeKind.UNUSABLE_GENERATION)
         val suppliedEvidence = evidence.take(
             generation.suppliedEvidenceCount.coerceIn(0, evidence.size),
         )
@@ -219,10 +230,12 @@ internal class SessionBylawsActions(
         if (
             suppliedEvidence.isEmpty() ||
             answer.isBlank() ||
-            noAnswerSentinelRegex.containsMatchIn(answer) ||
             containsGeneratedReference(answer)
         ) {
-            return AnswerOutcome.NoAnswer
+            return AnswerOutcome.Notice(BylawsAnswerNoticeKind.UNUSABLE_GENERATION)
+        }
+        if (noAnswerSentinelRegex.containsMatchIn(answer)) {
+            return AnswerOutcome.Notice(BylawsAnswerNoticeKind.NO_ANSWER)
         }
 
         return AnswerOutcome.Answer(
@@ -256,8 +269,7 @@ internal class SessionBylawsActions(
 
     private sealed interface AnswerOutcome {
         data class Answer(val result: BylawsAnswerResult) : AnswerOutcome
-        data object NoAnswer : AnswerOutcome
-        data object Failure : AnswerOutcome
+        data class Notice(val kind: BylawsAnswerNoticeKind) : AnswerOutcome
     }
 
     private companion object {

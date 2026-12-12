@@ -19,6 +19,7 @@ import com.reguerta.user.presentation.shifts.ShiftsRoute
 import com.reguerta.user.presentation.users.UsersRoute
 import com.reguerta.user.presentation.users.usersEditorTitleRes
 import com.reguerta.user.presentation.root.BylawsAnswerResult
+import com.reguerta.user.presentation.root.BylawsAnswerNotice
 import com.reguerta.user.presentation.root.EditorConfirmationIdentity
 import com.reguerta.user.presentation.root.MemberDraft
 import com.reguerta.user.presentation.root.MyOrderFreshnessUiState
@@ -125,6 +126,7 @@ private val HomeDestinationSaver = Saver<HomeDestination, String>(
 internal fun HomeRoute(
     modifier: Modifier = Modifier,
     mode: SessionMode,
+    sessionEpoch: Long,
     appAppearance: AppAppearance,
     myOrderFreshnessState: MyOrderFreshnessUiState,
     myOrderFreshnessGeneration: Long?,
@@ -272,6 +274,8 @@ internal fun HomeRoute(
     installedVersion: String,
     coverageModel: CoverageRouteViewModel? = null,
     coverageSession: ShiftCoverageSession? = null,
+    bylawsAnswerNotice: BylawsAnswerNotice? = null,
+    onDismissBylawsAnswerNotice: (BylawsAnswerNotice) -> Unit = {},
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -369,7 +373,7 @@ internal fun HomeRoute(
         }
     }
 
-    LaunchedEffect(currentDestination) {
+    LaunchedEffect(currentDestination, sessionEpoch) {
         if (currentDestination == HomeDestination.BYLAWS) {
             onPrepareBylawsRoute()
         }
@@ -997,6 +1001,8 @@ internal fun HomeRoute(
                         onPrepareModel = onPrepareBylawsModel,
                         onRetryCapability = onPrepareBylawsRoute,
                         isDevelopBuild = isDevelopImpersonationEnabled,
+                        answerNotice = bylawsAnswerNotice?.takeIf { it.sessionEpoch == sessionEpoch },
+                        onDismissAnswerNotice = onDismissBylawsAnswerNotice,
                     )
 
                     }

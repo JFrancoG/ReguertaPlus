@@ -25,6 +25,10 @@ extension HomeShellView {
                 .zIndex(1)
             homeScaffold(drawerWidth: drawerWidth)
         }
+        .bylawsConsultationDialog(
+            viewModel: rootViewModel.bylawsViewModel,
+            isActive: rootViewModel.isHomeRoute && rootViewModel.homeDestination == .bylaws
+        )
     }
 
     private func homeScaffold(drawerWidth: CGFloat) -> some View {

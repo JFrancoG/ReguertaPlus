@@ -26,7 +26,9 @@ struct BylawsRouteView: View {
                     }
                 }
             ) { presentation in
-                BylawsPdfSheetView(pdfURL: presentation.url)
+                BylawsPdfSheetView(pdfURL: presentation.url) {
+                    viewModel.reportPdfOpenFailure(for: presentation)
+                }
             }
     }
 
@@ -86,8 +88,7 @@ struct BylawsRouteView: View {
             },
             canAskQuestions: viewModel.canAskQuestions,
             isLoading: viewModel.isAsking,
-            isSendEnabled: viewModel.canSendQuestion,
-            consultationMessageKey: viewModel.consultationMessageKey
+            isSendEnabled: viewModel.canSendQuestion
         ) {
             viewModel.askQuestion(responseLanguage: responseLanguage)
         } onOpenPdf: {
@@ -190,7 +191,7 @@ struct BylawsRouteView: View {
     .environment(\.dynamicTypeSize, .accessibility5)
 }
 
-#Preview("Error de consulta EN AX5", traits: .modifier(BylawsPreviewModifier())) {
+#Preview("Sin respuesta EN AX5", traits: .modifier(BylawsPreviewModifier())) {
     let viewModel = BylawsFeatureViewModel.preview(
         capability: .localModel,
         pdfURL: BylawsPreviewFixtures.pdfURL,
@@ -203,6 +204,7 @@ struct BylawsRouteView: View {
         isDevelopBuild: true
     )
     .padding()
+    .bylawsConsultationDialog(viewModel: viewModel, isActive: true)
     .environment(\.locale, Locale(identifier: "en"))
     .environment(\.dynamicTypeSize, .accessibility5)
 }

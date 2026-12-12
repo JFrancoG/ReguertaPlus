@@ -16,6 +16,18 @@
 - [x] Omit the upcoming-shifts summary when both board segments are empty. [Empty board without the summary](review.md#empty-board-without-the-personal-summary-on-29-november).
 - [x] Center **Solicitudes de cambio** and **Mis próximos turnos** with the same heading style. [Centered board headings](review.md#centered-shifts-board-headings-on-30-november).
 
+
+## Bylaws consultation and PDF
+
+- [x] Align the **Consultar estatutos** introduction, PDF action and question section on both apps. [Polished bylaws entry](review.md#polished-bylaws-entry).
+- [x] Use a leading close X on iOS, a back arrow on Android and the Android viewer background behind PDF pages. [Polished bylaws PDF viewer](review.md#polished-bylaws-pdf-viewer).
+- [x] Use singular **Página** for each page label in the Android viewer. [Polished bylaws PDF viewer](review.md#polished-bylaws-pdf-viewer).
+- [x] Use the shared error dialog when the bylaws PDF cannot open, preserving the question and allowing another attempt. [Shared bylaws PDF opening error dialog](review.md#shared-bylaws-pdf-opening-error-dialog).
+- [x] Use the shared Regüerta card and typography for the Android bylaws source. [Polished Android bylaws source](review.md#polished-android-bylaws-source).
+- [x] Keep the Android PDF action available during a bylaws question and verify the answer arrives while viewing the document. [PDF access during a bylaws question](review.md#pdf-access-during-a-bylaws-question).
+- [x] Use the shared error dialog for bylaws generation failures and verify question recovery on iOS and Android. [Bylaws generation failure dialog](review.md#bylaws-generation-failure-dialog).
+- [x] Use the shared no-answer dialog on both apps and keep the question editable after closing it. [Shared bylaws no-answer dialog](review.md#shared-bylaws-no-answer-dialog).
+
 - [x] Compare the approved D01–D15 policy against the candidate and identify the engineering work needed before shared acceptance. [Reconciliation](ratification.md#technical-reconciliation-on-20-november-2026).
 - [x] Label the absent member and the offer recipient on both clients, and preserve the distinction between confirmed rejection and uncertain acceptance on Android. [Comparative review](review.md#comparative-mobile-review-on-20-november-2026).
 

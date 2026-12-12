@@ -50,6 +50,18 @@ data class NotificationSendResult(
     val confirmationIdentity: EditorConfirmationIdentity,
 )
 
+enum class BylawsAnswerNoticeKind {
+    NO_ANSWER,
+    UNUSABLE_GENERATION,
+    GENERATION_FAILURE,
+}
+
+data class BylawsAnswerNotice(
+    val requestId: Long,
+    val sessionEpoch: Long,
+    val kind: BylawsAnswerNoticeKind,
+)
+
 data class EditorConfirmationIdentity(
     val editorGeneration: Long,
     val draftRevision: Long,
@@ -223,6 +235,7 @@ data class SessionUiState(
     val bylawsQueryInput: String = "",
     val bylawsAssistantCapability: BylawsAssistantCapability = BylawsAssistantCapability.Checking,
     val bylawsAnswerResult: BylawsAnswerResult? = null,
+    val bylawsAnswerNotice: BylawsAnswerNotice? = null,
     val nextDeliveryShift: ShiftAssignment? = null,
     val nextMarketShift: ShiftAssignment? = null,
     val editingProductId: String? = null,

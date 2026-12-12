@@ -16,6 +16,7 @@ final class BylawsFeatureViewModel {
     var capability: BylawsConsultationCapability = .pdfOnly
     private(set) var consultationMessageKey: String?
     private(set) var pdfPresentation: BylawsPdfPresentation?
+    private(set) var showsPdfOpenFailure = false
 
     var canAskQuestions: Bool {
         capability == .localModel
@@ -114,19 +115,34 @@ final class BylawsFeatureViewModel {
         consultationMessageKey = nil
     }
 
+    func dismissConsultationDialog() {
+        consultationMessageKey = nil
+    }
+
     func handleRouteExit() {
         invalidateConsultation()
         answerResult = nil
         consultationMessageKey = nil
         pdfPresentation = nil
+        showsPdfOpenFailure = false
     }
 
     func openPdf() {
         guard let url = documentProvider.bundledPdfURL() else {
-            feedbackCenter.show(AccessL10nKey.bylawsPdfViewerUnavailable)
+            showsPdfOpenFailure = true
             return
         }
         pdfPresentation = BylawsPdfPresentation(url: url)
+    }
+
+    func reportPdfOpenFailure(for presentation: BylawsPdfPresentation) {
+        guard pdfPresentation == presentation else { return }
+        pdfPresentation = nil
+        showsPdfOpenFailure = true
+    }
+
+    func dismissPdfOpenFailure() {
+        showsPdfOpenFailure = false
     }
 
     func dismissPdf() {

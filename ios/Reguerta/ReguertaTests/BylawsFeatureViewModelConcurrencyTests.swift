@@ -64,7 +64,7 @@ struct BylawsFeatureViewModelConcurrencyTests {
     }
 
     @Test(
-        "Los fallos de contenido muestran un aviso sin ocultar la consulta",
+        "Los fallos recuperables usan un diálogo y cerrar conserva la consulta",
         arguments: [
             BylawsFailurePresentationExpectation(
                 error: .unrelatedQuestion,
@@ -98,6 +98,17 @@ struct BylawsFeatureViewModelConcurrencyTests {
         #expect(viewModel.isAsking == false)
         #expect(viewModel.capability == .localModel)
         #expect(viewModel.canAskQuestions)
+        #expect(viewModel.consultationMessageKey == expectation.messageKey)
+
+        viewModel.dismissConsultationDialog()
+
+        #expect(viewModel.consultationMessageKey == nil)
+        #expect(viewModel.queryInput == "Pregunta")
+        #expect(viewModel.capability == .localModel)
+        #expect(viewModel.canSendQuestion)
+        #expect(await consultant.consultationLanguages == [.spanish])
+        viewModel.openPdf()
+        #expect(viewModel.pdfPresentation?.url == URL(string: "file:///tmp/bylaws.pdf"))
     }
 
     @Test("Solo la indisponibilidad real pasa la pantalla a modo solo PDF")
@@ -129,7 +140,7 @@ struct BylawsFeatureViewModelConcurrencyTests {
         viewModel.queryInput = "Primera pregunta"
         viewModel.askQuestion(responseLanguage: .english)
         await consultant.waitForRequestCount(1)
-        await consultant.completeRequest(at: 0, with: .failure(BylawsConsultationError.noEvidence))
+        await consultant.completeRequest(at: 0, with: .failure(BylawsConsultationError.generationFailed))
         await waitUntil { viewModel.consultationMessageKey != nil }
 
         viewModel.queryInput = "Segunda pregunta"

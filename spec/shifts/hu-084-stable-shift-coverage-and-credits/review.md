@@ -24,6 +24,36 @@ The paired captures `turnos-vacios-sin-resumen-reparto.png` and `turnos-vacios-s
 
 Both apps center **Solicitudes de cambio** and **Mis próximos turnos** with the same typography. The local paired review showed this alignment on iPhone 17 with iOS 26.5 and Android API 35.
 
+## Bylaws consultation and PDF
+
+### Polished bylaws entry
+
+The paired local review shows the same introduction and centered **Consultar estatutos** primary button. The question section follows when the local assistant is available. The PDF stays available when the device can only open the document. The iPhone 17 iOS 26.5 AX5 walkthrough reached the PDF action and question field by scrolling. The paired capture is `consultar-estatutos-pulido.png`.
+
+### Polished bylaws PDF viewer
+
+The iOS viewer uses **Cerrar** with a leading X. Android uses a **Volver** arrow and places the page labels and images directly on the viewer background. Android shows singular **Página** for each page. The focused walkthroughs opened the bundled PDF and returned to the consultation. The pair is `pdf-estatutos-pulido.png`.
+
+### Shared bylaws PDF opening error dialog
+
+Both clients show **No se pudo abrir el PDF de los estatutos**, **Inténtalo de nuevo.** and **Cerrar** in the shared error dialog. Closing preserves the current draft and allows retry. The local walkthroughs exercised an unavailable or unreadable local PDF, including the PDF-only route on iOS. The pair is `estatutos-dialogo-pdf.png`.
+
+### Polished Android bylaws source
+
+The citation in `respuesta-estatutos-tarjeta.png` uses the shared green card and Cabin Sketch heading on Android. The view shows the article title, PDF page and excerpt, as on iOS. The Android walkthrough used a simulated answer and a citation from the bundled evidence.
+
+### PDF access during a bylaws question
+
+**Consultar estatutos** remains available while a question is pending in both apps. The delayed-answer Android walkthrough opened the bundled PDF, released the simulated answer while reading and returned to the result. The updated Android and reference iOS views are paired in `estatutos-pdf-disponible.png`.
+
+### Bylaws generation failure dialog
+
+Both clients show **No se pudo responder**, **Inténtalo de nuevo o consulta el PDF de los estatutos.** and **Cerrar** after a simulated generation error. Closing keeps the question editable and the PDF available. The focused local walkthroughs checked recovery on both platforms. On Android they also edited and resubmitted the question. The paired capture is `estatutos-dialogo-error.png`.
+
+### Shared bylaws no-answer dialog
+
+Both clients show **No se encontró una respuesta**, **Prueba con otra pregunta sobre los estatutos o consulta el PDF completo.** and **Cerrar** for a question without a supported answer. Closing keeps the draft editable and the bundled PDF available. The iPhone 17 and compact Android API 35 walkthroughs exercised the dismissal and editable draft. The paired capture is `estatutos-dialogo-sin-respuesta.png`.
+
 ## Integrated candidate and Develop admission on 24 November 2026
 
 Merge `35d3dbb9` contains main at `7491ebae` and the completed coverage work at `a2c1c8b7`. GitHub confirmed a conflict-free draft PR with zero commits behind main. Both changelog histories were retained. The integrated Android catalog uses AGP 9.5.1 and Navigation 3 1.2.1. The Xcode project and package pins preserve the Firestore certificate update from main. [Candidate](https://github.com/JFrancoG/ReguertaPlus/pull/278).

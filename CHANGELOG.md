@@ -48,6 +48,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- 2026-12-12 | 🐛 fix(bylaws): align consultation feedback
+
 - 2026-12-12 | 🐛 fix(shifts): align board headings and summaries
 
 - 2026-12-12 | 🐛 fix(ui): unify shared mobile component styles

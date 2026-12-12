@@ -289,11 +289,16 @@ enum AccessL10nKey {
 extension AccessL10nKey {
     static let bylawsTitle = "bylaws.title"
     static let bylawsSubtitle = "bylaws.subtitle"
+    static let bylawsQuestionHeading = "bylaws.question.heading"
+    static let bylawsQuestionLanguageNote = "bylaws.question.language_note"
     static let bylawsInputLabel = "bylaws.input.label"
     static let bylawsInputPlaceholder = "bylaws.input.placeholder"
     static let bylawsAskAction = "bylaws.ask.action"
     static let bylawsAskLoading = "bylaws.ask.loading"
     static let bylawsOpenPdfAction = "bylaws.open_pdf.action"
+    static let bylawsNoAnswerTitle = "bylaws.no_answer.title"
+    static let bylawsNoAnswerMessage = "bylaws.no_answer.message"
+    static let bylawsGenerationFailedTitle = "bylaws.summary.generation_failed.title"
     static let bylawsSummaryTitle = "bylaws.summary.title"
     static let bylawsSummaryDisclaimer = "bylaws.summary.disclaimer"
     static let bylawsEvidenceTitle = "bylaws.evidence.title"
@@ -306,7 +311,8 @@ extension AccessL10nKey {
     static let bylawsDiagnosticsModelFormat = "bylaws.diagnostics.model.format"
     static let bylawsDiagnosticsRetrievalFormat = "bylaws.diagnostics.retrieval.format"
     static let bylawsQueryRequired = "bylaws.query.required"
-    static let bylawsPdfViewerUnavailable = "bylaws.pdf.viewer.unavailable"
+    static let bylawsPdfOpenFailedTitle = "bylaws.pdf.open_failed.title"
+    static let bylawsPdfOpenFailedMessage = "bylaws.pdf.open_failed.message"
 }
 
 func l10n(_ key: String) -> String { NSLocalizedString(key, comment: "") }
