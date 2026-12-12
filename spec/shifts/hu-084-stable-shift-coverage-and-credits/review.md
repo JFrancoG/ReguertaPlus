@@ -54,6 +54,20 @@ Both clients show **No se pudo responder**, **Inténtalo de nuevo o consulta el 
 
 Both clients show **No se encontró una respuesta**, **Prueba con otra pregunta sobre los estatutos o consulta el PDF completo.** and **Cerrar** for a question without a supported answer. Closing keeps the draft editable and the bundled PDF available. The iPhone 17 and compact Android API 35 walkthroughs exercised the dismissal and editable draft. The paired capture is `estatutos-dialogo-sin-respuesta.png`.
 
+## Signed-out Welcome
+
+### Signed-out welcome screen
+
+The local signed-out comparison shows **Bienvenido a La RegÜerta**, **Entrar a la app** and the **Regístrate** link on iPhone 17 with iOS 26.5 and Android API 35. The reference pair is `bienvenida.png`.
+
+### Polished Android welcome screen
+
+Android uses a smaller heading and logo and the standard Regüerta primary button for **Entrar a la app**. The registration link wraps below the prompt when needed. The focused API 35 walkthrough kept both actions visible and verified both callbacks at 100% and 200% text. The pair is `bienvenida-pulida.png`.
+
+### Welcome logo in the light primary color
+
+The accepted Welcome artwork uses the light primary color `#3D681E` for the center and outer rim of the same transparent PNG on both platforms. Welcome selects it when the effective app appearance is light and uses the original logo in dark appearance. The Home drawer and startup keep their existing artwork. The iOS walkthrough checked light and dark. Android also checked both manual app overrides against the opposite system appearance. The approved preview is `bienvenida-logo-verde-primario.html`.
+
 ## Integrated candidate and Develop admission on 24 November 2026
 
 Merge `35d3dbb9` contains main at `7491ebae` and the completed coverage work at `a2c1c8b7`. GitHub confirmed a conflict-free draft PR with zero commits behind main. Both changelog histories were retained. The integrated Android catalog uses AGP 9.5.1 and Navigation 3 1.2.1. The Xcode project and package pins preserve the Firestore certificate update from main. [Candidate](https://github.com/JFrancoG/ReguertaPlus/pull/278).

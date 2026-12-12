@@ -28,6 +28,13 @@
 - [x] Use the shared error dialog for bylaws generation failures and verify question recovery on iOS and Android. [Bylaws generation failure dialog](review.md#bylaws-generation-failure-dialog).
 - [x] Use the shared no-answer dialog on both apps and keep the question editable after closing it. [Shared bylaws no-answer dialog](review.md#shared-bylaws-no-answer-dialog).
 
+
+## Welcome after startup
+
+- [x] Compare the signed-out welcome screen and both available actions on iOS and Android. [Signed-out welcome screen](review.md#signed-out-welcome-screen).
+- [x] Adopt the approved logo on Welcome in light appearance. Verify effective app appearance on both platforms. [Welcome logo in the light primary color](review.md#welcome-logo-in-the-light-primary-color).
+- [x] Reduce the Android welcome heading and logo, use the standard primary action, and verify both actions at enlarged text size. [Polished Android welcome screen](review.md#polished-android-welcome-screen).
+
 - [x] Compare the approved D01–D15 policy against the candidate and identify the engineering work needed before shared acceptance. [Reconciliation](ratification.md#technical-reconciliation-on-20-november-2026).
 - [x] Label the absent member and the offer recipient on both clients, and preserve the distinction between confirmed rejection and uncertain acceptance on Android. [Comparative review](review.md#comparative-mobile-review-on-20-november-2026).
 

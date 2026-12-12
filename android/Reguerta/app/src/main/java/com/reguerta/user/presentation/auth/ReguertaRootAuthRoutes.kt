@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -31,14 +32,18 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reguerta.user.R
+import com.reguerta.user.ui.components.auth.ReguertaButton
+import com.reguerta.user.ui.components.auth.ReguertaButtonVariant
 import com.reguerta.user.ui.components.auth.ReguertaDialog
 import com.reguerta.user.ui.components.auth.ReguertaDialogAction
 import com.reguerta.user.ui.components.auth.ReguertaDialogType
 import com.reguerta.user.ui.components.auth.ReguertaFlatButton
 import com.reguerta.user.ui.components.auth.ReguertaFullButton
+import com.reguerta.user.ui.theme.LocalReguertaDarkTheme
 import com.reguerta.user.ui.theme.ReguertaAdaptive
 import com.reguerta.user.ui.theme.ReguertaThemeTokens
 @Composable
@@ -50,9 +55,10 @@ internal fun WelcomeRoute(
     val spacing = ReguertaThemeTokens.spacing
     val typeScale = adaptiveProfile.typographyScale
     val controlScale = adaptiveProfile.tokenScale.controls
+    val logo = if (LocalReguertaDarkTheme.current) R.drawable.reguerta_logo else R.drawable.reguerta_welcome_logo_light
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val compactHeight = maxHeight < 760.dp || maxWidth < 390.dp
-        val logoWidth = if (compactHeight) 0.62f else 0.68f
+        val logoWidth = if (compactHeight) 0.57f else 0.63f
         val buttonWidth = if (compactHeight) maxWidth * 0.84f else maxWidth * 0.88f
         val topSpacing = if (compactHeight) (26f * controlScale).dp else (52f * controlScale).dp
         val bottomSpacing = if (compactHeight) (6f * controlScale).dp else (10f * controlScale).dp
@@ -61,36 +67,25 @@ internal fun WelcomeRoute(
         val prefixStyle = if (compactHeight) {
             MaterialTheme.typography.headlineSmall.copy(
                 fontWeight = FontWeight.Normal,
-                fontSize = (22f * typeScale).sp,
-                lineHeight = (28f * typeScale).sp,
+                fontSize = (20f * typeScale).sp,
+                lineHeight = (26f * typeScale).sp,
             )
         } else {
             MaterialTheme.typography.displayLarge.copy(
                 fontWeight = FontWeight.Normal,
-                fontSize = (26f * typeScale).sp,
-                lineHeight = (32f * typeScale).sp,
+                fontSize = (24f * typeScale).sp,
+                lineHeight = (30f * typeScale).sp,
             )
         }
         val brandStyle = if (compactHeight) {
             MaterialTheme.typography.displayLarge.copy(
-                fontSize = (46f * typeScale).sp,
-                lineHeight = (50f * typeScale).sp,
+                fontSize = (42f * typeScale).sp,
+                lineHeight = (46f * typeScale).sp,
             )
         } else {
             MaterialTheme.typography.displayLarge.copy(
-                fontSize = (56f * typeScale).sp,
-                lineHeight = (62f * typeScale).sp,
-            )
-        }
-        val ctaStyle = if (compactHeight) {
-            MaterialTheme.typography.titleLarge.copy(
-                fontSize = (26f * typeScale).sp,
-                lineHeight = (30f * typeScale).sp,
-            )
-        } else {
-            MaterialTheme.typography.headlineSmall.copy(
-                fontSize = (34f * typeScale).sp,
-                lineHeight = (38f * typeScale).sp,
+                fontSize = (52f * typeScale).sp,
+                lineHeight = (58f * typeScale).sp,
             )
         }
 
@@ -119,7 +114,7 @@ internal fun WelcomeRoute(
             Spacer(modifier = Modifier.weight(titleToLogoWeight))
 
             Image(
-                painter = painterResource(id = R.drawable.reguerta_logo),
+                painter = painterResource(id = logo),
                 contentDescription = stringResource(R.string.app_name),
                 modifier = Modifier
                     .fillMaxWidth(logoWidth)
@@ -133,24 +128,25 @@ internal fun WelcomeRoute(
                     .weight(middleSectionWeight),
                 contentAlignment = Alignment.Center,
             ) {
-                ReguertaFullButton(
+                ReguertaButton(
                     label = stringResource(R.string.welcome_cta_enter),
                     onClick = onContinue,
-                    textStyle = ctaStyle,
+                    variant = ReguertaButtonVariant.PRIMARY,
                     fullWidth = false,
                     modifier = Modifier.width(buttonWidth),
                 )
             }
 
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = stringResource(R.string.welcome_not_registered),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Normal),
                     color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
                 )
                 ReguertaFlatButton(
                     label = stringResource(R.string.welcome_link_register),
