@@ -9475,13 +9475,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The producer status could not be saved. Try again."
+            "value" : "Try again."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No se pudo guardar el estado de productor. Inténtalo de nuevo."
+            "value" : "Inténtalo de nuevo."
           }
         }
       }
@@ -9499,6 +9499,57 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Estado: %@"
+          }
+        }
+      }
+    },
+    "received_orders.status.mark_prepared" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark as prepared"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marcar preparado"
+          }
+        }
+      }
+    },
+    "received_orders.status.mark_prepared_failure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not mark the order as prepared."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo marcar el pedido como preparado."
+          }
+        }
+      }
+    },
+    "received_orders.status.mark_received_failure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not mark the order as received again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo volver a marcar el pedido como recibido."
           }
         }
       }
@@ -9526,13 +9577,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You do not have permission to update this producer status."
+            "value" : "You do not have permission to change the status of this order."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No tienes permiso para actualizar este estado de productor."
+            "value" : "No tienes permiso para cambiar el estado de este pedido."
           }
         }
       }
@@ -9554,19 +9605,70 @@
         }
       }
     },
+    "received_orders.status.received" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Received"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Recibido"
+          }
+        }
+      }
+    },
+    "received_orders.status.return_to_received" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Return to received"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Volver a recibido"
+          }
+        }
+      }
+    },
+    "received_orders.status.save_error" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Error saving"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Error al guardar"
+          }
+        }
+      }
+    },
     "received_orders.status.saving" : {
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Saving…"
+            "value" : "Saving status…"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Guardando…"
+            "value" : "Guardando estado…"
           }
         }
       }

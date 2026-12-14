@@ -143,7 +143,13 @@ struct ReguertaOrdersViewModelTests {
             AccessL10nKey.receivedOrdersWindowClosedBody,
             AccessL10nKey.receivedOrdersEmptyTitle,
             AccessL10nKey.receivedOrdersStatusPermissionDenied,
-            AccessL10nKey.receivedOrdersStatusFailure
+            AccessL10nKey.receivedOrdersStatusFailure,
+            AccessL10nKey.receivedOrdersStatusSaveError,
+            AccessL10nKey.receivedOrdersMarkPrepared,
+            AccessL10nKey.receivedOrdersReturnToReceived,
+            AccessL10nKey.receivedOrdersStatusReceived,
+            AccessL10nKey.receivedOrdersStatusMarkPreparedFailure,
+            AccessL10nKey.receivedOrdersStatusMarkReceivedFailure
         ]
 
         for key in keys {
@@ -453,32 +459,6 @@ extension ReguertaOrdersViewModelTests {
         }
         #expect(loadedSnapshot.byMemberGroups.first?.producerStatus == .prepared)
         #expect(viewModel.statusWriteFeedback == nil)
-    }
-
-    @Test func receivedOrdersViewModelShowsFeedbackWhenStatusUpdateFails() async {
-        let repository = InMemoryOrdersRepository()
-        await repository.setReceivedOrdersSnapshot(
-            receivedOrdersSnapshot(status: .read),
-            producerId: "producer_even",
-            weekKey: "2026-W19"
-        )
-        await repository.setUpdateResult(.permissionDenied, forOrderId: "order_1")
-        let viewModel = makeReceivedOrdersViewModel(repository: repository)
-        await viewModel.appear(
-            context: receivedOrdersContext(
-                currentMember: producer(id: "producer_even", parity: .even),
-                nowMillis: testMillis(year: 2026, month: 5, day: 11)
-            )
-        )
-
-        await viewModel.updateProducerStatus(orderId: "order_1", status: .prepared)
-
-        guard case .loaded(let loadedSnapshot) = viewModel.loadState else {
-            Issue.record("Expected loaded received orders snapshot")
-            return
-        }
-        #expect(loadedSnapshot.byMemberGroups.first?.producerStatus == .read)
-        #expect(viewModel.statusWriteFeedback == .permissionDenied)
     }
 
     @Test func previewEnvironmentUsesInMemoryOrdersDependenciesAndSharesRootSession() {

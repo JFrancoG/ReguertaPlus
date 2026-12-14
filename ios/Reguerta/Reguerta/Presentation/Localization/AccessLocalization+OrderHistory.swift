@@ -33,8 +33,14 @@ extension AccessL10nKey {
     static let receivedOrdersRetry = "received_orders.retry"
     static let receivedOrdersStatusPermissionDenied = "received_orders.status.permission_denied"
     static let receivedOrdersStatusFailure = "received_orders.status.failure"
+    static let receivedOrdersStatusMarkPreparedFailure = "received_orders.status.mark_prepared_failure"
+    static let receivedOrdersStatusMarkReceivedFailure = "received_orders.status.mark_received_failure"
+    static let receivedOrdersStatusSaveError = "received_orders.status.save_error"
     static let receivedOrdersStatusSaving = "received_orders.status.saving"
+    static let receivedOrdersMarkPrepared = "received_orders.status.mark_prepared"
+    static let receivedOrdersReturnToReceived = "received_orders.status.return_to_received"
     static let receivedOrdersStatusPending = "received_orders.status.pending"
+    static let receivedOrdersStatusReceived = "received_orders.status.received"
     static let receivedOrdersStatusPrepared = "received_orders.status.prepared"
     static let receivedOrdersStatusDelivered = "received_orders.status.delivered"
     static let receivedOrdersStatusFormat = "received_orders.status.format"
@@ -59,5 +65,14 @@ func localizedProducerOrderStatusTitle(_ status: ProducerOrderStatus) -> String 
         l10n(AccessL10nKey.receivedOrdersStatusPrepared)
     case .delivered:
         l10n(AccessL10nKey.receivedOrdersStatusDelivered)
+    }
+}
+
+func localizedReceivedOrderStatusTitle(_ status: ProducerOrderStatus) -> String {
+    switch status {
+    case .unread, .read:
+        l10n(AccessL10nKey.receivedOrdersStatusReceived)
+    case .prepared, .delivered:
+        localizedProducerOrderStatusTitle(status)
     }
 }

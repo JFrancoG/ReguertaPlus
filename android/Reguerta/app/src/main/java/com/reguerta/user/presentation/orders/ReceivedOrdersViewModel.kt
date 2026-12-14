@@ -77,7 +77,12 @@ data class ReceivedOrdersUiState(
     val window: ReceivedOrdersWindow = ReceivedOrdersWindow(isEnabled = false, targetWeekKey = ""),
     val loadState: ReceivedOrdersLoadState = ReceivedOrdersLoadState.Idle,
     val updatingStatusOrderId: String? = null,
-    val statusWriteFeedback: ReceivedOrderStatusWriteResult? = null,
+    val statusWriteFailure: ReceivedOrderStatusWriteFailure? = null,
+)
+
+class ReceivedOrderStatusWriteFailure(
+    val targetStatus: ReceivedOrderProducerStatus,
+    val result: ReceivedOrderStatusWriteResult,
 )
 
 class ReceivedOrdersViewModel(
@@ -89,8 +94,16 @@ class ReceivedOrdersViewModel(
 
     private var context = ReceivedOrdersContext()
     private var loadedTaskId: String? = null
+    private var statusFeedbackGeneration = 0L
 
     fun appear(context: ReceivedOrdersContext) {
+        if (
+            this.context.producerId != context.producerId ||
+            this.context.isProducer != context.isProducer ||
+            this.context.window != context.window
+        ) {
+            leaveStatusFeedbackVisit()
+        }
         this.context = context
         viewModelScope.launch {
             loadIfNeeded()
@@ -108,34 +121,54 @@ class ReceivedOrdersViewModel(
         }
     }
 
+    fun leaveStatusFeedbackVisit() {
+        // A successful write can still update the order after returning, but its failure belongs to this visit.
+        statusFeedbackGeneration++
+        _uiState.update { it.copy(statusWriteFailure = null) }
+    }
+
+    fun dismissStatusWriteFailure(failure: ReceivedOrderStatusWriteFailure) {
+        _uiState.update { state ->
+            if (state.statusWriteFailure === failure) state.copy(statusWriteFailure = null) else state
+        }
+    }
+
     fun updateProducerStatus(orderId: String, status: ReceivedOrderProducerStatus) {
-        if (_uiState.value.updatingStatusOrderId != null) return
+        val state = _uiState.value
+        if (state.updatingStatusOrderId != null || state.statusWriteFailure != null) return
         val producerId = context.producerId?.takeIf(String::isNotBlank) ?: return
-        val currentSnapshot = (_uiState.value.loadState as? ReceivedOrdersLoadState.Loaded)?.snapshot ?: return
+        val window = context.window
+        val currentSnapshot = (state.loadState as? ReceivedOrdersLoadState.Loaded)?.snapshot ?: return
         val group = currentSnapshot.byMemberGroups.firstOrNull { it.orderId == orderId } ?: return
         if (group.producerStatus == status) return
 
+        val feedbackGeneration = statusFeedbackGeneration
+        _uiState.update { it.copy(updatingStatusOrderId = orderId) }
         viewModelScope.launch {
-            _uiState.update { it.copy(updatingStatusOrderId = orderId) }
             val result = ordersRepository.updateReceivedOrderProducerStatus(
                 orderId = orderId,
                 producerId = producerId,
                 status = status,
                 nowMillis = nowMillisProvider(),
             )
-            _uiState.update { state ->
-                if (result == ReceivedOrderStatusWriteResult.SUCCESS) {
-                    state.copy(
-                        loadState = ReceivedOrdersLoadState.Loaded(currentSnapshot.withProducerStatus(orderId, status)),
-                        updatingStatusOrderId = null,
-                        statusWriteFeedback = null,
-                    )
+            _uiState.update { latest ->
+                val loadState = latest.loadState
+                val stillShowsSameOrders = context.isProducer && context.producerId == producerId &&
+                    window.isEnabled && context.window == window
+                val updatedLoadState = if (
+                    result == ReceivedOrderStatusWriteResult.SUCCESS && stillShowsSameOrders &&
+                    loadState is ReceivedOrdersLoadState.Loaded
+                ) {
+                    loadState.copy(snapshot = loadState.snapshot.withProducerStatus(orderId, status))
                 } else {
-                    state.copy(
-                        updatingStatusOrderId = null,
-                        statusWriteFeedback = result,
-                    )
+                    loadState
                 }
+                val failure = if (result != ReceivedOrderStatusWriteResult.SUCCESS &&
+                    stillShowsSameOrders && feedbackGeneration == statusFeedbackGeneration
+                ) {
+                    ReceivedOrderStatusWriteFailure(status, result)
+                } else null
+                latest.copy(loadState = updatedLoadState, updatingStatusOrderId = null, statusWriteFailure = failure)
             }
         }
     }
@@ -149,7 +182,7 @@ class ReceivedOrdersViewModel(
                     isProducer = context.isProducer,
                     window = window,
                     loadState = ReceivedOrdersLoadState.Idle,
-                    statusWriteFeedback = null,
+                    statusWriteFailure = null,
                 )
             }
             return
@@ -162,7 +195,7 @@ class ReceivedOrdersViewModel(
                 isProducer = true,
                 window = window,
                 loadState = ReceivedOrdersLoadState.Loading,
-                statusWriteFeedback = null,
+                statusWriteFailure = null,
             )
         }
         runCatching {

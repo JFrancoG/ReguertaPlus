@@ -1,5 +1,11 @@
 # HU-084 provisional review
 
+## Producer preparation actions and failed saves
+
+In **Pedidos a preparar**, the status appears as informational text next to the compact **Marcar preparado** or **Volver a recibido** action below the total. **Entregado** is informational. In history, statuses stay read-only. The consumer-facing **Pendiente** label is preserved. A failed save keeps the card and its previous status visible. The Regüerta error dialog identifies the attempted action and can be dismissed before retrying. A failure from an earlier visit is discarded when the producer leaves the screen.
+
+Local validation. On Android API 35, lint and 612 unit and 46 instrumented tests passed, with five optional skips. The focused connected check dismissed a denied preparation and retried it while preserving the previous state and total. On iPhone 17 with iOS 26.5, SwiftLint, 1,001 unit tests and four UI smoke tests passed, with one optional unit test skipped. The new unit cases cover failed writes, dismissal, retry and late responses. The focused iOS UI check opened the preparation route, displayed the product quantity, and dismissed a denied save while retaining the order state and action.
+
 ## Producer order cards and tabs
 
 In **Por producto**, the iOS preparation and history cards keep the photo on the leading edge and the quantity on the trailing edge, with more room for the name and packaging. With accessibility text sizes the quantity moves below the description. Android uses the same compact tabs in preparation and history, with 48 dp touch targets, and shows the bundled basket when a historical product has no photo. Historical cards use the palette’s green secondary surface and a uniform border. The existing labels, quantities, totals and read-only history behavior are preserved.

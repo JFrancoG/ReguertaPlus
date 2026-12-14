@@ -473,6 +473,9 @@ extension AccessRootViewModel {
         if previousDestination == .dashboard {
             homeOrderStateGeneration &+= 1
         }
+        if previousDestination == .receivedOrders {
+            receivedOrdersViewModel.leaveStatusWriteFeedbackRoute()
+        }
         if previousDestination == .notifications {
             Task { await newsNotificationsViewModel.markVisibleNotificationsReadOnExit() }
         }

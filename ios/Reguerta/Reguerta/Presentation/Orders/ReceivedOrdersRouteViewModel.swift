@@ -20,6 +20,22 @@ enum ReceivedOrdersLoadState: Equatable, Sendable {
     case error
 }
 
+struct ReceivedOrderStatusWriteFeedback: Equatable {
+    let id: UInt64
+    let attemptedStatus: ProducerOrderStatus
+    let result: ReceivedOrderStatusWriteResult
+}
+
+extension ProducerOrderStatus {
+    var nextPreparationStatus: Self? {
+        switch self {
+        case .unread, .read: .prepared
+        case .prepared: .read
+        case .delivered: nil
+        }
+    }
+}
+
 struct ReceivedOrdersWindow: Equatable {
     let isEnabled: Bool
     let targetWeekKey: String
@@ -86,8 +102,9 @@ final class ReceivedOrdersRouteViewModel {
     var selectedTab: ReceivedOrdersTab = .byProduct
     var loadState: ReceivedOrdersLoadState = .idle
     var updatingStatusOrderId: String?
-    var statusWriteFeedback: ReceivedOrderStatusWriteResult?
 
+    private var pendingStatusWriteFeedback: ReceivedOrderStatusWriteFeedback?
+    private var suppressedStatusFeedbackGeneration: UInt64?
     private var loadedTaskID: String?
     private var loadedTaskOwnerGeneration: UInt64?
     private var loadOperationGeneration: UInt64 = 0
@@ -138,6 +155,28 @@ final class ReceivedOrdersRouteViewModel {
 
     var loadTaskID: String {
         makeLoadTaskID(context: context, window: window)
+    }
+
+    var statusWriteFeedback: ReceivedOrderStatusWriteFeedback? {
+        guard let pendingStatusWriteFeedback,
+              contextSessionStateRevision == sessionViewModel.sessionStateRevision,
+              ordersRouteHasActiveAuthorization(
+                  sessionViewModel: sessionViewModel,
+                  currentMember: context.currentMember,
+                  environment: context.environment
+              ) else { return nil }
+        return pendingStatusWriteFeedback
+    }
+
+    func dismissStatusWriteFeedback(id: UInt64) {
+        guard pendingStatusWriteFeedback?.id == id else { return }
+        pendingStatusWriteFeedback = nil
+    }
+
+    /// Suppresses failures from writes started during the visit that just ended.
+    func leaveStatusWriteFeedbackRoute() {
+        pendingStatusWriteFeedback = nil
+        suppressedStatusFeedbackGeneration = statusOperationGeneration
     }
 
     func appear(context newContext: ReceivedOrdersRouteContext) async {
@@ -216,13 +255,13 @@ final class ReceivedOrdersRouteViewModel {
         loadedTaskID = operation.taskID
         loadedTaskOwnerGeneration = operation.generation
         loadState = .loading
-        statusWriteFeedback = nil
+        pendingStatusWriteFeedback = nil
         return producerId
     }
 
     private func resetLoadState() {
         loadState = .idle
-        statusWriteFeedback = nil
+        pendingStatusWriteFeedback = nil
         loadedTaskID = nil
         loadedTaskOwnerGeneration = nil
     }
@@ -247,14 +286,15 @@ final class ReceivedOrdersRouteViewModel {
     }
 
     func updateProducerStatus(orderId: String, status: ProducerOrderStatus) async {
-        guard updatingStatusOrderId == nil else { return }
+        guard updatingStatusOrderId == nil, statusWriteFeedback == nil else { return }
         guard let producerId = currentMember?.id, producerId.isNotEmpty else { return }
         guard case .loaded(let currentSnapshot) = loadState else { return }
         guard let group = currentSnapshot.byMemberGroups.first(where: { $0.orderId == orderId }) else { return }
-        guard group.producerStatus != status else { return }
+        guard group.producerStatus.nextPreparationStatus == status else { return }
 
         let operation = beginStatusOperation()
         guard isCurrent(operation) else { return }
+        pendingStatusWriteFeedback = nil
         updatingStatusOrderId = orderId
         defer { finishStatusOperation(operation) }
         let updateResult = await ordersRepository.updateReceivedOrderProducerStatus(
@@ -266,10 +306,13 @@ final class ReceivedOrdersRouteViewModel {
         )
         guard !Task.isCancelled, isCurrent(operation) else { return }
         if updateResult == .success {
-            statusWriteFeedback = nil
             loadState = .loaded(currentSnapshot.withProducerStatus(orderId: orderId, status: status))
-        } else {
-            statusWriteFeedback = updateResult
+        } else if operation.generation != suppressedStatusFeedbackGeneration {
+            pendingStatusWriteFeedback = ReceivedOrderStatusWriteFeedback(
+                id: operation.generation,
+                attemptedStatus: status,
+                result: updateResult
+            )
         }
     }
 
@@ -308,6 +351,7 @@ final class ReceivedOrdersRouteViewModel {
     private func invalidateStatusOperation() {
         statusOperationGeneration &+= 1
         updatingStatusOrderId = nil
+        pendingStatusWriteFeedback = nil
     }
 
     private func isCurrent(_ operation: LoadOperation) -> Bool {

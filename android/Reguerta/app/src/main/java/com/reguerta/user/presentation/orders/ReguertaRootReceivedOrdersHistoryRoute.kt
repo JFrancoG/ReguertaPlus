@@ -401,7 +401,7 @@ private fun ReceivedOrdersHistoryMemberLineRow(line: ReceivedOrdersMemberLine) {
 @Composable
 private fun ReceivedOrdersHistoryStatusText(status: ReceivedOrderProducerStatus) {
     Text(
-        text = stringResource(R.string.common_status_format, status.historyStatusLabel()),
+        text = stringResource(R.string.common_status_format, status.receivedOrdersStatusLabel()),
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -459,15 +459,6 @@ private fun ReceivedOrdersHistoryTotalBar(
         )
     }
 }
-
-@Composable
-private fun ReceivedOrderProducerStatus.historyStatusLabel(): String =
-    when (this) {
-        ReceivedOrderProducerStatus.UNREAD -> stringResource(R.string.received_orders_status_pending)
-        ReceivedOrderProducerStatus.READ -> stringResource(R.string.received_orders_status_pending)
-        ReceivedOrderProducerStatus.PREPARED -> stringResource(R.string.received_orders_status_prepared)
-        ReceivedOrderProducerStatus.DELIVERED -> stringResource(R.string.received_orders_status_delivered)
-    }
 
 private fun Double.toReceivedOrdersHistoryDecimal(): String {
     if (this % 1.0 == 0.0) {

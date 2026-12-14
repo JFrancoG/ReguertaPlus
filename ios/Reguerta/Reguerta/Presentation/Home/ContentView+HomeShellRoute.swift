@@ -11,6 +11,10 @@ extension HomeShellView {
         GeometryReader { proxy in
             homeRoute(containerWidth: proxy.size.width)
         }
+        .receivedOrderStatusFailureDialog(
+            viewModel: rootViewModel.receivedOrdersViewModel,
+            isActive: rootViewModel.isHomeRoute && rootViewModel.homeDestination == .receivedOrders
+        )
     }
 
     @ViewBuilder

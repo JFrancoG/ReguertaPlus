@@ -543,14 +543,19 @@
     <string name="received_orders_status_title">Producer status</string>
     <string name="received_orders_status_updating">Saving status…</string>
     <string name="received_orders_status_pending">Pending</string>
+    <string name="received_orders_status_received">Received</string>
     <string name="received_orders_status_unread">Unread</string>
     <string name="received_orders_status_read">Read</string>
     <string name="received_orders_status_prepared">Prepared</string>
     <string name="received_orders_status_delivered">Delivered</string>
     <string name="received_orders_mark_prepared">Mark prepared</string>
-    <string name="received_orders_mark_pending">Mark pending</string>
-    <string name="received_orders_status_update_permission_denied">You do not have permission to update this producer status.</string>
-    <string name="received_orders_status_update_failed">Could not save producer status. Try again.</string>
+    <string name="received_orders_mark_received">Return to received</string>
+    <string name="received_orders_status_update_permission_denied">You do not have permission to change the status of this order.</string>
+    <string name="received_orders_status_update_failed">Could not change the order status. %1$s</string>
+    <string name="received_orders_status_update_error_title">Error saving</string>
+    <string name="received_orders_status_mark_prepared_failed_message">Could not mark the order as prepared. %1$s</string>
+    <string name="received_orders_status_mark_received_failed_message">Could not mark the order as received again. %1$s</string>
+    <string name="received_orders_status_update_try_again">Try again.</string>
     <string name="received_orders_member_total_format">Total: %1$s</string>
     <string name="received_orders_general_total_format">General total: %1$s</string>
 

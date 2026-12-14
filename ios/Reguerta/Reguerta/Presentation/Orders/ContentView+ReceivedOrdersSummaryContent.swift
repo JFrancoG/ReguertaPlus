@@ -175,16 +175,10 @@ extension ReceivedOrdersSummaryContent {
                         .font(tokens.typography.body.weight(.semibold))
                         .foregroundStyle(tokens.colors.actionPrimary)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .lineLimit(1)
+                        .lineLimit(showsStatusActions && dynamicTypeSize.isAccessibilitySize ? nil : 1)
                         .minimumScaleFactor(0.78)
 
-                    if showsStatusActions {
-                        producerStatusHeaderButton(
-                            selectedStatus: group.producerStatus,
-                            isUpdatingStatus: isUpdatingStatus,
-                            onSelectStatus: onSelectStatus
-                        )
-                    } else {
+                    if !showsStatusActions {
                         producerStatusReadOnlyLabel(selectedStatus: group.producerStatus)
                     }
                 }
@@ -192,6 +186,10 @@ extension ReceivedOrdersSummaryContent {
                 horizontalDivider()
 
                 memberLinesSection(group)
+
+                if showsStatusActions {
+                    producerStatusFooter(group, isUpdatingStatus: isUpdatingStatus, onSelectStatus: onSelectStatus)
+                }
             }
             .padding(tokens.spacing.md)
         }
@@ -274,84 +272,104 @@ extension ReceivedOrdersSummaryContent {
         }
     }
 
-    func producerStatusHeaderButton(
-        selectedStatus: ProducerOrderStatus,
+    @ViewBuilder
+    func producerStatusFooter(
+        _ group: ReceivedOrdersMemberGroup,
         isUpdatingStatus: Bool,
         onSelectStatus: @escaping (ProducerOrderStatus) -> Void
     ) -> some View {
-        let targetStatus = nextProducerStatus(after: selectedStatus)
-
-        return Button {
-            if let targetStatus {
-                onSelectStatus(targetStatus)
+        let label = producerStatusLabel(selectedStatus: group.producerStatus)
+        Group {
+            if let target = group.producerStatus.nextPreparationStatus {
+                let action = producerStatusAction(
+                    target,
+                    orderId: group.orderId,
+                    isUpdatingStatus: isUpdatingStatus,
+                    onSelectStatus: onSelectStatus
+                )
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: tokens.spacing.sm) {
+                        label
+                        action
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    VStack(spacing: tokens.spacing.xs) {
+                        label
+                        action
+                    }
+                }
+            } else {
+                label
             }
-        } label: {
-            producerStatusLabel(
-                text: isUpdatingStatus
-                    ? l10n(AccessL10nKey.receivedOrdersStatusSaving)
-                    : localizedProducerOrderStatusTitle(selectedStatus),
-                selectedStatus: selectedStatus
-            )
         }
-        .buttonStyle(.plain)
-        .disabled(targetStatus == nil || isUpdatingStatus)
+        .frame(maxWidth: .infinity)
+    }
+
+    func producerStatusAction(
+        _ target: ProducerOrderStatus,
+        orderId: String,
+        isUpdatingStatus: Bool,
+        onSelectStatus: @escaping (ProducerOrderStatus) -> Void
+    ) -> some View {
+        let isEnabled = updatingStatusOrderId == nil
+        let usesPrimaryColor = target == .prepared && isEnabled
+        let actionTitle = target == .prepared
+            ? AccessL10nKey.receivedOrdersMarkPrepared
+            : AccessL10nKey.receivedOrdersReturnToReceived
+        let title = isUpdatingStatus ? AccessL10nKey.receivedOrdersStatusSaving : actionTitle
+        let cornerRadius = dynamicTypeSize.isAccessibilitySize ? tokens.radius.md : tokens.button.cornerRadius
+        let shape = RoundedRectangle(cornerRadius: cornerRadius)
+        return Button {
+            onSelectStatus(target)
+        } label: {
+            HStack(spacing: tokens.spacing.xs) {
+                if isUpdatingStatus {
+                    ProgressView()
+                        .tint(tokens.colors.actionPrimary)
+                        .accessibilityHidden(true)
+                }
+                Text(LocalizedStringKey(title))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(tokens.typography.labelRegular.weight(.semibold))
+            .foregroundStyle(usesPrimaryColor ? tokens.colors.actionOnPrimary : tokens.colors.textPrimary)
+            .padding(.horizontal, tokens.spacing.md)
+            .padding(.vertical, tokens.spacing.sm)
+            .background(shape.fill(usesPrimaryColor ? tokens.colors.actionPrimary : tokens.colors.surfacePrimary))
+            .overlay(shape.strokeBorder(usesPrimaryColor ? .clear : tokens.colors.borderSubtle, lineWidth: 1))
+            .opacity(isEnabled || isUpdatingStatus ? 1 : 0.62)
+            .frame(minWidth: tokens.layout.minimumTouchTarget, minHeight: tokens.layout.minimumTouchTarget)
+            .contentShape(Rectangle())
+        }
+        .disabled(!isEnabled)
+        .buttonStyle(ReguertaContrastPreservingButtonStyle())
+        .accessibilityIdentifier("receivedOrders.statusAction.\(orderId)")
     }
 
     func producerStatusReadOnlyLabel(selectedStatus: ProducerOrderStatus) -> some View {
-        Text(
-            l10n(
-                AccessL10nKey.receivedOrdersStatusFormat,
-                localizedProducerOrderStatusTitle(selectedStatus)
-            )
-        )
+        producerStatusText(selectedStatus)
             .font(tokens.typography.labelRegular.weight(.semibold))
             .foregroundStyle(tokens.colors.textSecondary)
             .lineLimit(1)
     }
 
-    func producerStatusLabel(text: String, selectedStatus: ProducerOrderStatus) -> some View {
-        let style = receivedOrdersStatusChipStyle(selectedStatus)
-        let shape = RoundedRectangle(cornerRadius: tokens.radius.sm, style: .continuous)
-
-        return Text(text)
-            .font(tokens.typography.bodySecondary.weight(.semibold))
-            .foregroundStyle(tokens.colors.textPrimary)
-            .lineLimit(1)
-            .padding(.horizontal, tokens.spacing.md)
-            .frame(minHeight: tokens.layout.minimumTouchTarget)
-            .background(shape.fill(style.container))
-            .overlay(shape.stroke(style.border, lineWidth: 1))
+    func producerStatusLabel(selectedStatus: ProducerOrderStatus) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: tokens.spacing.xs) {
+            if selectedStatus == .prepared {
+                Image(systemName: "checkmark")
+                    .accessibilityHidden(true)
+            }
+            producerStatusText(selectedStatus)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(tokens.typography.labelRegular)
+        .foregroundStyle(tokens.colors.textSecondary)
     }
 
-    func receivedOrdersStatusChipStyle(_ status: ProducerOrderStatus) -> ProducerStatusVisualStyle {
-        switch status {
-        case .unread, .read:
-            return ProducerStatusVisualStyle(
-                container: tokens.colors.surfaceSecondary.opacity(0.82),
-                border: tokens.colors.borderSubtle
-            )
-        case .prepared:
-            return ProducerStatusVisualStyle(
-                container: tokens.colors.feedbackWarning.opacity(0.16),
-                border: tokens.colors.feedbackWarning.opacity(0.65)
-            )
-        case .delivered:
-            return ProducerStatusVisualStyle(
-                container: tokens.colors.actionPrimary.opacity(0.28),
-                border: tokens.colors.actionPrimary.opacity(0.65)
-            )
-        }
-    }
-
-    func nextProducerStatus(after status: ProducerOrderStatus) -> ProducerOrderStatus? {
-        switch status {
-        case .unread, .read:
-            return .prepared
-        case .prepared:
-            return .read
-        case .delivered:
-            return nil
-        }
+    func producerStatusText(_ status: ProducerOrderStatus) -> Text {
+        Text(l10n(AccessL10nKey.receivedOrdersStatusFormat, localizedReceivedOrderStatusTitle(status)))
     }
 
     func horizontalDivider(opacity: Double = 0.8) -> some View {

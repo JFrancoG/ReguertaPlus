@@ -10,7 +10,6 @@ struct ReceivedOrdersRouteView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: tokens.spacing.md) {
             tabSelector
-            statusFeedbackView
 
             routeContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -18,24 +17,6 @@ struct ReceivedOrdersRouteView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .task(id: context.identity) {
             await viewModel.appear(context: context)
-        }
-    }
-
-    @ViewBuilder
-    private var statusFeedbackView: some View {
-        switch viewModel.statusWriteFeedback {
-        case .permissionDenied:
-            Text(l10n(AccessL10nKey.receivedOrdersStatusPermissionDenied))
-                .font(tokens.typography.bodySecondary)
-                .foregroundStyle(tokens.colors.feedbackError)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        case .failure:
-            Text(l10n(AccessL10nKey.receivedOrdersStatusFailure))
-                .font(tokens.typography.bodySecondary)
-                .foregroundStyle(tokens.colors.feedbackError)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        case .success, .none:
-            EmptyView()
         }
     }
 
