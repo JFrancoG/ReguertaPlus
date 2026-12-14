@@ -33,7 +33,8 @@ internal fun rememberShiftRequestNowMillis(
 ): Long {
     if (!tracksWallClock || requestShifts.isEmpty()) return nowMillis
 
-    val context = LocalContext.current
+    // The Activity can be destroyed before the flow finishes unregistering its receiver.
+    val context = LocalContext.current.applicationContext
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val readCurrentTime by rememberUpdatedState(readNowMillis)
     var requestNowMillis by remember(nowMillis) { mutableLongStateOf(nowMillis) }
@@ -67,5 +68,5 @@ private fun Context.clockChanges() = callbackFlow {
     }
     ContextCompat.registerReceiver(this@clockChanges, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     trySend(Unit)
-    awaitClose { unregisterReceiver(receiver) }
+    awaitClose { this@clockChanges.unregisterReceiver(receiver) }
 }

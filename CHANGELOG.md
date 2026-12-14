@@ -48,6 +48,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- 2026-12-14 | 🐛 fix(shifts): prevent Android clock teardown crash
+
 - 2026-12-12 | 🐛 fix(notifications): align permission settings actions
 
 - 2026-12-12 | 🐛 fix(news): keep articles visible during refresh

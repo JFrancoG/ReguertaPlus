@@ -1,5 +1,11 @@
 # HU-084 provisional review
 
+## Android shift clock cleanup
+
+The Android clock now registers and unregisters its receiver with the application context. The screen lifecycle still controls collection while Turnos is resumed. This lets the flow close its receiver even when the Activity has already been destroyed.
+
+The API 35 emulator passed 606 unit tests, lint and 43 instrumented tests with five optional skips. The four clock tests covered incoming and outgoing requests, the request action on the open Market board, and expiry while the form is open. On 14 December 2026, the corrected build passed all four cases on the Xiaomi 21081111RG with Android 14 and the native L scale of 1.17. The rehearsal ran each case separately after the maintainer allowed the MIUI background window permission for Regüerta QA. All four Activities closed without the receiver error. The two rehearsal APKs were removed, including their temporary permission, and the original package and L setting were verified. The case logs are `instrument-clock-fix-L-*.log` in the local Xiaomi rehearsal archive.
+
 ## Shifts board comparison on 26 November
 
 The local iOS and Android fixtures compared the same member in Spanish with Delivery and Market assignments. In the iOS upcoming summary, **Apoyo** and **Responsable** precede the date, matching Android and keeping localized formatting.
