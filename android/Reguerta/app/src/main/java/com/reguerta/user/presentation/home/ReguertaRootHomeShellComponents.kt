@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -51,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -59,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.reguerta.user.R
 import com.reguerta.user.domain.access.Member
@@ -183,12 +186,17 @@ private fun HomeShellTrailingAction(
                     )
                 }
                 if (cartUnits > 0) {
+                    val defaultBadgeSize = 12.dp
+                    val minBadgeSize = with(LocalDensity.current) { 12.sp.toDp() }.coerceAtLeast(defaultBadgeSize)
+                    val trailingOffset = ((minBadgeSize - defaultBadgeSize) / 2f).coerceAtMost(8.dp)
                     Box(
                         modifier = Modifier
-                            .padding(top = 8.dp, end = 8.dp)
-                            .size(18.dp)
+                            .offset(x = trailingOffset)
+                            .padding(top = 3.dp, end = 2.dp)
+                            .defaultMinSize(minWidth = minBadgeSize, minHeight = minBadgeSize)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.error),
+                            .background(MaterialTheme.colorScheme.error)
+                            .padding(horizontal = 2.dp, vertical = 1.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -196,6 +204,9 @@ private fun HomeShellTrailingAction(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onError,
                             fontWeight = FontWeight.Normal,
+                            fontSize = 9.sp,
+                            lineHeight = 10.sp,
+                            maxLines = 1,
                         )
                     }
                 }

@@ -1,5 +1,11 @@
 # HU-084 provisional review
 
+## Compact Android cart counter
+
+The Android cart count sits at the top trailing corner at a smaller standard size and grows as needed with enlarged text. It shows a maximum of 99, and the cart button remains available. The iOS header already uses a circular single-digit badge and a wider two-digit badge.
+
+The local comparison `contador-carrito.html` covered both platforms. In the follow-up API 35 run, the Android probe verified one and ten units at standard text size, then 99 displayed for 100 units and a working cart action at 200% text. The same run passed the focused received-history retry check at 200% and the full suite.
+
 ## Personal order history notices / Avisos de mi pedido semanal
 
 Both apps show **Mi pedido de la semana** with the selected week's dates underneath. A successful empty read shows an informational card. A failed read shows **No se pudo cargar este pedido.** and a centered primary **Reintentar**. Retry reads the same week and the weekly selector stays available.
