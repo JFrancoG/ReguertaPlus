@@ -12,24 +12,25 @@ struct MyOrdersHistoryRouteView: View {
         reguertaPresentationLocale(fallback: locale)
     }
 
-    private var selectedWeekRange: String? {
-        guard let week = viewModel.selectedWeek else { return nil }
-        return orderHistoryWeekOption(weekKey: week.weekKey, locale: presentationLocale)?.rangeLabel ?? week.rangeLabel
-    }
-
     var body: some View {
         Group {
             if dynamicTypeSize.isAccessibilitySize {
                 ScrollView {
-                    historyContent
-                    orderTotalBar
-                }
-            } else {
-                historyContent
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                    VStack(alignment: .leading, spacing: tokens.spacing.md) {
+                        weekHeader
+                        routeContent
                         orderTotalBar
                     }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: tokens.spacing.md) {
+                    weekHeader
+                    routeContent
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    orderTotalBar
+                }
             }
         }
         .task(id: context.identity) {
@@ -59,35 +60,23 @@ struct MyOrdersHistoryRouteView: View {
                     }
                 }
             )
-            .presentationDetents([.medium])
-            .presentationBackground(tokens.colors.surfacePrimary)
         }
     }
 
-    private var historyContent: some View {
-        VStack(alignment: .leading, spacing: tokens.spacing.md) {
-            if let selectedWeekRange {
-                Text(selectedWeekRange)
-                    .font(tokens.typography.bodySecondary)
-                    .foregroundStyle(tokens.colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("orderHistory.weekRange")
-            }
-            OrderHistoryWeekHeader(
-                tokens: tokens,
-                selectedWeek: viewModel.selectedWeek,
-                canGoPrevious: viewModel.canGoPrevious,
-                canGoNext: viewModel.canGoNext,
-                onPrevious: {
-                    Task { await viewModel.selectPreviousWeek() }
-                },
-                onNext: {
-                    Task { await viewModel.selectNextWeek() }
-                },
-                onPickWeek: viewModel.presentWeekPicker
-            )
-            routeContent
-        }
+    private var weekHeader: some View {
+        OrderHistoryWeekHeader(
+            tokens: tokens,
+            selectedWeek: viewModel.selectedWeek,
+            canGoPrevious: viewModel.canGoPrevious,
+            canGoNext: viewModel.canGoNext,
+            onPrevious: {
+                Task { await viewModel.selectPreviousWeek() }
+            },
+            onNext: {
+                Task { await viewModel.selectNextWeek() }
+            },
+            onPickWeek: viewModel.presentWeekPicker
+        )
     }
 
     @ViewBuilder

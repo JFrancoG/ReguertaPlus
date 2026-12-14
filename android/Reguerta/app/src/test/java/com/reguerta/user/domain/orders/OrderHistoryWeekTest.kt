@@ -78,14 +78,12 @@ class OrderHistoryWeekTest {
             copy = MyOrdersHistoryWeekCopy(
                 weekLabel = "Week",
                 shortWeekLabel = "Wk",
-                orderLabel = "Order",
             ),
         )
 
         assertEquals("Jun 29 - Jul 5", presentation.rangeLabel)
         assertEquals("2026 Week 27", presentation.title)
         assertEquals("Jun 29 - Jul 5 · 2026 Wk 27", presentation.pickerLabel)
-        assertEquals("Order Jun 29 - Jul 5", presentation.orderTitle)
     }
 
     @Test
@@ -164,7 +162,7 @@ class OrderHistoryWeekTest {
         )
         val last = middle.copy(selectedWeekKey = "2026-W21")
 
-        assertEquals("Pedidos recibidos 11 may - 17 may", middle.selectedTitle)
+        assertEquals("11 may - 17 may", middle.selectedWeek?.rangeLabel)
         assertEquals("11 may - 17 may · 2026 Sem 20", middle.selectedWeek?.pickerLabel)
         assertTrue(middle.canGoPrevious)
         assertTrue(middle.canGoNext)
@@ -198,20 +196,17 @@ class OrderHistoryWeekTest {
     }
 
     @Test
-    fun receivedOrdersHistoryPresentation_usesTheActiveEnglishLocale() {
+    fun orderHistoryPresentation_providesTheCompactWeekLabel() {
         val option = requireNotNull(orderHistoryWeekOption("2026-W27", Locale.US))
         val presentation = option.toMyOrdersHistoryPresentation(
             locale = Locale.US,
             copy = MyOrdersHistoryWeekCopy(
                 weekLabel = "Week",
                 shortWeekLabel = "Wk",
-                orderLabel = "Received orders",
             ),
         )
 
-        assertEquals("2026 Week 27", presentation.title)
-        assertEquals("Jun 29 - Jul 5 · 2026 Wk 27", presentation.pickerLabel)
-        assertEquals("Received orders Jun 29 - Jul 5", presentation.orderTitle)
+        assertEquals("2026 Wk 27", presentation.shortYearWeekLabel)
     }
 
     @Test

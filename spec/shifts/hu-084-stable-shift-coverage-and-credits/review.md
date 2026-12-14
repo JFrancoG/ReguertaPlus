@@ -1,5 +1,11 @@
 # HU-084 provisional review
 
+## Shared order history week selector
+
+Both histories use the same week controls and display the selected date range separately from the title. **Elige semana** keeps changes in the picker until the user confirms. iOS presents a compact sheet with close and check icons and expands it for accessibility text sizes. Android uses a close icon and a centered primary **Seleccionar** button. iOS formats the date range in the calendar’s time zone, including weeks that cross New Year.
+
+Local validation. The combined Orders check passed 607 Android unit tests, lint, and 45 instrumented tests on the reference API 35 emulator, with five optional skips. The two focused instrumented cases verified cancel and confirm with standard and 200% text. iPhone 17 with iOS 26.5 passed 999 unit tests, four UI smoke tests and SwiftLint, with one optional unit test skipped.
+
 ## Compact Android cart counter
 
 The Android cart count sits at the top trailing corner at a smaller standard size and grows as needed with enlarged text. It shows a maximum of 99, and the cart button remains available. The iOS header already uses a circular single-digit badge and a wider two-digit badge.

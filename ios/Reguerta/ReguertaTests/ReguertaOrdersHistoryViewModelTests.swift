@@ -6,6 +6,14 @@ import Testing
 @Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct ReguertaOrdersHistoryViewModelTests {
+    @Test(arguments: [-11, 14])
+    func orderWeekDatesUseTheCalendarTimeZoneAcrossYears(utcOffsetHours: Int) throws {
+        let timeZone = try #require(TimeZone(secondsFromGMT: utcOffsetHours * 3_600))
+        let option = try #require(orderHistoryWeekOption(weekKey: "2020-W53", timeZone: timeZone))
+
+        #expect(option.rangeLabel == "28 dic - 3 ene")
+    }
+
     @Test func myOrdersHistoryPresentationUsesTheActiveEnglishLocale() throws {
         let option = try #require(
             orderHistoryWeekOption(
@@ -17,14 +25,12 @@ struct ReguertaOrdersHistoryViewModelTests {
             option,
             locale: Locale(identifier: "en_US"),
             weekLabel: "Week",
-            shortWeekLabel: "Wk",
-            orderLabel: "Order"
+            shortWeekLabel: "Wk"
         )
 
         #expect(presentation.rangeLabel == "Jun 29 - Jul 5")
         #expect(presentation.title == "2026 Week 27")
         #expect(presentation.pickerLabel == "Jun 29 - Jul 5 · 2026 Wk 27")
-        #expect(presentation.orderTitle == "Order Jun 29 - Jul 5")
     }
 
     @Test func orderSummariesLocalizeGenericUnitLabelsOnly() {
@@ -58,7 +64,7 @@ struct ReguertaOrdersHistoryViewModelTests {
         )
     }
 
-    @Test func myOrdersHistorySelectsPreviousIsoWeekAndFormatsHeader() async {
+    @Test func myOrdersHistorySelectsPreviousIsoWeekAndExposesDateRange() async {
         let repository = InMemoryOrdersRepository()
         await repository.setOrderHistoryWeekKeys(["2026-W21"], forMemberId: "member_1")
         await repository.setPreviousOrder(previousOrderSnapshot(weekKey: "2026-W21"), forWeekKey: "2026-W21")
@@ -69,7 +75,7 @@ struct ReguertaOrdersHistoryViewModelTests {
         )
 
         #expect(viewModel.selectedWeekKey == "2026-W21")
-        #expect(viewModel.selectedWeek?.orderTitle == "Pedido 18 may - 24 may")
+        #expect(viewModel.selectedWeek?.rangeLabel == "18 may - 24 may")
         #expect(viewModel.selectedWeek?.title == "2026 Semana 21")
         guard case .loaded(let snapshot) = viewModel.loadState else {
             Issue.record("Expected previous ISO week order to load")

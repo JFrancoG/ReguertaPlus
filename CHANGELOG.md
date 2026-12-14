@@ -48,6 +48,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- 2026-12-14 | 🐛 fix(orders): polish the shared order week selector
+
 - 2026-12-14 | 🐛 fix(orders): compact the Android cart counter
 
 - 2026-12-14 | 🐛 fix(orders): polish personal order history notices

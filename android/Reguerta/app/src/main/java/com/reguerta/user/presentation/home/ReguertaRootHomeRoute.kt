@@ -333,7 +333,6 @@ internal fun HomeRoute(
     var isMyOrderReadOnlyMode by rememberSaveable { mutableStateOf(false) }
     var isMyOrderCartVisible by rememberSaveable { mutableStateOf(false) }
     var sharedProfileTitleOverride by rememberSaveable { mutableStateOf<String?>(null) }
-    var receivedOrdersHistoryTitleOverride by rememberSaveable { mutableStateOf<String?>(null) }
     var isUsersEditorOpen by rememberSaveable { mutableStateOf(false) }
     var editingMemberId by rememberSaveable { mutableStateOf<String?>(null) }
     val member = when (mode) {
@@ -447,9 +446,6 @@ internal fun HomeRoute(
         }
         if (destination != HomeDestination.PROFILE) {
             sharedProfileTitleOverride = null
-        }
-        if (destination != HomeDestination.RECEIVED_ORDERS_HISTORY) {
-            receivedOrdersHistoryTitleOverride = null
         }
         if (destination != HomeDestination.USERS) {
             isUsersEditorOpen = false
@@ -679,7 +675,7 @@ internal fun HomeRoute(
                             sharedProfileTitleOverride.orEmpty()
                         }
                         currentDestination == HomeDestination.RECEIVED_ORDERS_HISTORY -> {
-                            receivedOrdersHistoryTitleOverride ?: stringResource(R.string.received_orders_history_title_label)
+                            stringResource(R.string.received_orders_history_title_label)
                         }
                         else -> stringResource(currentDestination.titleRes())
                     }
@@ -923,9 +919,6 @@ internal fun HomeRoute(
                     modifier = Modifier.fillMaxSize(),
                     currentMember = member,
                     nowOverrideMillis = nowOverrideMillis,
-                    onTitleChanged = { titleOverride ->
-                        receivedOrdersHistoryTitleOverride = titleOverride
-                    },
                     )
 
                     HomeDestination.PROFILE -> SharedProfileRoute(

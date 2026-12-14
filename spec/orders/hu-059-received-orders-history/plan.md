@@ -6,7 +6,7 @@ Add a separate read-only history route for producer received orders. Reuse the w
 
 ## 2. Layer impact
 - Domain/Data: add producer received-order week discovery and read-only snapshot reads.
-- Presentation: add received-orders history ViewModels, title override, weekly selector, picker, empty/loading/error states, and read-only summary rendering.
+- Presentation: add received-orders history ViewModels, a fixed title and date range, shared weekly controls, empty/loading/error states, and read-only summary rendering.
 - Navigation: add side drawer destination while keeping home dashboard preparation navigation unchanged.
 - Docs/Skills: add HU-059 artifacts and `reguerta-story-bootstrap`.
 

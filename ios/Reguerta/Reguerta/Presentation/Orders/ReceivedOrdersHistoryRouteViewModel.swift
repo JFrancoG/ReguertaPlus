@@ -69,11 +69,6 @@ final class ReceivedOrdersHistoryRouteViewModel {
             ?? orderHistoryWeekOption(weekKey: selectedWeekKey)
     }
 
-    var selectedTitle: String? {
-        guard let selectedWeek else { return nil }
-        return "Pedidos recibidos \(selectedWeek.rangeLabel)"
-    }
-
     var canGoPrevious: Bool {
         guard let index = selectedWeekIndex else { return false }
         return index > availableWeeks.startIndex

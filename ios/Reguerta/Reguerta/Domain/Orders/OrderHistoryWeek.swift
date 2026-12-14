@@ -10,7 +10,6 @@ struct OrderHistoryWeekOption: Identifiable, Equatable {
     var title: String { "\(weekYear) Semana \(weekNumber)" }
     var shortYearWeekLabel: String { "\(weekYear) Sem \(weekNumber)" }
     var pickerLabel: String { "\(rangeLabel) · \(shortYearWeekLabel)" }
-    var orderTitle: String { "Pedido \(rangeLabel)" }
 }
 
 extension String {
@@ -140,12 +139,13 @@ private func orderHistoryWeekOption(for weekStart: Date, calendar: Calendar, loc
     let weekEnd = calendar.date(byAdding: .day, value: 6, to: weekStart) ?? weekStart
     let weekNumber = calendar.component(.weekOfYear, from: weekStart)
     let weekYear = calendar.component(.yearForWeekOfYear, from: weekStart)
+    let startLabel = orderHistoryShortDayMonth(weekStart, locale: locale, timeZone: calendar.timeZone)
+    let endLabel = orderHistoryShortDayMonth(weekEnd, locale: locale, timeZone: calendar.timeZone)
     return OrderHistoryWeekOption(
         weekKey: orderHistoryWeekKey(for: weekStart, calendar: calendar),
         weekYear: weekYear,
         weekNumber: weekNumber,
-        // swiftlint:disable:next line_length
-        rangeLabel: "\(orderHistoryShortDayMonth(weekStart, locale: locale)) - \(orderHistoryShortDayMonth(weekEnd, locale: locale))"
+        rangeLabel: "\(startLabel) - \(endLabel)"
     )
 }
 
@@ -179,9 +179,10 @@ private func orderHistoryWeekKey(for date: Date, calendar: Calendar) -> String {
     )
 }
 
-private func orderHistoryShortDayMonth(_ date: Date, locale: Locale) -> String {
+private func orderHistoryShortDayMonth(_ date: Date, locale: Locale, timeZone: TimeZone) -> String {
     let formatter = DateFormatter()
     formatter.locale = locale
+    formatter.timeZone = timeZone
     formatter.setLocalizedDateFormatFromTemplate("d MMM")
     return formatter.string(from: date)
         .replacingOccurrences(of: ".", with: "")

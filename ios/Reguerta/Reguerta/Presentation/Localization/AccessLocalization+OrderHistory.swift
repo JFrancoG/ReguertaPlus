@@ -4,7 +4,7 @@ extension AccessL10nKey {
     static let orderHistoryTitle = "order_history.title"
     static let orderHistoryWeek = "order_history.week"
     static let orderHistoryWeekShort = "order_history.week_short"
-    static let orderHistoryOrder = "order_history.order"
+    static let orderHistoryChooseWeek = "order_history.choose_week"
     static let orderHistoryPreviousWeek = "order_history.previous_week"
     static let orderHistoryNextWeek = "order_history.next_week"
     static let orderHistorySelect = "order_history.select"

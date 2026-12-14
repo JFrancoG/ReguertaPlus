@@ -20,7 +20,7 @@ As a producer I want to navigate received orders by week so that I can review hi
 - Add a separate read-only received-orders history route.
 - Rename the side drawer entry to `Histórico de pedidos`.
 - Select the previous ISO week by default in Europe/Madrid.
-- Show `Pedidos recibidos dd MMM - dd MMM` in the shell title and `< aaaa Semana xx >` in the selector.
+- Show `Pedidos recibidos` as the title, the localized date range on its own line and `< aaaa Semana xx >` in the selector.
 - Navigate by previous/next buttons and a wheel picker; no swipe.
 - Bound navigation by first/last real received-order week for the producer.
 - Reuse the existing received-orders visual presentation.
@@ -35,6 +35,7 @@ As a producer I want to navigate received orders by week so that I can review hi
 
 - Opening the history selects the previous ISO week in Europe/Madrid.
 - The picker lists every ISO week between the first and last real received-order week using `dd MMM - dd MMM · aaaa Sem xx`.
+- The **Elige semana** picker shares the personal history controls and keeps the selected date range visible at enlarged text sizes. Cancel preserves the active week and Select loads the chosen week.
 - Previous/next controls are disabled at bounds.
 - Missing intermediate weeks show an empty state.
 - The history does not call status update APIs and does not mark unread orders as read.

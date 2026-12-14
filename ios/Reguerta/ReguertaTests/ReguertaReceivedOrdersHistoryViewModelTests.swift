@@ -17,16 +17,15 @@ struct ReguertaReceivedOrdersHistoryViewModelTests {
             option,
             locale: Locale(identifier: "en"),
             weekLabel: "Week",
-            shortWeekLabel: "Wk",
-            orderLabel: "Received orders"
+            shortWeekLabel: "Wk"
         )
 
         #expect(presentation.title == "2026 Week 27")
         #expect(presentation.pickerLabel == "Jun 29 - Jul 5 · 2026 Wk 27")
-        #expect(presentation.orderTitle == "Received orders Jun 29 - Jul 5")
+        #expect(presentation.rangeLabel == "Jun 29 - Jul 5")
     }
 
-    @Test func receivedOrdersHistorySelectsPreviousIsoWeekAndFormatsTitle() async {
+    @Test func receivedOrdersHistorySelectsPreviousIsoWeekAndExposesDateRange() async {
         let repository = InMemoryOrdersRepository()
         await repository.setReceivedOrdersHistoryWeekKeys(["2026-W21"], forProducerId: "producer_even")
         await repository.setReceivedOrdersSnapshot(
@@ -41,7 +40,7 @@ struct ReguertaReceivedOrdersHistoryViewModelTests {
         )
 
         #expect(viewModel.selectedWeekKey == "2026-W21")
-        #expect(viewModel.selectedTitle == "Pedidos recibidos 18 may - 24 may")
+        #expect(viewModel.selectedWeek?.rangeLabel == "18 may - 24 may")
         #expect(viewModel.selectedWeek?.title == "2026 Semana 21")
         #expect(viewModel.selectedWeek?.pickerLabel == "18 may - 24 may · 2026 Sem 21")
         guard case .loaded(let snapshot) = viewModel.loadState else {
@@ -78,6 +77,7 @@ struct ReguertaReceivedOrdersHistoryViewModelTests {
 
         await viewModel.selectPreviousWeek()
         #expect(viewModel.selectedWeekKey == "2026-W19")
+        #expect(viewModel.selectedWeek?.rangeLabel == "4 may - 10 may")
         #expect(!viewModel.canGoPrevious)
         guard case .loaded(let firstSnapshot) = viewModel.loadState else {
             Issue.record("Expected first bounded received order to load")

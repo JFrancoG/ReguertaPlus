@@ -82,8 +82,7 @@ struct AdaptiveOperationsRoutesPreview: View {
             ReceivedOrdersHistoryRouteView(
                 tokens: matrix.tokens,
                 viewModel: fixture.receivedOrdersHistoryViewModel,
-                context: fixture.receivedOrdersHistoryContext,
-                onTitleChanged: { _ in }
+                context: fixture.receivedOrdersHistoryContext
             )
 
         case .shiftsPlanning:

@@ -79,7 +79,6 @@ final class AccessRootViewModel {
     var myOrderReadOnlyMode = false
     var isImpersonationExpanded = false
     var sharedProfileTitleOverride: String?
-    var receivedOrdersHistoryTitleOverride: String?
     var showsSharedProfileSavedDialog = false
     var showsHomeSignOutDialog = false
     var resolvedHomeOrderStateScope: HomeOrderStateScope?
@@ -479,9 +478,6 @@ extension AccessRootViewModel {
         }
         if destination != .profile {
             sharedProfileTitleOverride = nil
-        }
-        if destination != .receivedOrdersHistory {
-            receivedOrdersHistoryTitleOverride = nil
         }
         if destination == .notifications {
             if skipsNextNotificationsPreparation {

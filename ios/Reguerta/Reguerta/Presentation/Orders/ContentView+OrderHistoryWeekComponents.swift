@@ -5,15 +5,13 @@ struct OrderHistoryWeekPresentation: Equatable {
     let title: String
     let shortYearWeekLabel: String
     let pickerLabel: String
-    let orderTitle: String
 }
 
 func orderHistoryWeekPresentation(
     _ week: OrderHistoryWeekOption,
     locale: Locale,
     weekLabel: String,
-    shortWeekLabel: String,
-    orderLabel: String
+    shortWeekLabel: String
 ) -> OrderHistoryWeekPresentation {
     let rangeLabel = orderHistoryWeekOption(weekKey: week.weekKey, locale: locale)?.rangeLabel ?? week.rangeLabel
     let title = "\(week.weekYear) \(weekLabel) \(week.weekNumber)"
@@ -22,8 +20,7 @@ func orderHistoryWeekPresentation(
         rangeLabel: rangeLabel,
         title: title,
         shortYearWeekLabel: shortYearWeekLabel,
-        pickerLabel: "\(rangeLabel) · \(shortYearWeekLabel)",
-        orderTitle: "\(orderLabel) \(rangeLabel)"
+        pickerLabel: "\(rangeLabel) · \(shortYearWeekLabel)"
     )
 }
 
@@ -66,14 +63,22 @@ struct OrderHistoryWeekHeader: View {
                 $0,
                 locale: presentationLocale,
                 weekLabel: l10n(AccessL10nKey.orderHistoryWeek),
-                shortWeekLabel: l10n(AccessL10nKey.orderHistoryWeekShort),
-                orderLabel: l10n(AccessL10nKey.orderHistoryOrder)
+                shortWeekLabel: l10n(AccessL10nKey.orderHistoryWeekShort)
             )
         }
     }
 
     var body: some View {
-        VStack(alignment: .center, spacing: tokens.spacing.sm) {
+        let week = selectedWeekPresentation
+        VStack(alignment: .leading, spacing: tokens.spacing.md) {
+            if let week {
+                Text(week.rangeLabel)
+                    .font(tokens.typography.bodySecondary)
+                    .foregroundStyle(tokens.colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("orderHistory.weekRange")
+            }
+
             HStack(spacing: tokens.spacing.sm) {
                 GlassWeekNavigationButton(
                     tokens: tokens,
@@ -85,7 +90,7 @@ struct OrderHistoryWeekHeader: View {
 
                 GlassWeekPickerButton(
                     tokens: tokens,
-                    title: selectedWeekPresentation?.title ?? l10n(AccessL10nKey.orderHistoryWeek),
+                    title: week?.title ?? l10n(AccessL10nKey.orderHistoryWeek),
                     action: onPickWeek
                 )
 
@@ -97,12 +102,14 @@ struct OrderHistoryWeekHeader: View {
                     action: onNext
                 )
             }
+            .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity)
     }
 }
 
 struct OrderHistoryWeekPickerSheet: View {
+    private static let compactWheelHeight: CGFloat = 156
+
     let tokens: ReguertaDesignTokens
     let weeks: [OrderHistoryWeekOption]
     @Binding var selection: String
@@ -110,48 +117,97 @@ struct OrderHistoryWeekPickerSheet: View {
     let onDone: () -> Void
 
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var presentationLocale: Locale {
         reguertaPresentationLocale(fallback: locale)
     }
 
     var body: some View {
-        VStack(spacing: tokens.spacing.md) {
-            HStack {
-                reguertaButton(
-                    LocalizedStringKey(AccessL10nKey.commonActionCancel),
-                    variant: .text,
-                    fullWidth: false,
-                    action: onCancel
-                )
-                Spacer()
-                reguertaButton(
-                    LocalizedStringKey(AccessL10nKey.orderHistorySelect),
-                    fullWidth: false,
-                    action: onDone
-                )
-            }
-            .padding(.horizontal, tokens.spacing.lg)
-            .padding(.top, tokens.spacing.md)
+        VStack(spacing: tokens.spacing.sm) {
+            pickerHeader
 
-            Picker(l10n(AccessL10nKey.orderHistoryWeek), selection: $selection) {
-                ForEach(weeks) { week in
-                    OrderHistoryWeekPickerLabel(
-                        tokens: tokens,
-                        presentation: orderHistoryWeekPresentation(
-                            week,
-                            locale: presentationLocale,
-                            weekLabel: l10n(AccessL10nKey.orderHistoryWeek),
-                            shortWeekLabel: l10n(AccessL10nKey.orderHistoryWeekShort),
-                            orderLabel: l10n(AccessL10nKey.orderHistoryOrder)
-                        )
-                    )
-                        .tag(week.weekKey)
-                }
+            if dynamicTypeSize.isAccessibilitySize {
+                accessibleWeekPicker
+            } else {
+                weekPicker.frame(height: Self.compactWheelHeight)
             }
-            .pickerStyle(.wheel)
-            .frame(maxWidth: .infinity)
         }
+        .frame(maxHeight: dynamicTypeSize.isAccessibilitySize ? .infinity : nil, alignment: .top)
+        .presentationDetents(weekPickerDetents)
+        .presentationBackground(tokens.colors.surfacePrimary)
+    }
+
+    private var weekPickerDetents: Set<PresentationDetent> {
+        let compactHeight = Self.compactWheelHeight
+            + tokens.layout.minimumTouchTarget + tokens.spacing.md * 2 + tokens.spacing.sm
+        return dynamicTypeSize.isAccessibilitySize ? [.large] : [.height(compactHeight)]
+    }
+
+    private var accessibleWeekPicker: some View {
+        ReguertaAccessibleWeekWheel(
+            options: weeks.map { .init(id: $0.weekKey, label: weekPresentation($0).pickerLabel) },
+            title: l10n(AccessL10nKey.orderHistoryWeek),
+            selection: $selection,
+            isEnabled: true,
+            accessibilityIdentifier: "orderHistory.weekPicker"
+        )
+        .padding(.horizontal, tokens.spacing.sm)
+    }
+
+    private var weekPicker: some View {
+        Picker(l10n(AccessL10nKey.orderHistoryWeek), selection: $selection) {
+            ForEach(weeks) { week in
+                OrderHistoryWeekPickerLabel(tokens: tokens, presentation: weekPresentation(week))
+                    .tag(week.weekKey)
+            }
+        }
+        .pickerStyle(.wheel)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func weekPresentation(_ week: OrderHistoryWeekOption) -> OrderHistoryWeekPresentation {
+        orderHistoryWeekPresentation(
+            week,
+            locale: presentationLocale,
+            weekLabel: l10n(AccessL10nKey.orderHistoryWeek),
+            shortWeekLabel: l10n(AccessL10nKey.orderHistoryWeekShort)
+        )
+    }
+
+    private var pickerHeader: some View {
+        HStack {
+            compactAction("xmark", label: AccessL10nKey.commonActionCancel, isPrimary: false, action: onCancel)
+            Text(LocalizedStringKey(AccessL10nKey.orderHistoryChooseWeek))
+                .font(tokens.typography.titleDialog)
+                .foregroundStyle(tokens.colors.textPrimary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+                .accessibilityAddTraits(.isHeader)
+            compactAction("checkmark", label: AccessL10nKey.orderHistorySelect, isPrimary: true, action: onDone)
+        }
+        .padding(.horizontal, tokens.spacing.lg)
+        .padding(.top, tokens.spacing.md)
+    }
+
+    private func compactAction(
+        _ symbolName: String,
+        label: String,
+        isPrimary: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        let touchTarget = tokens.layout.minimumTouchTarget
+        return Button(action: action) {
+            Image(systemName: symbolName)
+                .font(.system(size: tokens.icons.standard, weight: .semibold))
+                .foregroundStyle(isPrimary ? tokens.colors.actionOnPrimary : tokens.colors.textPrimary)
+                .frame(width: touchTarget, height: touchTarget)
+                .background(isPrimary ? tokens.colors.actionPrimary : tokens.colors.surfaceSecondary, in: Circle())
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(ReguertaContrastPreservingButtonStyle())
+        .accessibilityLabel(LocalizedStringKey(label))
     }
 }
 
@@ -193,6 +249,8 @@ private struct GlassWeekPickerButton: View {
             Text(title)
                 .font(tokens.typography.body.weight(.semibold))
                 .foregroundStyle(tokens.colors.actionPrimary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, tokens.spacing.lg)
                 .frame(minHeight: tokens.layout.minimumTouchTarget)
         }

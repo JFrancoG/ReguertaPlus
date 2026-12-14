@@ -7800,6 +7800,24 @@
         }
       }
     },
+    "order_history.choose_week" : {
+      "comment" : "Heading of the order history week picker.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose a week"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige semana"
+          }
+        }
+      }
+    },
     "order_history.empty" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -7847,23 +7865,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Semana posterior"
-          }
-        }
-      }
-    },
-    "order_history.order" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Order"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pedido"
           }
         }
       }

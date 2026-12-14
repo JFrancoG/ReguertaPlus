@@ -51,9 +51,6 @@ data class ReceivedOrdersHistoryUiState(
             availableWeeks.firstOrNull { it.weekKey == weekKey } ?: orderHistoryWeekOption(weekKey)
         }
 
-    val selectedTitle: String?
-        get() = selectedWeek?.let { week -> "Pedidos recibidos ${week.rangeLabel}" }
-
     val selectedWeekIndex: Int?
         get() = selectedWeekKey?.let { weekKey -> availableWeeks.indexOfFirst { it.weekKey == weekKey } }
             ?.takeIf { it >= 0 }

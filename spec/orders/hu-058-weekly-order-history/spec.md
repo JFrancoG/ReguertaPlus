@@ -41,6 +41,7 @@ As a member I want to navigate my personal order history by week so that I can r
 - The dates below the title use Monday-Sunday ISO ranges and the selector uses the ISO week year and number.
 - Previous/next controls are disabled at the first/last available generated week.
 - The picker lists every ISO week between the first and last real order week using `dd MMM - dd MMM · aaaa Sem xx`, with the year/week text visually smaller than the day/month range where the platform picker supports rich row typography.
+- The **Elige semana** picker shows the selected date range at enlarged text sizes. Cancel preserves the active week and Select loads the chosen week.
 - Weeks without an order show an empty state for that selected week.
 - Existing `Mi pedido` previous-order behavior remains compatible.
 
