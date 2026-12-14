@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -172,9 +174,14 @@ private fun ReceivedOrdersHistoryContent(
                     modifier = Modifier.weight(1f),
                 )
 
-                ReceivedOrdersHistoryLoadState.Empty -> ReceivedOrdersHistoryEmptyState()
+                ReceivedOrdersHistoryLoadState.Empty -> MyOrderNotice(
+                    message = stringResource(R.string.received_orders_history_empty),
+                )
 
-                ReceivedOrdersHistoryLoadState.Error -> ReceivedOrdersHistoryErrorCard(onRetry = onRetry)
+                ReceivedOrdersHistoryLoadState.Error -> ReceivedOrdersHistoryErrorCard(
+                    onRetry = onRetry,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
 
                 is ReceivedOrdersHistoryLoadState.Loaded -> ReceivedOrdersHistorySummaryList(
                     snapshot = loadState.snapshot,
@@ -363,42 +370,14 @@ private fun ReceivedOrdersHistoryLoadingIndicator(modifier: Modifier = Modifier)
 }
 
 @Composable
-private fun ReceivedOrdersHistoryEmptyState() {
-    Text(
-        text = stringResource(R.string.received_orders_history_empty),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.error,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 24.dp),
-    )
-}
-
-@Composable
-private fun ReceivedOrdersHistoryErrorCard(onRetry: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.received_orders_error_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.error,
-            )
-            Text(
-                text = stringResource(R.string.received_orders_error_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            TextButton(onClick = onRetry) {
-                Text(text = stringResource(R.string.received_orders_retry))
-            }
-        }
+private fun ReceivedOrdersHistoryErrorCard(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.verticalScroll(rememberScrollState())) {
+        MyOrderRetryNotice(
+            message = stringResource(R.string.received_orders_error_title),
+            detail = stringResource(R.string.received_orders_error_body),
+            retryLabelRes = R.string.received_orders_retry,
+            onRetry = onRetry,
+        )
     }
 }
 

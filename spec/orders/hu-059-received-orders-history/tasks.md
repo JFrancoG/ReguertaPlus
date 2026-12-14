@@ -31,6 +31,7 @@
 - [x] Run Android unit tests and lint.
 - [x] Run iOS xcodebuild unit tests.
 - [x] Check connected Android test availability.
+- [x] Match the empty and failed-read cards on both apps and retry the selected week. [History status card review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#received-order-history-status-cards--avisos-del-histórico-de-pedidos-recibidos).
 
 ## 6. Documentation
 - [x] Update issue mirror with implementation notes and validation evidence.

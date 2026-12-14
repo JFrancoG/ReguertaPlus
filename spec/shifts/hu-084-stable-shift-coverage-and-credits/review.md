@@ -1,5 +1,15 @@
 # HU-084 provisional review
 
+## Received order history status cards / Avisos del histórico de pedidos recibidos
+
+### Empty week and read failure
+
+A successful empty week shows **No hay pedidos recibidos para esta semana.** in the neutral card below **Por producto** and **Por regüertense**. A failed read shows **No se pudieron cargar los pedidos**, connection guidance and a centered primary **Reintentar**. Retry reads the same week and the history remains read-only.
+
+Una semana sin pedidos muestra **No hay pedidos recibidos para esta semana.** en una tarjeta neutra debajo de las pestañas. Si falla la consulta, ambas apps muestran **No se pudieron cargar los pedidos**, el aviso sobre la conexión y **Reintentar** centrado. El botón vuelve a consultar la misma semana. El histórico es de solo lectura.
+
+The local comparisons `historial-recibidos-tarjeta.png` and `historial-recibidos-reintentar.png` covered an empty week, a failed read and a successful retry on iPhone 17 with iOS 26.5 and Android API 35. With enlarged text the failed-load card could scroll to keep **Reintentar** reachable.
+
 ## Android shift clock cleanup
 
 The Android clock now registers and unregisters its receiver with the application context. The screen lifecycle still controls collection while Turnos is resumed. This lets the flow close its receiver even when the Activity has already been destroyed.

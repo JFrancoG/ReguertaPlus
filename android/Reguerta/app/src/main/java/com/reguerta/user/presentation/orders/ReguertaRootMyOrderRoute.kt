@@ -7,6 +7,7 @@ import com.reguerta.user.presentation.root.normalized
 import com.reguerta.user.presentation.root.toIsoWeekStartDate
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -76,6 +78,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -1001,6 +1004,57 @@ private fun MyOrderConfirmedProducerCard(group: MyOrderConfirmedGroup) {
         },
         subtotal = group.subtotal,
     )
+}
+
+@Composable
+internal fun MyOrderNotice(
+    message: String,
+    detail: String? = null,
+    messageStyle: TextStyle = MaterialTheme.typography.bodyLarge,
+    action: @Composable () -> Unit = {},
+) {
+    val colors = MaterialTheme.colorScheme
+    val spacing = ReguertaThemeTokens.spacing
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(ReguertaThemeTokens.radius.md),
+        color = colors.surface,
+        contentColor = colors.onSurface,
+        border = BorderStroke(1.dp, colors.outline),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = spacing.lg, vertical = spacing.md),
+            verticalArrangement = Arrangement.spacedBy(spacing.sm),
+        ) {
+            Text(text = message, style = messageStyle)
+            if (detail != null) {
+                Text(text = detail, style = MaterialTheme.typography.bodyLarge)
+            }
+            action()
+        }
+    }
+}
+
+@Composable
+internal fun MyOrderRetryNotice(
+    message: String,
+    onRetry: () -> Unit,
+    detail: String? = null,
+    @StringRes retryLabelRes: Int = R.string.my_order_previous_retry,
+) {
+    MyOrderNotice(message = message, detail = detail) {
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth().padding(top = ReguertaThemeTokens.spacing.sm),
+            contentAlignment = Alignment.Center,
+        ) {
+            ReguertaButton(
+                label = stringResource(retryLabelRes),
+                onClick = onRetry,
+                modifier = Modifier.widthIn(min = maxWidth / 2),
+                fullWidth = false,
+            )
+        }
+    }
 }
 
 @Composable
