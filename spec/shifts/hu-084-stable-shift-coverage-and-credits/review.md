@@ -1,5 +1,11 @@
 # HU-084 provisional review
 
+## Personal order summary cards
+
+In **Mi pedido** and **Mi pedido de la semana**, the personal summary card uses the palette’s green secondary surface. Each row keeps the product and packaging together and aligns the purchased quantity above the line price. With limited space, the amounts move below the description. **1 ud.** is localized for singular unit packaging, and weights and totals retain their existing values.
+
+Local validation. The combined Orders check above the previous baseline exercised the localized singular unit case on Android and iOS, alongside the full Android unit and instrumented suites, iOS fast-unit and UI smoke, and lint on both platforms.
+
 ## Shared order history week selector
 
 Both histories use the same week controls and display the selected date range separately from the title. **Elige semana** keeps changes in the picker until the user confirms. iOS presents a compact sheet with close and check icons and expands it for accessibility text sizes. Android uses a close icon and a centered primary **Seleccionar** button. iOS formats the date range in the calendar’s time zone, including weeks that cross New Year.

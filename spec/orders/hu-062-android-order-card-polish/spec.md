@@ -45,6 +45,10 @@ As a member I want my Android order summaries to match the iOS visual structure 
 - Existing empty/loading/error states continue to work.
 - No order data, totals, Firestore queries, or history bounds change.
 
+## Cross-platform review follow-up
+
+The shared card on iOS and Android now shows the name and packaging together, with the purchased quantity above the price in the trailing column. The amounts can move below the description when space is limited. This replaces the original three-column layout. The card uses the palette’s green secondary surface and keeps the existing totals.
+
 ## Dependencies
 
 - Existing HU-058 weekly order history.

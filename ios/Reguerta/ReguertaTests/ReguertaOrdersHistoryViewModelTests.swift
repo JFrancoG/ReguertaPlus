@@ -14,6 +14,27 @@ struct ReguertaOrdersHistoryViewModelTests {
         #expect(option.rangeLabel == "28 dic - 3 ene")
     }
 
+    @Test(arguments: [
+        ("Ecocesta 1 ud(s).", "1 ud.", "Ecocesta 1 ud."),
+        ("1 ud(s).", "1 ud.", "1 ud."),
+        ("Ecocesta 1 ud.", "1 ud.", "Ecocesta 1 ud."),
+        ("Caja 11 ud(s).", "1 ud.", "Caja 11 ud(s)."),
+        ("Caja 1,1 ud(s).", "1 ud.", "Caja 1,1 ud(s)."),
+        ("Granel 1 kg", "1 ud.", "Granel 1 kg"),
+        ("Eco basket 1 ud(s).", "1 unit", "Eco basket 1 unit")
+    ])
+    func personalOrderPackagingDisplaysSingularUnits(packaging: String, singleUnitLabel: String, expected: String) {
+        let line = PersonalOrderSummaryLineContent(
+            id: "fixture",
+            productName: "Producto",
+            packagingLine: packaging,
+            quantityText: "2 uds.",
+            subtotalText: "26,00 €"
+        )
+
+        #expect(line.displayedPackagingLine(singleUnitLabel: singleUnitLabel) == expected)
+    }
+
     @Test func myOrdersHistoryPresentationUsesTheActiveEnglishLocale() throws {
         let option = try #require(
             orderHistoryWeekOption(

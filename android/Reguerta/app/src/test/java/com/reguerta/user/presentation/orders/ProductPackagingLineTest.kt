@@ -14,6 +14,15 @@ class ProductPackagingLineTest {
         assertEquals("2 Caja 6 ud(s).", product(packContainerQty = 2.0).packagingLine())
     }
 
+    @Test
+    fun personalOrderPackagingLineLocalizesOnlyTheSingularUnitMeasure() {
+        assertEquals("Ecocesta 1 ud.", localizedPersonalOrderPackagingLine("Ecocesta 1 ud(s).", "1 ud."))
+        assertEquals("Box 1 unit", localizedPersonalOrderPackagingLine("Box 1 ud(s).", "1 unit"))
+        assertEquals("Caja 11 ud(s).", localizedPersonalOrderPackagingLine("Caja 11 ud(s).", "1 ud."))
+        assertEquals("Caja 1,1 ud(s).", localizedPersonalOrderPackagingLine("Caja 1,1 ud(s).", "1 ud."))
+        assertEquals("Caja 1 kg", localizedPersonalOrderPackagingLine("Caja 1 kg", "1 ud."))
+    }
+
     private fun product(packContainerQty: Double): Product = Product(
         id = "eggs",
         vendorId = "producer_even",
