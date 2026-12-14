@@ -27,11 +27,11 @@ struct ReceivedOrderStatusWriteFeedback: Equatable {
 }
 
 extension ProducerOrderStatus {
-    var nextPreparationStatus: Self? {
+    var preparationTargets: [Self] {
         switch self {
-        case .unread, .read: .prepared
-        case .prepared: .read
-        case .delivered: nil
+        case .unread, .read: [.prepared]
+        case .prepared: [.delivered, .read]
+        case .delivered: []
         }
     }
 }
@@ -290,7 +290,7 @@ final class ReceivedOrdersRouteViewModel {
         guard let producerId = currentMember?.id, producerId.isNotEmpty else { return }
         guard case .loaded(let currentSnapshot) = loadState else { return }
         guard let group = currentSnapshot.byMemberGroups.first(where: { $0.orderId == orderId }) else { return }
-        guard group.producerStatus.nextPreparationStatus == status else { return }
+        guard group.producerStatus.preparationTargets.contains(status) else { return }
 
         let operation = beginStatusOperation()
         guard isCurrent(operation) else { return }

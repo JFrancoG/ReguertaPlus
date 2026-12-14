@@ -32,6 +32,7 @@ As a producer I want to update whole-order status so that members know preparati
 
 - Only allowed statuses are unread, read, prepared, and delivered at full-order level.
 - Initial value for a new or untouched producer order is `unread` (no null state).
+- In the active preparation view, the producer can mark a prepared order as delivered or return it to received. Delivered state is informational. The action applies to that producer's part of the order and persists after a successful save. A rejected save keeps the prepared card and its available actions.
 
 ## Dependencies
 

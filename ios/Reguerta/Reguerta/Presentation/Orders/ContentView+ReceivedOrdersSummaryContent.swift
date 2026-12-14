@@ -29,13 +29,9 @@ struct ReceivedOrdersSummaryContent: View {
         case .byMember:
             receivedOrdersList {
                 ForEach(snapshot.byMemberGroups) { group in
-                    memberCard(
-                        group,
-                        isUpdatingStatus: updatingStatusOrderId == group.orderId,
-                        onSelectStatus: { status in
-                            onSelectStatus(group.orderId, status)
-                        }
-                    )
+                    memberCard(group) { status in
+                        onSelectStatus(group.orderId, status)
+                    }
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -165,7 +161,6 @@ extension ReceivedOrdersSummaryContent {
     @ViewBuilder
     func memberCard(
         _ group: ReceivedOrdersMemberGroup,
-        isUpdatingStatus: Bool,
         onSelectStatus: @escaping (ProducerOrderStatus) -> Void
     ) -> some View {
         reguertaListItemCard {
@@ -188,7 +183,7 @@ extension ReceivedOrdersSummaryContent {
                 memberLinesSection(group)
 
                 if showsStatusActions {
-                    producerStatusFooter(group, isUpdatingStatus: isUpdatingStatus, onSelectStatus: onSelectStatus)
+                    producerStatusControls(for: group, onSelectStatus: onSelectStatus)
                 }
             }
             .padding(tokens.spacing.md)
@@ -272,63 +267,91 @@ extension ReceivedOrdersSummaryContent {
         }
     }
 
-    @ViewBuilder
-    func producerStatusFooter(
-        _ group: ReceivedOrdersMemberGroup,
-        isUpdatingStatus: Bool,
+    func producerStatusControls(
+        for group: ReceivedOrdersMemberGroup,
         onSelectStatus: @escaping (ProducerOrderStatus) -> Void
     ) -> some View {
-        let label = producerStatusLabel(selectedStatus: group.producerStatus)
-        Group {
-            if let target = group.producerStatus.nextPreparationStatus {
-                let action = producerStatusAction(
-                    target,
-                    orderId: group.orderId,
-                    isUpdatingStatus: isUpdatingStatus,
-                    onSelectStatus: onSelectStatus
-                )
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: tokens.spacing.sm) {
-                        label
-                        action
-                    }
-                    .fixedSize(horizontal: true, vertical: false)
-                    VStack(spacing: tokens.spacing.xs) {
-                        label
-                        action
+        let targets = group.producerStatus.preparationTargets
+        let actions = ForEach(targets, id: \.self) { target in
+            producerStatusAction(target, orderId: group.orderId, onSelectStatus: onSelectStatus)
+        }
+
+        return Group {
+            if targets.count > 1 {
+                VStack(spacing: tokens.spacing.xs) {
+                    producerStatusLabel(selectedStatus: group.producerStatus)
+                    if updatingStatusOrderId == group.orderId {
+                        producerStatusSavingIndicator
+                    } else {
+                        adaptiveProducerStatusControls { actions }
                     }
                 }
             } else {
-                label
+                adaptiveProducerStatusControls {
+                    producerStatusLabel(selectedStatus: group.producerStatus)
+                    actions
+                }
             }
         }
         .frame(maxWidth: .infinity)
     }
 
+    @ViewBuilder
+    func adaptiveProducerStatusControls<Content: View>(
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(spacing: tokens.spacing.xs, content: content)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: tokens.spacing.sm, content: content)
+                    .fixedSize(horizontal: true, vertical: false)
+                VStack(spacing: tokens.spacing.xs, content: content)
+            }
+        }
+    }
+
+    var producerStatusSavingIndicator: some View {
+        HStack(spacing: tokens.spacing.xs) {
+            ProgressView()
+                .tint(tokens.colors.actionPrimary)
+                .accessibilityHidden(true)
+            Text(LocalizedStringKey(AccessL10nKey.receivedOrdersStatusSaving))
+                .multilineTextAlignment(.center)
+        }
+        .font(tokens.typography.labelRegular.weight(.semibold))
+        .foregroundStyle(tokens.colors.textPrimary)
+        .frame(minHeight: tokens.layout.minimumTouchTarget)
+    }
+
     func producerStatusAction(
-        _ target: ProducerOrderStatus,
+        _ targetStatus: ProducerOrderStatus,
         orderId: String,
-        isUpdatingStatus: Bool,
         onSelectStatus: @escaping (ProducerOrderStatus) -> Void
     ) -> some View {
+        let isSaving = updatingStatusOrderId == orderId
         let isEnabled = updatingStatusOrderId == nil
-        let usesPrimaryColor = target == .prepared && isEnabled
-        let actionTitle = target == .prepared
-            ? AccessL10nKey.receivedOrdersMarkPrepared
-            : AccessL10nKey.receivedOrdersReturnToReceived
-        let title = isUpdatingStatus ? AccessL10nKey.receivedOrdersStatusSaving : actionTitle
-        let cornerRadius = dynamicTypeSize.isAccessibilitySize ? tokens.radius.md : tokens.button.cornerRadius
-        let shape = RoundedRectangle(cornerRadius: cornerRadius)
+        let actionTitle = switch targetStatus {
+        case .unread, .read: AccessL10nKey.receivedOrdersReturnToReceived
+        case .prepared: AccessL10nKey.receivedOrdersMarkPrepared
+        case .delivered: AccessL10nKey.receivedOrdersMarkDelivered
+        }
+        let usesPrimaryColor = targetStatus != .read && isEnabled
+        let shape = RoundedRectangle(
+            cornerRadius: dynamicTypeSize.isAccessibilitySize ? tokens.radius.md : tokens.button.cornerRadius
+        )
+        let identifier = "receivedOrders.statusAction.\(orderId)"
+
         return Button {
-            onSelectStatus(target)
+            onSelectStatus(targetStatus)
         } label: {
             HStack(spacing: tokens.spacing.xs) {
-                if isUpdatingStatus {
+                if isSaving {
                     ProgressView()
                         .tint(tokens.colors.actionPrimary)
                         .accessibilityHidden(true)
                 }
-                Text(LocalizedStringKey(title))
+                Text(LocalizedStringKey(isSaving ? AccessL10nKey.receivedOrdersStatusSaving : actionTitle))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -338,13 +361,13 @@ extension ReceivedOrdersSummaryContent {
             .padding(.vertical, tokens.spacing.sm)
             .background(shape.fill(usesPrimaryColor ? tokens.colors.actionPrimary : tokens.colors.surfacePrimary))
             .overlay(shape.strokeBorder(usesPrimaryColor ? .clear : tokens.colors.borderSubtle, lineWidth: 1))
-            .opacity(isEnabled || isUpdatingStatus ? 1 : 0.62)
+            .opacity(isEnabled || isSaving ? 1 : 0.62)
             .frame(minWidth: tokens.layout.minimumTouchTarget, minHeight: tokens.layout.minimumTouchTarget)
             .contentShape(Rectangle())
         }
         .disabled(!isEnabled)
         .buttonStyle(ReguertaContrastPreservingButtonStyle())
-        .accessibilityIdentifier("receivedOrders.statusAction.\(orderId)")
+        .accessibilityIdentifier(targetStatus == .delivered ? "\(identifier).delivered" : identifier)
     }
 
     func producerStatusReadOnlyLabel(selectedStatus: ProducerOrderStatus) -> some View {

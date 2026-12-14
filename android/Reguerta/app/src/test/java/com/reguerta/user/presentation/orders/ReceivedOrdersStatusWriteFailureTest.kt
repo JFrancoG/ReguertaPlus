@@ -5,6 +5,7 @@ import com.reguerta.user.domain.orders.ReceivedOrderProducerStatus
 import com.reguerta.user.domain.orders.ReceivedOrderStatusWriteResult
 import com.reguerta.user.domain.orders.ReceivedOrdersMemberGroup
 import com.reguerta.user.domain.orders.ReceivedOrdersSnapshot
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
@@ -166,6 +167,93 @@ class ReceivedOrdersStatusWriteFailureTest {
         }
     }
 
+    @Test
+    fun `a denied delivery keeps the order prepared and allows a retry`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val repository = TestOrdersRepository(ReceivedOrderProducerStatus.PREPARED)
+            val viewModel = ReceivedOrdersViewModel(repository)
+            viewModel.appear(openPreparation())
+            runCurrent()
+            val prepared = viewModel.uiState.value.loadState
+
+            viewModel.updateProducerStatus("order", ReceivedOrderProducerStatus.DELIVERED)
+            repository.results.send(ReceivedOrderStatusWriteResult.PERMISSION_DENIED)
+            runCurrent()
+
+            val failure = requireNotNull(viewModel.uiState.value.statusWriteFailure)
+            assertEquals(ReceivedOrderProducerStatus.DELIVERED, failure.targetStatus)
+            assertEquals(ReceivedOrderStatusWriteResult.PERMISSION_DENIED, failure.result)
+            assertEquals(prepared, viewModel.uiState.value.loadState)
+            viewModel.dismissStatusWriteFailure(failure)
+
+            viewModel.updateProducerStatus("order", ReceivedOrderProducerStatus.DELIVERED)
+            repository.results.send(ReceivedOrderStatusWriteResult.SUCCESS)
+            runCurrent()
+            viewModel.updateProducerStatus("order", ReceivedOrderProducerStatus.READ)
+            runCurrent()
+
+            val snapshot = (viewModel.uiState.value.loadState as ReceivedOrdersLoadState.Loaded).snapshot
+            assertEquals(ReceivedOrderProducerStatus.DELIVERED, snapshot.byMemberGroups.single().producerStatus)
+            assertEquals(List(2) { ReceivedOrderProducerStatus.DELIVERED }, repository.attempts)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `a successful delivery wins over a same-week refresh started before confirmation`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val repository = TestOrdersRepository(ReceivedOrderProducerStatus.PREPARED)
+            val viewModel = ReceivedOrdersViewModel(repository)
+            viewModel.appear(openPreparation())
+            runCurrent()
+            viewModel.updateProducerStatus("order", ReceivedOrderProducerStatus.DELIVERED)
+            runCurrent()
+            val refresh = CompletableDeferred<Unit>()
+            repository.readGate = refresh
+            viewModel.retry()
+            runCurrent()
+            assertEquals(ReceivedOrdersLoadState.Loading, viewModel.uiState.value.loadState)
+
+            repository.results.send(ReceivedOrderStatusWriteResult.SUCCESS)
+            runCurrent()
+            refresh.complete(Unit)
+            runCurrent()
+
+            val snapshot = (viewModel.uiState.value.loadState as ReceivedOrdersLoadState.Loaded).snapshot
+            assertEquals(ReceivedOrderProducerStatus.DELIVERED, snapshot.byMemberGroups.single().producerStatus)
+            assertNull(viewModel.uiState.value.statusWriteFailure)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `a delivery completion does not update a new session for the same producer and week`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val repository = TestOrdersRepository(ReceivedOrderProducerStatus.PREPARED)
+            val viewModel = ReceivedOrdersViewModel(repository)
+            viewModel.appear(openPreparation())
+            runCurrent()
+            viewModel.updateProducerStatus("order", ReceivedOrderProducerStatus.DELIVERED)
+            runCurrent()
+
+            viewModel.appear(openPreparation().copy(sessionEpoch = 1L))
+            runCurrent()
+            repository.results.send(ReceivedOrderStatusWriteResult.SUCCESS)
+            runCurrent()
+
+            val snapshot = (viewModel.uiState.value.loadState as ReceivedOrdersLoadState.Loaded).snapshot
+            assertEquals(ReceivedOrderProducerStatus.PREPARED, snapshot.byMemberGroups.single().producerStatus)
+            assertNull(viewModel.uiState.value.statusWriteFailure)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     private fun openPreparation(nowMillis: Long = 1_820_304_000_000L): ReceivedOrdersContext =
         ReceivedOrdersContext(producerId = "producer", isProducer = true, nowMillis = nowMillis)
 
@@ -173,6 +261,7 @@ class ReceivedOrdersStatusWriteFailureTest {
         val results = Channel<ReceivedOrderStatusWriteResult>(Channel.UNLIMITED)
         val attempts = mutableListOf<ReceivedOrderProducerStatus>()
         var firstWeekTotal = 7.75
+        var readGate: CompletableDeferred<Unit>? = null
 
         override suspend fun orderHistoryWeekKeys(currentMemberId: String?) = error("Unexpected history read")
 
@@ -187,6 +276,7 @@ class ReceivedOrdersStatusWriteFailureTest {
             markUnreadAsRead: Boolean,
         ): ReceivedOrdersSnapshot {
             check(producerId == "producer" && weekKey in setOf("2027-W35", "2027-W36") && markUnreadAsRead)
+            readGate?.await()
             val isFirstWeek = weekKey == "2027-W35"
             val total = if (isFirstWeek) firstWeekTotal else 12.0
             return ReceivedOrdersSnapshot(

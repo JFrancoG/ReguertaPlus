@@ -1,5 +1,13 @@
 # HU-084 provisional review
 
+## Delivery confirmation by producer
+
+A producer sees **Marcar entregado** and **Volver a recibido** while their part of the order is **Preparado**. On a confirmed delivery the card shows **Entregado** and removes both actions. A denied save keeps the card in **Preparado** with both actions available after dismissal of **Error al guardar**.
+
+Each app writes and reads the producer’s own status. Delivery records its actor separately so the legacy order-level value, its attribution and the other producers’ entries remain intact. Orders opened in another session are marked as read only while the producer’s entry is still unread. Historical and administrative values remain the fallback when the legacy status is genuinely global. This includes a producer who previously recorded that global state as an administrator. The change was validated locally before any application rollout.
+
+Local validation. Firestore passed 119 checks in local emulators, including four rule profiles, shared orders, concurrent deliveries, legacy administrator/producer attribution and the Develop writer fence. A transaction probe confirmed that automatically opening an order preserves a delivery recorded after the initial read. Android API 35 passed lint, 622 unit and 45 instrumented tests with five optional skips. iPhone 17 with iOS 26.5 passed SwiftLint and 1,007 unit tests with one optional skip. The six iOS UI checks, including successful and denied delivery, used mocked repositories and were reused after the final Firestore-only changes.
+
 ## Producer preparation actions and failed saves
 
 In **Pedidos a preparar**, the status appears as informational text next to the compact **Marcar preparado** or **Volver a recibido** action below the total. **Entregado** is informational. In history, statuses stay read-only. The consumer-facing **Pendiente** label is preserved. A failed save keeps the card and its previous status visible. The Regüerta error dialog identifies the attempted action and can be dismissed before retrying. A failure from an earlier visit is discarded when the producer leaves the screen.

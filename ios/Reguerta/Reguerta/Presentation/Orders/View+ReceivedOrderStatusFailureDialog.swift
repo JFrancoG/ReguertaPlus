@@ -9,9 +9,11 @@ extension View {
             .accessibilityHidden(feedback != nil)
             .overlay {
                 if let feedback {
-                    let failedAction = feedback.attemptedStatus == .prepared
-                        ? AccessL10nKey.receivedOrdersStatusMarkPreparedFailure
-                        : AccessL10nKey.receivedOrdersStatusMarkReceivedFailure
+                    let failedAction = switch feedback.attemptedStatus {
+                    case .unread, .read: AccessL10nKey.receivedOrdersStatusMarkReceivedFailure
+                    case .prepared: AccessL10nKey.receivedOrdersStatusMarkPreparedFailure
+                    case .delivered: AccessL10nKey.receivedOrdersStatusMarkDeliveredFailure
+                    }
                     let explanation = feedback.result == .permissionDenied
                         ? AccessL10nKey.receivedOrdersStatusPermissionDenied
                         : AccessL10nKey.receivedOrdersStatusFailure

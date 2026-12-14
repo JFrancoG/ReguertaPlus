@@ -20,10 +20,7 @@ extension FirestoreOrdersRepository {
             guard orderDocuments.count == 1, let payload = orderDocuments.values.first else {
                 return MyOrderProducerStatusSnapshot(byVendor: [:], legacyStatus: .unread)
             }
-            return MyOrderProducerStatusSnapshot(
-                byVendor: myOrderProducerStatusesByVendor(from: payload),
-                legacyStatus: ProducerOrderStatus.from(payload["producerStatus"] as? String)
-            )
+            return myOrderProducerStatusSnapshot(from: payload)
         } catch {
             return MyOrderProducerStatusSnapshot(byVendor: [:], legacyStatus: .unread)
         }
@@ -224,13 +221,17 @@ func myOrderPreviousLine(from data: [String: Any]) -> MyOrderPreviousOrderLine {
     )
 }
 
-func myOrderProducerStatusesByVendor(from data: [String: Any]) -> [String: ProducerOrderStatus] {
-    guard let rawMap = data["producerStatusesByVendor"] as? [String: Any] else { return [:] }
-    return rawMap.reduce(into: [:]) { partialResult, entry in
+func myOrderProducerStatusSnapshot(from data: [String: Any]) -> MyOrderProducerStatusSnapshot {
+    let rawMap = data["producerStatusesByVendor"] as? [String: Any] ?? [:]
+    let byVendor = rawMap.reduce(into: [String: ProducerOrderStatus]()) { partialResult, entry in
         let vendorId = entry.key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard vendorId.isNotEmpty else { return }
         partialResult[vendorId] = ProducerOrderStatus.from(entry.value as? String)
     }
+    return MyOrderProducerStatusSnapshot(
+        byVendor: byVendor,
+        legacyStatus: fallbackProducerOrderStatus(from: data, statusesByVendor: rawMap)
+    )
 }
 
 func myOrderPackagingLine(from data: [String: Any], locale: Locale = reguertaPresentationLocale()) -> String {

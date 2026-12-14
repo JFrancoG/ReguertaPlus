@@ -9503,6 +9503,40 @@
         }
       }
     },
+    "received_orders.status.mark_delivered" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mark delivered"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Marcar entregado"
+          }
+        }
+      }
+    },
+    "received_orders.status.mark_delivered_failure" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not mark the order as delivered."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo marcar el pedido como entregado."
+          }
+        }
+      }
+    },
     "received_orders.status.mark_prepared" : {
       "extractionState" : "manual",
       "localizations" : {

@@ -390,10 +390,20 @@ service cloud.firestore {
     }
 
     function isAllowedProducerTransition(previousStatus, nextStatus) {
-      return (previousStatus == "unread" && nextStatus in ["read", "prepared", "delivered"]) ||
-        (previousStatus == "read" && nextStatus in ["read", "prepared", "delivered"]) ||
+      return (previousStatus in ["unread", "read"] && nextStatus in ["read", "prepared"]) ||
         (previousStatus == "prepared" && nextStatus in ["read", "prepared", "delivered"]) ||
         (previousStatus == "delivered" && nextStatus == "delivered");
+    }
+
+    function previousProducerStatus(data, statusesByVendor, producerId) {
+      let scopedStatus = statusesByVendor.get(producerId, null);
+      let legacyActor = data.get("producerStatusUpdatedBy", null);
+      let legacyGlobalActor = data.get("producerStatusLegacyGlobalActor", null);
+      let isOtherVendorMirror = legacyActor is string && legacyActor != producerId &&
+        legacyActor != legacyGlobalActor &&
+        statusesByVendor.get(legacyActor, null) is string;
+      return scopedStatus is string ? scopedStatus :
+        (isOtherVendorMirror ? "unread" : data.get("producerStatus", "unread"));
     }
 
     function isOrderOwner(env, data) {
@@ -416,14 +426,11 @@ service cloud.firestore {
     function hasSafeInitialProducerStatus(data) {
       let keys = data.keys();
       return !keys.hasAny([
-        "producerStatus",
         "producerStatusesByVendor",
         "producerStatusUpdatedBy",
-      ]) ||
-        (
-          data.get("producerStatus", "") == "unread" &&
-          !keys.hasAny(["producerStatusesByVendor", "producerStatusUpdatedBy"])
-        );
+        "producerStatusDeliveryUpdatedBy",
+        "producerStatusLegacyGlobalActor",
+      ]) && (!keys.hasAny(["producerStatus"]) || data.get("producerStatus", "") == "unread");
     }
 
     function isValidOwnedOrderCreate(env) {
@@ -464,30 +471,43 @@ service cloud.firestore {
         ]);
     }
 
+    function hasExpectedLegacyGlobalActor(beforeByVendor, actorId, affected) {
+      let legacyActor = resource.data.get("producerStatusUpdatedBy", null);
+      let needsLegacyGlobalActor = legacyActor == actorId && !(beforeByVendor.get(actorId, null) is string);
+      return needsLegacyGlobalActor
+        ? request.resource.data.get("producerStatusLegacyGlobalActor", null) == actorId
+        : !affected.hasAny(["producerStatusLegacyGlobalActor"]);
+    }
+
     function producerCanUpdateOwnStatus(env) {
       let producerId = actorId(env);
       let affected = request.resource.data.diff(resource.data).affectedKeys();
       let beforeByVendor = resource.data.get("producerStatusesByVendor", {});
       let afterByVendor = request.resource.data.get("producerStatusesByVendor", {});
-      let previousStatus = beforeByVendor.get(
-        producerId,
-        resource.data.get("producerStatus", "unread")
-      );
+      let previousStatus = previousProducerStatus(resource.data, beforeByVendor, producerId);
       let nextStatus = afterByVendor.get(producerId, null);
       return isOrderProducer(env, resource.data) &&
         affected.hasOnly([
           "producerStatus",
           "producerStatusesByVendor",
           "producerStatusUpdatedBy",
+          "producerStatusDeliveryUpdatedBy",
+          "producerStatusLegacyGlobalActor",
           "updatedAt",
         ]) &&
         beforeByVendor is map &&
         afterByVendor is map &&
         afterByVendor.diff(beforeByVendor).affectedKeys().hasOnly([producerId]) &&
-        request.resource.data.get("producerStatusUpdatedBy", "") == producerId &&
         nextStatus is string &&
         isValidProducerStatus(nextStatus) &&
-        request.resource.data.get("producerStatus", "") == nextStatus &&
+        (nextStatus == "delivered"
+          ? request.resource.data.get("producerStatusDeliveryUpdatedBy", "") == producerId &&
+            !affected.hasAny(["producerStatus", "producerStatusUpdatedBy"]) &&
+            hasExpectedLegacyGlobalActor(beforeByVendor, producerId, affected) &&
+            (previousStatus == "prepared" || beforeByVendor.get(producerId, null) == "delivered")
+          : request.resource.data.get("producerStatusUpdatedBy", "") == producerId &&
+            !affected.hasAny(["producerStatusDeliveryUpdatedBy", "producerStatusLegacyGlobalActor"]) &&
+            request.resource.data.get("producerStatus", "") == nextStatus) &&
         isAllowedProducerTransition(previousStatus, nextStatus);
     }
 

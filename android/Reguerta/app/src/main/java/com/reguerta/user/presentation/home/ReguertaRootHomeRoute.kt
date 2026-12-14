@@ -913,6 +913,7 @@ internal fun HomeRoute(
                     defaultDeliveryDayOfWeek = defaultDeliveryDayOfWeek,
                     deliveryCalendarOverrides = deliveryCalendarOverrides,
                     nowOverrideMillis = nowOverrideMillis,
+                    sessionEpoch = sessionEpoch,
                     )
 
                     HomeDestination.RECEIVED_ORDERS_HISTORY -> ReceivedOrdersHistoryRoute(

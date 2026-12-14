@@ -7,7 +7,9 @@ import Testing
 struct ReceivedOrderStatusFeedbackTests {
     @Test(arguments: [
         (ProducerOrderStatus.read, ProducerOrderStatus.prepared, ReceivedOrderStatusWriteResult.permissionDenied),
-        (ProducerOrderStatus.prepared, ProducerOrderStatus.read, ReceivedOrderStatusWriteResult.failure)
+        (ProducerOrderStatus.prepared, ProducerOrderStatus.read, ReceivedOrderStatusWriteResult.failure),
+        (ProducerOrderStatus.prepared, ProducerOrderStatus.delivered, ReceivedOrderStatusWriteResult.permissionDenied),
+        (ProducerOrderStatus.prepared, ProducerOrderStatus.delivered, ReceivedOrderStatusWriteResult.failure)
     ])
     func receivedOrdersViewModelKeepsStateAfterDismissingStatusFailure(
         initialStatus: ProducerOrderStatus,
@@ -55,7 +57,7 @@ struct ReceivedOrderStatusFeedbackTests {
     @Test func deliveredOrderRejectsStalePreparationActions() async {
         let repository = InMemoryOrdersRepository()
         await repository.setReceivedOrdersSnapshot(
-            receivedOrdersSnapshot(status: .delivered),
+            receivedOrdersSnapshot(status: .prepared),
             producerId: "producer_even",
             weekKey: "2026-W19"
         )
@@ -67,7 +69,7 @@ struct ReceivedOrderStatusFeedbackTests {
             )
         )
 
-        await viewModel.updateProducerStatus(orderId: "order_1", status: .prepared)
+        await viewModel.updateProducerStatus(orderId: "order_1", status: .delivered)
         await viewModel.updateProducerStatus(orderId: "order_1", status: .read)
 
         guard case .loaded(let snapshot) = viewModel.loadState else {
@@ -75,8 +77,30 @@ struct ReceivedOrderStatusFeedbackTests {
             return
         }
         #expect(snapshot.byMemberGroups.first?.producerStatus == .delivered)
-        #expect(await repository.receivedStatusUpdates().isEmpty)
+        #expect(await repository.receivedStatusUpdates().map(\.status) == [.delivered])
         #expect(viewModel.updatingStatusOrderId == nil)
+        #expect(viewModel.statusWriteFeedback == nil)
+    }
+
+    @Test(arguments: [ProducerOrderStatus.unread, .read])
+    func deliveryRequiresPreparation(initialStatus: ProducerOrderStatus) async {
+        let repository = InMemoryOrdersRepository()
+        await repository.setReceivedOrdersSnapshot(
+            receivedOrdersSnapshot(status: initialStatus),
+            producerId: "producer_even",
+            weekKey: "2026-W19"
+        )
+        let viewModel = makeReceivedOrdersViewModel(repository: repository)
+        await viewModel.appear(
+            context: receivedOrdersContext(
+                currentMember: producer(id: "producer_even", parity: .even),
+                nowMillis: testMillis(year: 2026, month: 5, day: 11)
+            )
+        )
+
+        await viewModel.updateProducerStatus(orderId: "order_1", status: .delivered)
+
+        #expect(await repository.receivedStatusUpdates().isEmpty)
         #expect(viewModel.statusWriteFeedback == nil)
     }
 

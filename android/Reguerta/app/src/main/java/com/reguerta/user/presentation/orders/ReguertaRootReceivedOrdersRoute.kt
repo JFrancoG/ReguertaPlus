@@ -92,6 +92,7 @@ internal fun ReceivedOrdersRoute(
     defaultDeliveryDayOfWeek: DeliveryWeekday?,
     deliveryCalendarOverrides: List<DeliveryCalendarOverride>,
     nowOverrideMillis: Long?,
+    sessionEpoch: Long,
 ) {
     val firestore = remember { FirebaseFirestore.getInstance() }
     val repository = remember(firestore) { FirestoreOrdersRepository(firestore = firestore) }
@@ -108,6 +109,7 @@ internal fun ReceivedOrdersRoute(
         defaultDeliveryDayOfWeek,
         deliveryCalendarOverrides,
         effectiveNowMillis,
+        sessionEpoch,
     ) {
         viewModel.appear(
             ReceivedOrdersContext(
@@ -117,6 +119,7 @@ internal fun ReceivedOrdersRoute(
                 defaultDeliveryDayOfWeek = defaultDeliveryDayOfWeek,
                 deliveryCalendarOverrides = deliveryCalendarOverrides,
                 nowMillis = effectiveNowMillis,
+                sessionEpoch = sessionEpoch,
             ),
         )
     }
@@ -148,6 +151,7 @@ private fun ReceivedOrdersStatusFailureDialog(
 ) {
     val messageRes = when (failure.targetStatus) {
         ReceivedOrderProducerStatus.PREPARED -> R.string.received_orders_status_mark_prepared_failed_message
+        ReceivedOrderProducerStatus.DELIVERED -> R.string.received_orders_status_mark_delivered_failed_message
         ReceivedOrderProducerStatus.READ -> R.string.received_orders_status_mark_received_failed_message
         else -> R.string.received_orders_status_update_failed
     }
@@ -606,29 +610,41 @@ private fun ReceivedOrdersStatusFooter(
     onSelectStatus: (ReceivedOrderProducerStatus) -> Unit,
 ) {
     val spacing = ReguertaThemeTokens.spacing
-    val targetStatus = status.nextOperationalStatus()
-    FlowRow(
+    val targets = status.preparationTargets
+    val hasMultipleActions = targets.size > 1
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(spacing.sm, Alignment.CenterHorizontally),
         verticalArrangement = Arrangement.spacedBy(spacing.xs),
-        itemVerticalAlignment = Alignment.CenterVertically,
-        maxItemsInEachRow = if (LocalDensity.current.fontScale >= 1.3f) 1 else 2,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        ReceivedOrdersStatusLabel(status)
-        if (targetStatus != null) {
-            ReceivedOrdersStatusAction(
-                marksPrepared = targetStatus == ReceivedOrderProducerStatus.PREPARED,
-                isUpdatingStatus = isUpdatingStatus,
-                enabled = enabled,
-                onClick = { onSelectStatus(targetStatus) },
-            )
+        if (hasMultipleActions) ReceivedOrdersStatusLabel(status = status)
+        if (hasMultipleActions && isUpdatingStatus) {
+            ReceivedOrdersStatusProgress()
+        } else {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.sm, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                itemVerticalAlignment = Alignment.CenterVertically,
+                maxItemsInEachRow = if (LocalDensity.current.fontScale >= 1.3f) 1 else 2,
+            ) {
+                if (!hasMultipleActions) ReceivedOrdersStatusLabel(status = status)
+                targets.forEach { targetStatus ->
+                    ReceivedOrdersStatusAction(
+                        targetStatus = targetStatus,
+                        isUpdatingStatus = isUpdatingStatus,
+                        enabled = enabled,
+                        onClick = { onSelectStatus(targetStatus) },
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun ReceivedOrdersStatusLabel(status: ReceivedOrderProducerStatus) {
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    val statusColor = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         horizontalArrangement = Arrangement.spacedBy(ReguertaThemeTokens.spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
@@ -638,40 +654,44 @@ private fun ReceivedOrdersStatusLabel(status: ReceivedOrderProducerStatus) {
                 imageVector = Icons.Filled.Check,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
-                tint = color,
+                tint = statusColor,
             )
         }
         Text(
             text = stringResource(R.string.common_status_format, status.receivedOrdersStatusLabel()),
             style = MaterialTheme.typography.labelMedium,
-            color = color,
+            color = statusColor,
         )
     }
 }
 
 @Composable
 private fun ReceivedOrdersStatusAction(
-    marksPrepared: Boolean,
+    targetStatus: ReceivedOrderProducerStatus,
     isUpdatingStatus: Boolean,
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
+    val primaryAction = targetStatus == ReceivedOrderProducerStatus.PREPARED ||
+        targetStatus == ReceivedOrderProducerStatus.DELIVERED
+    val actionLabelRes = when (targetStatus) {
+        ReceivedOrderProducerStatus.PREPARED -> R.string.received_orders_mark_prepared
+        ReceivedOrderProducerStatus.DELIVERED -> R.string.received_orders_mark_delivered
+        ReceivedOrderProducerStatus.UNREAD,
+        ReceivedOrderProducerStatus.READ,
+            -> R.string.received_orders_mark_received
+    }
     val colors = MaterialTheme.colorScheme
     val spacing = ReguertaThemeTokens.spacing
     val containerColor = when {
         !enabled -> colors.surfaceContainerHigh
-        marksPrepared -> colors.primary
+        primaryAction -> colors.primary
         else -> colors.surface
     }
     val contentColor = when {
         !enabled -> colors.onSurface
-        marksPrepared -> colors.onPrimary
+        primaryAction -> colors.onPrimary
         else -> colors.primary
-    }
-    val label = when {
-        isUpdatingStatus -> R.string.received_orders_status_updating
-        marksPrepared -> R.string.received_orders_mark_prepared
-        else -> R.string.received_orders_mark_received
     }
     Surface(
         onClick = onClick,
@@ -680,7 +700,7 @@ private fun ReceivedOrdersStatusAction(
         shape = RoundedCornerShape(percent = 50),
         color = containerColor,
         contentColor = contentColor,
-        border = if (marksPrepared) null else BorderStroke(1.dp, colors.outline),
+        border = if (primaryAction) null else BorderStroke(1.dp, colors.outline),
     ) {
         Row(
             modifier = Modifier
@@ -693,12 +713,30 @@ private fun ReceivedOrdersStatusAction(
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = contentColor)
             }
             Text(
-                text = stringResource(label),
+                text = stringResource(if (isUpdatingStatus) R.string.received_orders_status_updating else actionLabelRes),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
             )
         }
+    }
+}
+
+@Composable
+private fun ReceivedOrdersStatusProgress() {
+    val spacing = ReguertaThemeTokens.spacing
+    Row(
+        modifier = Modifier.heightIn(min = 48.dp),
+        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+        Text(
+            text = stringResource(R.string.received_orders_status_updating),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -827,16 +865,6 @@ internal fun ReceivedOrderProducerStatus.receivedOrdersStatusLabel(): String =
             -> stringResource(R.string.received_orders_status_received)
         ReceivedOrderProducerStatus.PREPARED -> stringResource(R.string.received_orders_status_prepared)
         ReceivedOrderProducerStatus.DELIVERED -> stringResource(R.string.received_orders_status_delivered)
-    }
-
-private fun ReceivedOrderProducerStatus.nextOperationalStatus(): ReceivedOrderProducerStatus? =
-    when (this) {
-        ReceivedOrderProducerStatus.UNREAD,
-        ReceivedOrderProducerStatus.READ,
-            -> ReceivedOrderProducerStatus.PREPARED
-
-        ReceivedOrderProducerStatus.PREPARED -> ReceivedOrderProducerStatus.READ
-        ReceivedOrderProducerStatus.DELIVERED -> null
     }
 
 private fun Double.toReceivedOrdersDecimal(): String {

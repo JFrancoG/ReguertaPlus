@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- 2026-12-15 | ✨ feat(orders): allow producers to mark orders delivered
+
 - 2026-11-24 | ✨ feat(shifts): complete coverage planning and delivery
 
 - 2026-11-02 | ✨ feat(shifts): bind technical and human evidence

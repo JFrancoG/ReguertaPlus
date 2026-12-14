@@ -146,9 +146,11 @@ struct ReguertaOrdersViewModelTests {
             AccessL10nKey.receivedOrdersStatusFailure,
             AccessL10nKey.receivedOrdersStatusSaveError,
             AccessL10nKey.receivedOrdersMarkPrepared,
+            AccessL10nKey.receivedOrdersMarkDelivered,
             AccessL10nKey.receivedOrdersReturnToReceived,
             AccessL10nKey.receivedOrdersStatusReceived,
             AccessL10nKey.receivedOrdersStatusMarkPreparedFailure,
+            AccessL10nKey.receivedOrdersStatusMarkDeliveredFailure,
             AccessL10nKey.receivedOrdersStatusMarkReceivedFailure
         ]
 

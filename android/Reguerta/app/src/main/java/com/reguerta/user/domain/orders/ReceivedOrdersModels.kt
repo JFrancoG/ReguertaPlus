@@ -10,6 +10,13 @@ enum class ReceivedOrderProducerStatus(val wireValue: String) {
     DELIVERED("delivered"),
     ;
 
+    internal val preparationTargets: List<ReceivedOrderProducerStatus>
+        get() = when (this) {
+            UNREAD, READ -> listOf(PREPARED)
+            PREPARED -> listOf(DELIVERED, READ)
+            DELIVERED -> emptyList()
+        }
+
     companion object {
         fun fromWireValue(rawValue: String?): ReceivedOrderProducerStatus {
             val normalized = rawValue?.trim()?.lowercase(Locale.ROOT)

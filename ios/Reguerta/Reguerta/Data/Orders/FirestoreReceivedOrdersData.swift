@@ -1,5 +1,6 @@
 import FirebaseFirestore
 import Foundation
+import Synchronization
 
 extension FirestoreOrdersRepository {
     func fetchReceivedOrdersSnapshotForProducer(
@@ -81,18 +82,22 @@ extension FirestoreOrdersRepository {
         let writeTargets = [
             firestorePath.collectionPath(.orders)
         ]
-        let nowTimestamp = Timestamp(date: Date(timeIntervalSince1970: TimeInterval(nowMillis) / 1_000))
         var lastFailure: ReceivedOrderStatusWriteResult = .failure
 
         for ordersPath in writeTargets {
+            let documentPath = "\(ordersPath)/\(orderId)"
             do {
-                let orderRef = storedDB.document("\(ordersPath)/\(orderId)")
-                try await orderRef.updateData([
-                    "producerStatus": status.rawValue,
-                    "producerStatusesByVendor.\(producerId)": status.rawValue,
-                    "producerStatusUpdatedBy": producerId,
-                    "updatedAt": nowTimestamp
-                ])
+                if status == .delivered {
+                    let saved = try await transactReceivedOrderStatus(
+                        documentPath: documentPath,
+                        producerId: producerId,
+                        status: .delivered,
+                        nowMillis: nowMillis
+                    )
+                    return saved == .delivered ? .success : .failure
+                }
+                let fields = receivedOrderStatusFields(producerId: producerId, status: status, nowMillis: nowMillis)
+                try await storedDB.document(documentPath).updateData(fields)
                 return .success
             } catch {
                 lastFailure = receivedOrderStatusWriteResult(from: error)
@@ -101,6 +106,25 @@ extension FirestoreOrdersRepository {
 
         return lastFailure
     }
+}
+
+private func receivedOrderStatusFields(
+    producerId: String,
+    status: ProducerOrderStatus,
+    nowMillis: Int64
+) -> [String: Any] {
+    var fields: [String: Any] = [
+        "producerStatusesByVendor.\(producerId)": status.rawValue,
+        "updatedAt": Timestamp(date: Date(timeIntervalSince1970: TimeInterval(nowMillis) / 1_000))
+    ]
+    if status == .delivered {
+        // A delivery does not change the legacy status or the vendor it was attributed to.
+        fields["producerStatusDeliveryUpdatedBy"] = producerId
+    } else {
+        fields["producerStatus"] = status.rawValue
+        fields["producerStatusUpdatedBy"] = producerId
+    }
+    return fields
 }
 
 private func receivedOrderlineReadTargets(firestorePath: ReguertaFirestorePath) -> [String] {
@@ -207,39 +231,66 @@ extension FirestoreOrdersRepository {
             .map(\.key)
         guard !unreadOrderIds.isEmpty else { return statusesByOrderId }
 
-        let markedAsRead = await markReceivedOrdersAsRead(
-            orderIds: unreadOrderIds,
-            producerId: producerId,
-            environment: environment
-        )
-        guard !markedAsRead.isEmpty else { return statusesByOrderId }
-
+        let ordersPath = ReguertaFirestorePath(environment: environment).collectionPath(.orders)
         var synchronizedStatuses = statusesByOrderId
-        for orderId in markedAsRead {
-            synchronizedStatuses[orderId] = .read
+        for orderId in unreadOrderIds {
+            let status = try? await transactReceivedOrderStatus(
+                documentPath: "\(ordersPath)/\(orderId)",
+                producerId: producerId,
+                status: .read,
+                nowMillis: Int64(Date().timeIntervalSince1970 * 1_000)
+            )
+            if let status {
+                synchronizedStatuses[orderId] = status
+            }
         }
         return synchronizedStatuses
     }
 
-    private func markReceivedOrdersAsRead(
-        orderIds: [String],
+    /// Automatic read preserves newer states. Delivery keeps the provenance of a shared legacy state.
+    private func transactReceivedOrderStatus(
+        documentPath: String,
         producerId: String,
-        environment: ReguertaFirestoreEnvironment
-    ) async -> Set<String> {
-        var updatedOrderIds = Set<String>()
-        for orderId in Array(Set(orderIds)).filter(\.isNotEmpty) {
-            let updateResult = await writeReceivedOrderProducerStatus(
-                orderId: orderId,
-                producerId: producerId,
-                status: .read,
-                environment: environment,
-                nowMillis: Int64(Date().timeIntervalSince1970 * 1_000)
-            )
-            if updateResult == .success {
-                updatedOrderIds.insert(orderId)
-            }
+        status: ProducerOrderStatus,
+        nowMillis: Int64
+    ) async throws -> ProducerOrderStatus? {
+        try Task.checkCancellation()
+        let document = Mutex(storedDB.document(documentPath))
+        return try await withCheckedThrowingContinuation { continuation in
+            storedDB.runTransaction({ transaction, errorPointer in
+                document.withLock { document in
+                    do {
+                        let snapshot = try transaction.getDocument(document)
+                        guard snapshot.exists, let data = snapshot.data() else { return nil }
+                        let currentStatus = receivedOrderStatus(from: data, producerId: producerId)
+                        if status == .read, currentStatus != .unread {
+                            return currentStatus
+                        }
+                        var fields = receivedOrderStatusFields(
+                            producerId: producerId,
+                            status: status,
+                            nowMillis: nowMillis
+                        )
+                        let statusesByVendor = data["producerStatusesByVendor"] as? [String: Any] ?? [:]
+                        if status == .delivered, data["producerStatusUpdatedBy"] as? String == producerId,
+                           !(statusesByVendor[producerId] is String) {
+                            fields["producerStatusLegacyGlobalActor"] = producerId
+                        }
+                        transaction.updateData(fields, forDocument: document)
+                        return status
+                    } catch let error as NSError {
+                        errorPointer?.pointee = error
+                        return nil
+                    }
+                }
+            }, completion: { result, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else {
+                    continuation.resume(returning: result as? ProducerOrderStatus)
+                }
+            })
         }
-        return updatedOrderIds
     }
 }
 
@@ -331,10 +382,20 @@ private func receivedOrdersGeneralTotal(from lines: [ReceivedOrderLineRecord]) -
     }
 }
 
-private func receivedOrderStatus(from data: [String: Any], producerId: String) -> ProducerOrderStatus {
-    if let statusesByVendor = data["producerStatusesByVendor"] as? [String: Any],
-       let statusValue = statusesByVendor[producerId] as? String {
+func receivedOrderStatus(from data: [String: Any], producerId: String) -> ProducerOrderStatus {
+    let statusesByVendor = data["producerStatusesByVendor"] as? [String: Any] ?? [:]
+    if let statusValue = statusesByVendor[producerId] as? String {
         return ProducerOrderStatus.from(statusValue)
+    }
+    return fallbackProducerOrderStatus(from: data, statusesByVendor: statusesByVendor)
+}
+
+/// Returns the fallback for vendors without a scoped status. The compatibility field is generally a
+/// vendor mirror once its writer has a scoped status. A provenance marker preserves an earlier shared state.
+func fallbackProducerOrderStatus(from data: [String: Any], statusesByVendor: [String: Any]) -> ProducerOrderStatus {
+    if let lastWriter = data["producerStatusUpdatedBy"] as? String, statusesByVendor[lastWriter] is String,
+       data["producerStatusLegacyGlobalActor"] as? String != lastWriter {
+        return .unread
     }
     return ProducerOrderStatus.from(data["producerStatus"] as? String)
 }

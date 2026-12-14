@@ -12,6 +12,7 @@ import com.reguerta.user.domain.orders.ReceivedOrdersSnapshot
 import com.reguerta.user.domain.orders.toIsoWeekStartDate
 import com.reguerta.user.domain.orders.toIsoWeekKey
 import com.reguerta.user.domain.shifts.ShiftAssignment
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -38,6 +39,7 @@ data class ReceivedOrdersContext(
     val defaultDeliveryDayOfWeek: DeliveryWeekday? = null,
     val deliveryCalendarOverrides: List<DeliveryCalendarOverride> = emptyList(),
     val nowMillis: Long = 0L,
+    val sessionEpoch: Long = 0L,
 ) {
     val window: ReceivedOrdersWindow
         get() = resolveReceivedOrdersWindow(
@@ -93,15 +95,22 @@ class ReceivedOrdersViewModel(
     val uiState: StateFlow<ReceivedOrdersUiState> = _uiState.asStateFlow()
 
     private var context = ReceivedOrdersContext()
-    private var loadedTaskId: String? = null
+    private var loadedScope: OrdersScope? = null
+    private var loadGeneration = 0L
     private var statusFeedbackGeneration = 0L
+    private var acknowledgedStatusDuringLoad: Pair<String, ReceivedOrderProducerStatus>? = null
+
+    private data class OrdersScope(val producerId: String, val weekKey: String, val sessionEpoch: Long)
+
+    private fun ReceivedOrdersContext.ordersScope(): OrdersScope? {
+        val producerId = producerId?.takeIf(String::isNotBlank) ?: return null
+        val window = window
+        if (!isProducer || !window.isEnabled) return null
+        return OrdersScope(producerId, window.targetWeekKey, sessionEpoch)
+    }
 
     fun appear(context: ReceivedOrdersContext) {
-        if (
-            this.context.producerId != context.producerId ||
-            this.context.isProducer != context.isProducer ||
-            this.context.window != context.window
-        ) {
+        if (this.context.ordersScope() != context.ordersScope()) {
             leaveStatusFeedbackVisit()
         }
         this.context = context
@@ -116,7 +125,6 @@ class ReceivedOrdersViewModel(
 
     fun retry() {
         viewModelScope.launch {
-            loadedTaskId = null
             loadIfNeeded(force = true)
         }
     }
@@ -136,36 +144,41 @@ class ReceivedOrdersViewModel(
     fun updateProducerStatus(orderId: String, status: ReceivedOrderProducerStatus) {
         val state = _uiState.value
         if (state.updatingStatusOrderId != null || state.statusWriteFailure != null) return
-        val producerId = context.producerId?.takeIf(String::isNotBlank) ?: return
-        val window = context.window
+        val scope = context.ordersScope() ?: return
+        if (loadedScope != scope) return
         val currentSnapshot = (state.loadState as? ReceivedOrdersLoadState.Loaded)?.snapshot ?: return
         val group = currentSnapshot.byMemberGroups.firstOrNull { it.orderId == orderId } ?: return
-        if (group.producerStatus == status) return
+        if (status !in group.producerStatus.preparationTargets) return
 
         val feedbackGeneration = statusFeedbackGeneration
         _uiState.update { it.copy(updatingStatusOrderId = orderId) }
         viewModelScope.launch {
-            val result = ordersRepository.updateReceivedOrderProducerStatus(
-                orderId = orderId,
-                producerId = producerId,
-                status = status,
-                nowMillis = nowMillisProvider(),
-            )
+            val result = try {
+                ordersRepository.updateReceivedOrderProducerStatus(
+                    orderId = orderId,
+                    producerId = scope.producerId,
+                    status = status,
+                    nowMillis = nowMillisProvider(),
+                )
+            } catch (cancellation: CancellationException) {
+                _uiState.update { it.copy(updatingStatusOrderId = null) }
+                throw cancellation
+            } catch (_: Exception) {
+                ReceivedOrderStatusWriteResult.FAILURE
+            }
+            val stillShowsSameOrders = scope == context.ordersScope() && scope == loadedScope
+            val succeeded = result == ReceivedOrderStatusWriteResult.SUCCESS
+            if (succeeded && stillShowsSameOrders && _uiState.value.loadState == ReceivedOrdersLoadState.Loading) {
+                acknowledgedStatusDuringLoad = orderId to status
+            }
             _uiState.update { latest ->
                 val loadState = latest.loadState
-                val stillShowsSameOrders = context.isProducer && context.producerId == producerId &&
-                    window.isEnabled && context.window == window
-                val updatedLoadState = if (
-                    result == ReceivedOrderStatusWriteResult.SUCCESS && stillShowsSameOrders &&
-                    loadState is ReceivedOrdersLoadState.Loaded
-                ) {
+                val updatedLoadState = if (succeeded && stillShowsSameOrders && loadState is ReceivedOrdersLoadState.Loaded) {
                     loadState.copy(snapshot = loadState.snapshot.withProducerStatus(orderId, status))
                 } else {
                     loadState
                 }
-                val failure = if (result != ReceivedOrderStatusWriteResult.SUCCESS &&
-                    stillShowsSameOrders && feedbackGeneration == statusFeedbackGeneration
-                ) {
+                val failure = if (!succeeded && stillShowsSameOrders && feedbackGeneration == statusFeedbackGeneration) {
                     ReceivedOrderStatusWriteFailure(status, result)
                 } else null
                 latest.copy(loadState = updatedLoadState, updatingStatusOrderId = null, statusWriteFailure = failure)
@@ -175,8 +188,10 @@ class ReceivedOrdersViewModel(
 
     private suspend fun loadIfNeeded(force: Boolean = false) {
         val window = context.window
-        if (!context.isProducer || !window.isEnabled) {
-            loadedTaskId = null
+        val scope = context.ordersScope()
+        if (scope == null) {
+            loadedScope = null
+            acknowledgedStatusDuringLoad = null
             _uiState.update {
                 it.copy(
                     isProducer = context.isProducer,
@@ -187,9 +202,10 @@ class ReceivedOrdersViewModel(
             }
             return
         }
-        val taskId = "${context.producerId.orEmpty()}|${window.targetWeekKey}"
-        if (!force && loadedTaskId == taskId) return
-        loadedTaskId = taskId
+        if (!force && loadedScope == scope) return
+        loadedScope = scope
+        val generation = ++loadGeneration
+        acknowledgedStatusDuringLoad = null
         _uiState.update {
             it.copy(
                 isProducer = true,
@@ -200,27 +216,35 @@ class ReceivedOrdersViewModel(
         }
         runCatching {
             ordersRepository.receivedOrdersSnapshot(
-                producerId = context.producerId,
-                weekKey = window.targetWeekKey,
+                producerId = scope.producerId,
+                weekKey = scope.weekKey,
                 markUnreadAsRead = true,
             )
         }.fold(
             onSuccess = { snapshot ->
+                if (loadGeneration != generation || context.ordersScope() != scope) return@fold
+                val confirmed = acknowledgedStatusDuringLoad?.let { (orderId, status) ->
+                    snapshot?.withProducerStatus(orderId, status)
+                } ?: snapshot
+                acknowledgedStatusDuringLoad = null
                 _uiState.update {
                     it.copy(
                         loadState = if (
-                            snapshot == null ||
-                            (snapshot.byProductRows.isEmpty() && snapshot.byMemberGroups.isEmpty())
+                            confirmed == null ||
+                            (confirmed.byProductRows.isEmpty() && confirmed.byMemberGroups.isEmpty())
                         ) {
                             ReceivedOrdersLoadState.Empty
                         } else {
-                            ReceivedOrdersLoadState.Loaded(snapshot)
+                            ReceivedOrdersLoadState.Loaded(confirmed)
                         },
                     )
                 }
             },
-            onFailure = {
-                loadedTaskId = null
+            onFailure = { failure ->
+                if (failure is CancellationException) throw failure
+                if (loadGeneration != generation || context.ordersScope() != scope) return@fold
+                loadedScope = null
+                acknowledgedStatusDuringLoad = null
                 _uiState.update { it.copy(loadState = ReceivedOrdersLoadState.Error) }
             },
         )

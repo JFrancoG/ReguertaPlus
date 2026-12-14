@@ -549,11 +549,13 @@
     <string name="received_orders_status_prepared">Preparado</string>
     <string name="received_orders_status_delivered">Entregado</string>
     <string name="received_orders_mark_prepared">Marcar preparado</string>
+    <string name="received_orders_mark_delivered">Marcar entregado</string>
     <string name="received_orders_mark_received">Volver a recibido</string>
     <string name="received_orders_status_update_permission_denied">No tienes permiso para cambiar el estado de este pedido.</string>
     <string name="received_orders_status_update_failed">No se pudo cambiar el estado del pedido. %1$s</string>
     <string name="received_orders_status_update_error_title">Error al guardar</string>
     <string name="received_orders_status_mark_prepared_failed_message">No se pudo marcar el pedido como preparado. %1$s</string>
+    <string name="received_orders_status_mark_delivered_failed_message">No se pudo marcar el pedido como entregado. %1$s</string>
     <string name="received_orders_status_mark_received_failed_message">No se pudo volver a marcar el pedido como recibido. %1$s</string>
     <string name="received_orders_status_update_try_again">Inténtalo de nuevo.</string>
     <string name="received_orders_member_total_format">Total: %1$s</string>

@@ -93,6 +93,7 @@ import com.reguerta.user.R
 import com.reguerta.user.data.firestore.ReguertaFirestoreCollection
 import com.reguerta.user.data.firestore.ReguertaFirestoreEnvironment
 import com.reguerta.user.data.firestore.ReguertaFirestorePath
+import com.reguerta.user.data.orders.readUnscopedProducerStatus
 import com.reguerta.user.data.firestore.ReguertaRuntimeEnvironment
 import com.reguerta.user.domain.access.Member
 import com.reguerta.user.domain.access.isProducer
@@ -2002,10 +2003,10 @@ private suspend fun loadMyOrderProducerStatuses(
         }
         val orderId = resolveUniqueExistingMyOrderId(orderDocuments.keys)
             ?: return@runCatching unreadStatus
-        val snapshot = orderDocuments.getValue(orderId)
+        val payload = orderDocuments.getValue(orderId).data.orEmpty()
         MyOrderProducerStatusSnapshot(
-            byVendor = snapshot.data.orEmpty().readProducerStatusesByVendor(),
-            legacyStatus = MyOrderProducerStatus.fromWireValue(snapshot.getString("producerStatus")),
+            byVendor = payload.readProducerStatusesByVendor(),
+            legacyStatus = MyOrderProducerStatus.fromWireValue(payload.readUnscopedProducerStatus()),
         )
     }.getOrDefault(unreadStatus)
 }

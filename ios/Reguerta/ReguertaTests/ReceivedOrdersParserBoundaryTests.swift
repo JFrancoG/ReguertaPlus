@@ -15,6 +15,78 @@ struct ReceivedOrdersParserBoundaryTests {
         #expect(presentationSource.occurrenceCount(of: declaration) == 0)
     }
 
+    @Test func deliveryIsScopedAcrossProducerAndConsumerReads() {
+        let order: [String: Any] = [
+            "producerStatus": "prepared",
+            "producerStatusUpdatedBy": "vendor_one",
+            "producerStatusesByVendor": ["vendor_one": "delivered", "vendor_three": "read"]
+        ]
+        let consumer = myOrderProducerStatusSnapshot(from: order)
+
+        #expect(receivedOrderStatus(from: order, producerId: "vendor_one") == .delivered)
+        #expect(receivedOrderStatus(from: order, producerId: "vendor_two") == .unread)
+        #expect(receivedOrderStatus(from: order, producerId: "vendor_three") == .read)
+        #expect(consumer.byVendor == ["vendor_one": .delivered, "vendor_three": .read])
+        #expect(consumer.legacyStatus == .unread)
+    }
+
+    @Test func scopedDeliveryPreservesLegacyPreparationForOtherVendors() {
+        let order: [String: Any] = [
+            "producerStatus": "prepared",
+            "producerStatusUpdatedBy": "administrator",
+            "producerStatusDeliveryUpdatedBy": "vendor_one",
+            "producerStatusesByVendor": ["vendor_one": "delivered"]
+        ]
+        let consumer = myOrderProducerStatusSnapshot(from: order)
+
+        #expect(receivedOrderStatus(from: order, producerId: "vendor_one") == .delivered)
+        #expect(receivedOrderStatus(from: order, producerId: "vendor_two") == .prepared)
+        #expect(consumer.byVendor == ["vendor_one": .delivered])
+        #expect(consumer.legacyStatus == .prepared)
+    }
+
+    @Test func producerWhoWroteTheLegacyGlobalStatusCanDeliverTheirOwnShare() {
+        let order: [String: Any] = [
+            "producerStatus": "prepared",
+            "producerStatusUpdatedBy": "vendor_one",
+            "producerStatusDeliveryUpdatedBy": "vendor_one",
+            "producerStatusLegacyGlobalActor": "vendor_one",
+            "producerStatusesByVendor": ["vendor_one": "delivered", "vendor_three": "read"]
+        ]
+        let consumer = myOrderProducerStatusSnapshot(from: order)
+
+        #expect(receivedOrderStatus(from: order, producerId: "vendor_one") == .delivered)
+        #expect(receivedOrderStatus(from: order, producerId: "vendor_two") == .prepared)
+        #expect(receivedOrderStatus(from: order, producerId: "vendor_three") == .read)
+        #expect(consumer.byVendor == ["vendor_one": .delivered, "vendor_three": .read])
+        #expect(consumer.legacyStatus == .prepared)
+    }
+
+    @Test func consumerKeepsUnreadForMalformedExplicitScopedStatus() {
+        let order: [String: Any] = [
+            "producerStatus": "prepared",
+            "producerStatusesByVendor": ["vendor_one": NSNull()]
+        ]
+        let consumer = myOrderProducerStatusSnapshot(from: order)
+
+        #expect(consumer.byVendor == ["vendor_one": .unread])
+        #expect(consumer.legacyStatus == .prepared)
+    }
+
+    @Test func genuinelyLegacyProducerStatusRemainsReadable() {
+        let order: [String: Any] = [
+            "producerStatus": "delivered",
+            "producerStatusUpdatedBy": "administrator",
+            "producerStatusesByVendor": ["vendor_one": "prepared"]
+        ]
+        let consumer = myOrderProducerStatusSnapshot(from: order)
+
+        #expect(receivedOrderStatus(from: order, producerId: "vendor_one") == .prepared)
+        #expect(receivedOrderStatus(from: order, producerId: "vendor_two") == .delivered)
+        #expect(consumer.byVendor == ["vendor_one": .prepared])
+        #expect(consumer.legacyStatus == .delivered)
+    }
+
     @Test func parserPreservesFirestoreNormalizationAndFallbacks() throws {
         let record = try #require(receivedOrderLineRecord(
             from: [

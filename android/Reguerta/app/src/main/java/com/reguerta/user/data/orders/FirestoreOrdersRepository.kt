@@ -145,17 +145,11 @@ class FirestoreOrdersRepository(
                 .keys
                 .toList()
             if (unreadOrderIds.isNotEmpty()) {
-                val markedAsRead = markReceivedOrdersAsRead(
+                val refreshedStatuses = refreshUnreadOrderStatuses(
                     orderIds = unreadOrderIds,
                     producerId = resolvedProducerId,
                 )
-                if (markedAsRead.isNotEmpty()) {
-                    statusesByOrderId = statusesByOrderId.toMutableMap().apply {
-                        markedAsRead.forEach { orderId ->
-                            this[orderId] = ReceivedOrderProducerStatus.READ
-                        }
-                    }
-                }
+                statusesByOrderId = statusesByOrderId + refreshedStatuses
             }
         }
         buildReceivedOrdersSnapshot(lines, statusesByOrderId)
@@ -170,16 +164,19 @@ class FirestoreOrdersRepository(
         var lastFailure = ReceivedOrderStatusWriteResult.FAILURE
         try {
             val orderReference = firestore.document("$ordersPath/$orderId")
-            Tasks.await(
-                orderReference.update(
-                    mapOf(
-                        "producerStatus" to status.wireValue,
-                        "producerStatusesByVendor.$producerId" to status.wireValue,
-                        "producerStatusUpdatedBy" to producerId,
-                        "updatedAt" to Timestamp(Date(nowMillis)),
-                    ),
-                ),
-            )
+            val timestamp = Timestamp(Date(nowMillis))
+            if (status == ReceivedOrderProducerStatus.DELIVERED) {
+                Tasks.await(
+                    firestore.runTransaction { transaction ->
+                        val existingOrder = transaction.get(orderReference).data.orEmpty()
+                        val fields = producerStatusUpdateFields(producerId, status, timestamp, existingOrder)
+                        transaction.update(orderReference, fields)
+                    },
+                )
+            } else {
+                val fields = producerStatusUpdateFields(producerId, status, timestamp)
+                Tasks.await(orderReference.update(fields))
+            }
             return@withContext ReceivedOrderStatusWriteResult.SUCCESS
         } catch (throwable: Throwable) {
             lastFailure = throwable.toReceivedOrderStatusWriteResult()
@@ -284,26 +281,56 @@ class FirestoreOrdersRepository(
         return statusesByOrderId
     }
 
-    private fun markReceivedOrdersAsRead(
+    private fun refreshUnreadOrderStatuses(
         orderIds: List<String>,
         producerId: String,
-    ): Set<String> {
-        val updatedOrderIds = linkedSetOf<String>()
+    ): Map<String, ReceivedOrderProducerStatus> = buildMap {
         orderIds.distinct().forEach { orderId ->
             val orderReference = firestore.document("$ordersPath/$orderId")
-            Tasks.await(
-                orderReference.update(
-                    mapOf(
-                        "producerStatus" to ReceivedOrderProducerStatus.READ.wireValue,
-                        "producerStatusesByVendor.$producerId" to ReceivedOrderProducerStatus.READ.wireValue,
-                        "producerStatusUpdatedBy" to producerId,
-                        "updatedAt" to Timestamp(Date()),
-                    ),
-                ),
-            )
-            updatedOrderIds += orderId
+            val refreshedStatus = runCatching {
+                Tasks.await(
+                    firestore.runTransaction { transaction ->
+                        val payload = transaction.get(orderReference).data ?: return@runTransaction null
+                        val currentStatus = payload.readProducerStatusForVendor(producerId)
+                        // A newer preparation or delivery on another device must survive automatic read marking.
+                        if (currentStatus == ReceivedOrderProducerStatus.UNREAD) {
+                            val readStatus = ReceivedOrderProducerStatus.READ
+                            val fields = producerStatusUpdateFields(producerId, readStatus, Timestamp.now())
+                            transaction.update(orderReference, fields)
+                            readStatus
+                        } else {
+                            currentStatus
+                        }
+                    },
+                )
+            }.getOrNull()
+            if (refreshedStatus != null) {
+                put(orderId, refreshedStatus)
+            }
         }
-        return updatedOrderIds
+    }
+}
+
+internal fun producerStatusUpdateFields(
+    producerId: String,
+    status: ReceivedOrderProducerStatus,
+    timestamp: Timestamp,
+    existingOrder: Map<String, Any> = emptyMap(),
+): Map<String, Any> = buildMap {
+    put("producerStatusesByVendor.$producerId", status.wireValue)
+    put("updatedAt", timestamp)
+    if (status == ReceivedOrderProducerStatus.DELIVERED) {
+        // Keep the legacy state and its original writer together so other vendors retain their fallback.
+        put("producerStatusDeliveryUpdatedBy", producerId)
+        if (
+            existingOrder["producerStatusUpdatedBy"] == producerId &&
+            existingOrder.scopedProducerStatus(producerId) == null
+        ) {
+            put("producerStatusLegacyGlobalActor", producerId)
+        }
+    } else {
+        put("producerStatus", status.wireValue)
+        put("producerStatusUpdatedBy", producerId)
     }
 }
 
@@ -443,14 +470,24 @@ private fun buildReceivedOrdersSnapshot(
     )
 }
 
-private fun Map<String, Any>.readProducerStatusForVendor(producerId: String): ReceivedOrderProducerStatus {
-    val statusesByVendor = this["producerStatusesByVendor"] as? Map<*, *>
-    val vendorValue = statusesByVendor?.get(producerId) as? String
-    if (!vendorValue.isNullOrBlank()) {
-        return ReceivedOrderProducerStatus.fromWireValue(vendorValue)
-    }
-    return ReceivedOrderProducerStatus.fromWireValue(this["producerStatus"] as? String)
+internal fun Map<String, Any>.readProducerStatusForVendor(producerId: String): ReceivedOrderProducerStatus {
+    return ReceivedOrderProducerStatus.fromWireValue(scopedProducerStatus(producerId) ?: readUnscopedProducerStatus())
 }
+
+internal fun Map<String, Any>.readUnscopedProducerStatus(): String? {
+    val lastWriter = this["producerStatusUpdatedBy"] as? String
+    // A legacy field written by a scoped producer is a mirror of that producer, not an order-wide status.
+    val isScopedMirror = lastWriter != null && scopedProducerStatus(lastWriter) != null &&
+        this["producerStatusLegacyGlobalActor"] != lastWriter
+    return if (isScopedMirror) {
+        null
+    } else {
+        this["producerStatus"] as? String
+    }
+}
+
+private fun Map<String, Any>.scopedProducerStatus(producerId: String): String? =
+    (this["producerStatusesByVendor"] as? Map<*, *>)?.get(producerId) as? String
 
 private fun receivedOrderLineRecord(
     payload: Map<String, Any>,
