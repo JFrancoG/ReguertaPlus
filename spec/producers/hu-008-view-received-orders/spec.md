@@ -31,6 +31,7 @@ As a producer I want to review received orders by product and by member so that 
 ## Acceptance criteria
 
 - During enabled period, tabs by product and by member are visible.
+- The product card places the image near the leading edge and the quantity near the trailing edge. The amount can move below the description with accessibility text sizes.
 - Outside enabled period, access appears disabled.
 - Member tab may be built from producer-scoped `orderlines`, grouped by `consumerDisplayName`, without requiring a separate `orders` primary list fetch.
 

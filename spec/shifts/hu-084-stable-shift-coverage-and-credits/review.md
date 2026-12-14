@@ -1,5 +1,11 @@
 # HU-084 provisional review
 
+## Producer order cards and tabs
+
+In **Por producto**, the iOS preparation and history cards keep the photo on the leading edge and the quantity on the trailing edge, with more room for the name and packaging. With accessibility text sizes the quantity moves below the description. Android uses the same compact tabs in preparation and history, with 48 dp touch targets, and shows the bundled basket when a historical product has no photo. Historical cards use the palette’s green secondary surface and a uniform border. The existing labels, quantities, totals and read-only history behavior are preserved.
+
+Local validation. On Android API 35, 607 unit and 45 instrumented tests passed, including both focused history tab checks at standard and 200% text. Five optional tests were skipped. SwiftLint and 999 unit tests passed on iPhone 17 with iOS 26.5, with one optional unit test skipped. The focused UI probes preserve the selected week and its quantities and totals.
+
 ## Personal order summary cards
 
 In **Mi pedido** and **Mi pedido de la semana**, the personal summary card uses the palette’s green secondary surface. Each row keeps the product and packaging together and aligns the purchased quantity above the line price. With limited space, the amounts move below the description. **1 ud.** is localized for singular unit packaging, and weights and totals retain their existing values.

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -21,6 +22,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -46,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -136,9 +141,10 @@ private fun ReceivedOrdersContent(
                 fontWeight = FontWeight.SemiBold,
             )
 
-            ReceivedOrdersRouteTabSelector(
-                selectedTab = state.selectedTab,
-                onSelect = onSelectTab,
+            ReceivedOrdersTabs(
+                isProductSelected = state.selectedTab == ReceivedOrdersRouteTab.BY_PRODUCT,
+                onSelectProducts = { onSelectTab(ReceivedOrdersRouteTab.BY_PRODUCT) },
+                onSelectMembers = { onSelectTab(ReceivedOrdersRouteTab.BY_MEMBER) },
             )
 
             state.statusWriteFeedback?.let { feedback ->
@@ -253,31 +259,42 @@ private fun ReceivedOrdersWindowClosedCard() {
     }
 }
 
+private val ReceivedOrdersTabVerticalTouchInset = 10.dp
+
 @Composable
-private fun ReceivedOrdersRouteTabSelector(
-    selectedTab: ReceivedOrdersRouteTab,
-    onSelect: (ReceivedOrdersRouteTab) -> Unit,
+internal fun ReceivedOrdersTabs(
+    isProductSelected: Boolean,
+    onSelectProducts: () -> Unit,
+    onSelectMembers: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(999.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        ReceivedOrdersRouteTabButton(
-            label = stringResource(R.string.received_orders_tab_by_product),
-            selected = selectedTab == ReceivedOrdersRouteTab.BY_PRODUCT,
-            onClick = { onSelect(ReceivedOrdersRouteTab.BY_PRODUCT) },
-            modifier = Modifier.weight(1f),
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(vertical = ReceivedOrdersTabVerticalTouchInset)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f), CircleShape),
         )
-        ReceivedOrdersRouteTabButton(
-            label = stringResource(R.string.received_orders_tab_by_member),
-            selected = selectedTab == ReceivedOrdersRouteTab.BY_MEMBER,
-            onClick = { onSelect(ReceivedOrdersRouteTab.BY_MEMBER) },
-            modifier = Modifier.weight(1f),
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp)
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ReceivedOrdersRouteTabButton(
+                label = stringResource(R.string.received_orders_tab_by_product),
+                selected = isProductSelected,
+                onClick = onSelectProducts,
+                modifier = Modifier.weight(1f),
+            )
+            ReceivedOrdersRouteTabButton(
+                label = stringResource(R.string.received_orders_tab_by_member),
+                selected = !isProductSelected,
+                onClick = onSelectMembers,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
@@ -288,19 +305,29 @@ private fun ReceivedOrdersRouteTabButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    TextButton(
+    Box(
         modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) MaterialTheme.colorScheme.surface else Color.Transparent),
-        onClick = onClick,
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .padding(vertical = ReceivedOrdersTabVerticalTouchInset + 2.dp)
+                    .background(MaterialTheme.colorScheme.surface, CircleShape),
+            )
+        }
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = ReceivedOrdersTabVerticalTouchInset + 4.dp),
         )
     }
 }
@@ -385,12 +412,16 @@ private fun ReceivedOrdersSummaryList(
 }
 
 @Composable
+internal fun receivedOrdersCardBackground(): Color =
+    MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+
+@Composable
 private fun ReceivedOrdersProductCard(row: ReceivedOrdersProductRow) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+            containerColor = receivedOrdersCardBackground(),
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
@@ -488,7 +519,7 @@ private fun ReceivedOrdersMemberCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+            containerColor = receivedOrdersCardBackground(),
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {

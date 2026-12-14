@@ -48,6 +48,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- 2026-12-14 | 🐛 fix(orders): align producer order cards and tabs
+
 - 2026-12-14 | 🐛 fix(orders): align personal order summary cards
 
 - 2026-12-14 | 🐛 fix(orders): polish the shared order week selector

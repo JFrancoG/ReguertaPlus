@@ -33,6 +33,7 @@
 - [x] Check connected Android test availability.
 - [x] Match the empty and failed-read cards on both apps and retry the selected week. [History status card review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#received-order-history-status-cards--avisos-del-histórico-de-pedidos-recibidos).
 - [x] Share the week picker and keep the selected range legible at enlarged text sizes. [Picker review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-order-history-week-selector).
+- [x] Align the compact tabs, product image fallback, and card surfaces with the preparation route. [Producer card review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#producer-order-cards-and-tabs).
 
 ## 6. Documentation
 - [x] Update issue mirror with implementation notes and validation evidence.

@@ -9,6 +9,9 @@ struct ReceivedOrdersSummaryContent: View {
     let onSelectStatus: (String, ProducerOrderStatus) -> Void
 
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .body) private var productDescriptionIdealWidth: CGFloat = 120
+    @ScaledMetric(relativeTo: .caption) private var productQuantityMaximumWidth: CGFloat = 72
 
     private var presentationLocale: Locale {
         reguertaPresentationLocale(fallback: locale)
@@ -85,9 +88,15 @@ extension ReceivedOrdersSummaryContent {
 
     @ViewBuilder func productCard(_ row: ReceivedOrdersProductRow) -> some View {
         reguertaListItemCard {
-            ViewThatFits(in: .horizontal) {
-                wideProductSummary(row)
-                compactProductSummary(row)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    compactProductSummary(row)
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        wideProductSummary(row)
+                        compactProductSummary(row)
+                    }
+                }
             }
             .padding(.vertical, tokens.spacing.sm)
             .padding(.horizontal, tokens.spacing.sm)
@@ -95,20 +104,19 @@ extension ReceivedOrdersSummaryContent {
     }
 
     func wideProductSummary(_ row: ReceivedOrdersProductRow) -> some View {
-        HStack(alignment: .center, spacing: 0) {
+        HStack(alignment: .center, spacing: tokens.spacing.xs) {
             receivedOrdersProductImage(urlString: row.productImageUrl)
-                .frame(width: OrderAdaptiveLayoutMetrics.summaryProductColumnWidth)
 
-            verticalDivider(height: OrderAdaptiveLayoutMetrics.largeDividerHeight)
+            verticalDivider(height: OrderAdaptiveLayoutMetrics.compactProductImageSize)
 
             productDescription(row)
-                .frame(maxWidth: .infinity)
-                .padding(.horizontal, tokens.spacing.sm)
+                .frame(idealWidth: productDescriptionIdealWidth, maxWidth: .infinity)
 
-            verticalDivider(height: OrderAdaptiveLayoutMetrics.largeDividerHeight)
+            verticalDivider(height: OrderAdaptiveLayoutMetrics.compactProductImageSize)
 
             productQuantity(row)
-                .frame(width: OrderAdaptiveLayoutMetrics.summaryTotalQuantityColumnWidth)
+                .frame(maxWidth: productQuantityMaximumWidth)
+                .fixedSize(horizontal: true, vertical: false)
         }
     }
 
@@ -130,13 +138,12 @@ extension ReceivedOrdersSummaryContent {
                 .font(receivedOrdersProductNameFont)
                 .foregroundStyle(tokens.colors.actionPrimary)
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
             Text(row.packagingLine)
                 .font(receivedOrdersSmallDetailFont)
                 .foregroundStyle(tokens.colors.textSecondary)
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     func productQuantity(_ row: ReceivedOrdersProductRow) -> some View {

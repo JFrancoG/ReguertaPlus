@@ -2,7 +2,7 @@ package com.reguerta.user.presentation.orders
 
 import com.reguerta.user.presentation.formatting.toEuroCurrencyText
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,17 +18,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,9 +32,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -139,9 +135,10 @@ private fun ReceivedOrdersHistoryContent(
                 onOpenPicker = onOpenPicker,
             )
 
-            ReceivedOrdersHistoryTabSelector(
-                selectedTab = state.selectedTab,
-                onSelect = onSelectTab,
+            ReceivedOrdersTabs(
+                isProductSelected = state.selectedTab == ReceivedOrdersHistoryTab.BY_PRODUCT,
+                onSelectProducts = { onSelectTab(ReceivedOrdersHistoryTab.BY_PRODUCT) },
+                onSelectMembers = { onSelectTab(ReceivedOrdersHistoryTab.BY_MEMBER) },
             )
 
             when (val loadState = state.loadState) {
@@ -191,58 +188,6 @@ private fun ReceivedOrdersHistoryContent(
             onSelectionChange = onPickerSelection,
             onCancel = onDismissPicker,
             onDone = onCommitPicker,
-        )
-    }
-}
-
-@Composable
-private fun ReceivedOrdersHistoryTabSelector(
-    selectedTab: ReceivedOrdersHistoryTab,
-    onSelect: (ReceivedOrdersHistoryTab) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(999.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        ReceivedOrdersHistoryTabButton(
-            label = stringResource(R.string.received_orders_tab_by_product),
-            selected = selectedTab == ReceivedOrdersHistoryTab.BY_PRODUCT,
-            onClick = { onSelect(ReceivedOrdersHistoryTab.BY_PRODUCT) },
-            modifier = Modifier.weight(1f),
-        )
-        ReceivedOrdersHistoryTabButton(
-            label = stringResource(R.string.received_orders_tab_by_member),
-            selected = selectedTab == ReceivedOrdersHistoryTab.BY_MEMBER,
-            onClick = { onSelect(ReceivedOrdersHistoryTab.BY_MEMBER) },
-            modifier = Modifier.weight(1f),
-        )
-    }
-}
-
-@Composable
-private fun ReceivedOrdersHistoryTabButton(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    TextButton(
-        modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) MaterialTheme.colorScheme.surface else Color.Transparent),
-        onClick = onClick,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -300,7 +245,10 @@ private fun ReceivedOrdersHistorySummaryList(
 
 @Composable
 private fun ReceivedOrdersHistoryProductCard(row: ReceivedOrdersProductRow) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = receivedOrdersCardBackground()),
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -308,29 +256,22 @@ private fun ReceivedOrdersHistoryProductCard(row: ReceivedOrdersProductRow) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            val imageModifier = Modifier
+                .size(64.dp)
+                .clip(RoundedCornerShape(12.dp))
             if (!row.productImageUrl.isNullOrBlank()) {
                 AsyncImage(
                     model = row.productImageUrl,
                     contentDescription = row.productName,
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(12.dp)),
+                    modifier = imageModifier,
                     contentScale = ContentScale.Crop,
                 )
             } else {
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Image,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+                Image(
+                    painter = painterResource(R.drawable.product_no_available),
+                    contentDescription = null,
+                    modifier = imageModifier,
+                )
             }
 
             Column(
@@ -368,11 +309,10 @@ private fun ReceivedOrdersHistoryProductCard(row: ReceivedOrdersProductRow) {
 
 @Composable
 private fun ReceivedOrdersHistoryMemberCard(group: ReceivedOrdersMemberGroup) {
-    val palette = group.producerStatus.historyStatusPalette()
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = palette.containerColor),
-        border = BorderStroke(width = 1.dp, color = palette.borderColor),
+        colors = CardDefaults.cardColors(containerColor = receivedOrdersCardBackground()),
+        border = BorderStroke(width = 1.dp, color = MaterialTheme.colorScheme.outline.copy(alpha = 0.34f)),
     ) {
         Column(
             modifier = Modifier
@@ -520,11 +460,6 @@ private fun ReceivedOrdersHistoryTotalBar(
     }
 }
 
-private data class ReceivedOrdersHistoryStatusPalette(
-    val containerColor: Color,
-    val borderColor: Color,
-)
-
 @Composable
 private fun ReceivedOrderProducerStatus.historyStatusLabel(): String =
     when (this) {
@@ -533,32 +468,6 @@ private fun ReceivedOrderProducerStatus.historyStatusLabel(): String =
         ReceivedOrderProducerStatus.PREPARED -> stringResource(R.string.received_orders_status_prepared)
         ReceivedOrderProducerStatus.DELIVERED -> stringResource(R.string.received_orders_status_delivered)
     }
-
-@Composable
-private fun ReceivedOrderProducerStatus.historyStatusPalette(): ReceivedOrdersHistoryStatusPalette {
-    val colors = MaterialTheme.colorScheme
-    return when (this) {
-        ReceivedOrderProducerStatus.UNREAD -> ReceivedOrdersHistoryStatusPalette(
-            containerColor = colors.surfaceVariant.copy(alpha = 0.38f),
-            borderColor = colors.outline.copy(alpha = 0.34f),
-        )
-
-        ReceivedOrderProducerStatus.READ -> ReceivedOrdersHistoryStatusPalette(
-            containerColor = colors.surfaceVariant.copy(alpha = 0.38f),
-            borderColor = colors.outline.copy(alpha = 0.34f),
-        )
-
-        ReceivedOrderProducerStatus.PREPARED -> ReceivedOrdersHistoryStatusPalette(
-            containerColor = Color(0xFFFFF2D7),
-            borderColor = Color(0xFFDCA74E),
-        )
-
-        ReceivedOrderProducerStatus.DELIVERED -> ReceivedOrdersHistoryStatusPalette(
-            containerColor = Color(0xFFE6F6E7),
-            borderColor = Color(0xFF74A56F),
-        )
-    }
-}
 
 private fun Double.toReceivedOrdersHistoryDecimal(): String {
     if (this % 1.0 == 0.0) {
