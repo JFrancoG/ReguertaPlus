@@ -80,10 +80,6 @@ extension AccessRootViewModel {
         sharedProfileTitleOverride = title
     }
 
-    func setMyOrdersHistoryTitleOverride(_ title: String?) {
-        myOrdersHistoryTitleOverride = title
-    }
-
     func setReceivedOrdersHistoryTitleOverride(_ title: String?) {
         receivedOrdersHistoryTitleOverride = title
     }
@@ -349,7 +345,7 @@ private extension AccessRootViewModel {
         case .receivedOrders:
             return l10n(AccessL10nKey.receivedOrdersTitle)
         case .myOrders:
-            return myOrdersHistoryTitleOverride ?? myOrdersHistoryViewModel.selectedWeek?.orderTitle ?? "Pedido"
+            return l10n(AccessL10nKey.orderHistoryTitle)
         case .receivedOrdersHistory:
             return receivedOrdersHistoryTitleOverride
                 ?? l10n(AccessL10nKey.receivedOrdersHistoryTitle)

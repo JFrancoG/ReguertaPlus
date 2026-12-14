@@ -497,7 +497,7 @@
     <string name="my_order_previous_empty">No order was registered last week</string>
     <string name="my_order_previous_error">We could not load your previous-week order.</string>
     <string name="my_order_previous_retry">Retry</string>
-    <string name="my_orders_history_title_fallback">Order</string>
+    <string name="my_orders_history_title">My order for the week</string>
     <string name="my_orders_history_week_fallback">Week</string>
     <string name="my_orders_history_week_label">Week</string>
     <string name="my_orders_history_week_short_label">Wk</string>

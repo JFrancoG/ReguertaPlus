@@ -23,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -168,8 +167,13 @@ private fun MyOrdersHistoryContent(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            selectedWeekPresentation?.orderTitle?.let { orderTitle ->
-                ReguertaScreenTitle(title = orderTitle)
+            ReguertaScreenTitle(title = stringResource(R.string.my_orders_history_title))
+            selectedWeekPresentation?.let { week ->
+                Text(
+                    text = week.rangeLabel,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             OrderHistoryWeekHeader(
                 selectedWeek = selectedWeekPresentation,
@@ -186,9 +190,14 @@ private fun MyOrdersHistoryContent(
                     modifier = Modifier.weight(1f),
                 )
 
-                MyOrdersHistoryLoadState.Empty -> OrderHistoryEmptyState()
+                MyOrdersHistoryLoadState.Empty -> MyOrderNotice(
+                    message = stringResource(R.string.my_orders_history_empty),
+                )
 
-                MyOrdersHistoryLoadState.Error -> OrderHistoryErrorCard(onRetry = onRetry)
+                MyOrdersHistoryLoadState.Error -> MyOrderRetryNotice(
+                    message = stringResource(R.string.my_orders_history_error),
+                    onRetry = onRetry,
+                )
 
                 is MyOrdersHistoryLoadState.Loaded -> OrderSummaryList(
                     snapshot = loadState.snapshot,
@@ -326,40 +335,6 @@ private fun OrderHistoryLoadingIndicator(modifier: Modifier = Modifier) {
         contentAlignment = Alignment.Center,
     ) {
         CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.4.dp)
-    }
-}
-
-@Composable
-private fun OrderHistoryEmptyState() {
-    Text(
-        text = stringResource(R.string.my_orders_history_empty),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.error,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 24.dp),
-    )
-}
-
-@Composable
-private fun OrderHistoryErrorCard(onRetry: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.my_orders_history_error),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            TextButton(onClick = onRetry) {
-                Text(text = stringResource(R.string.my_order_previous_retry))
-            }
-        }
     }
 }
 

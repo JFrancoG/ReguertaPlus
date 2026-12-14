@@ -497,7 +497,7 @@
     <string name="my_order_previous_empty">No hay ningún pedido registrado la semana pasada</string>
     <string name="my_order_previous_error">No se pudo cargar tu pedido de la semana anterior.</string>
     <string name="my_order_previous_retry">Reintentar</string>
-    <string name="my_orders_history_title_fallback">Pedido</string>
+    <string name="my_orders_history_title">Mi pedido de la semana</string>
     <string name="my_orders_history_week_fallback">Semana</string>
     <string name="my_orders_history_week_label">Semana</string>
     <string name="my_orders_history_week_short_label">Sem</string>

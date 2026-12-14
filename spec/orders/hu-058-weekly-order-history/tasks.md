@@ -27,6 +27,7 @@
 - [x] Run Android unit tests and lint.
 - [x] Run iOS xcodebuild tests.
 - [x] Check connected Android test availability.
+- [x] Keep the selected week visible below **Mi pedido de la semana** and match the empty and failed-read cards on both apps. [Personal history review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#personal-order-history-notices--avisos-de-mi-pedido-semanal).
 
 ## 6. Documentation
 - [x] Update issue mirror with implementation notes and validation evidence.

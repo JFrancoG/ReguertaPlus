@@ -19,7 +19,7 @@ As a member I want to navigate my personal order history by week so that I can r
 ### In Scope
 - Replace the `Todos mis pedidos` / `Ver mis pedidos` placeholder with a weekly personal order history.
 - Select the previous ISO week by default in Europe/Madrid, regardless of the current weekday.
-- Show the selected ISO week in the shell title as `Pedido dd MMM - dd MMM`.
+- Show `Mi pedido de la semana` as the title and the selected ISO week date range underneath.
 - Show the week selector as `< aaaa Semana xx >`.
 - Navigate by prominent previous/next buttons and a wheel picker; horizontal swipe is intentionally disabled until it can ship with a clear animation.
 - Bound navigation by the member's first and last real order week, while showing empty states for missing intermediate weeks.
@@ -38,7 +38,7 @@ As a member I want to navigate my personal order history by week so that I can r
 ## Acceptance criteria
 
 - Opening the route selects the previous ISO week in Europe/Madrid.
-- The shell title uses Monday-Sunday ISO ranges and the selector uses the ISO week year/number.
+- The dates below the title use Monday-Sunday ISO ranges and the selector uses the ISO week year and number.
 - Previous/next controls are disabled at the first/last available generated week.
 - The picker lists every ISO week between the first and last real order week using `dd MMM - dd MMM · aaaa Sem xx`, with the year/week text visually smaller than the day/month range where the platform picker supports rich row typography.
 - Weeks without an order show an empty state for that selected week.

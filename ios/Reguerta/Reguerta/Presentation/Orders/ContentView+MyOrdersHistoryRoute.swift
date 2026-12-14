@@ -4,66 +4,36 @@ struct MyOrdersHistoryRouteView: View {
     let tokens: ReguertaDesignTokens
     let viewModel: MyOrdersHistoryRouteViewModel
     let context: MyOrdersHistoryRouteContext
-    let onTitleChanged: (String?) -> Void
 
     @Environment(\.locale) private var locale
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var presentationLocale: Locale {
         reguertaPresentationLocale(fallback: locale)
     }
 
-    private var selectedWeekPresentation: OrderHistoryWeekPresentation? {
-        viewModel.selectedWeek.map {
-            orderHistoryWeekPresentation(
-                $0,
-                locale: presentationLocale,
-                weekLabel: l10n(AccessL10nKey.orderHistoryWeek),
-                shortWeekLabel: l10n(AccessL10nKey.orderHistoryWeekShort),
-                orderLabel: l10n(AccessL10nKey.orderHistoryOrder)
-            )
-        }
+    private var selectedWeekRange: String? {
+        guard let week = viewModel.selectedWeek else { return nil }
+        return orderHistoryWeekOption(weekKey: week.weekKey, locale: presentationLocale)?.rangeLabel ?? week.rangeLabel
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: tokens.spacing.md) {
-            OrderHistoryWeekHeader(
-                tokens: tokens,
-                selectedWeek: viewModel.selectedWeek,
-                canGoPrevious: viewModel.canGoPrevious,
-                canGoNext: viewModel.canGoNext,
-                onPrevious: {
-                    Task { await viewModel.selectPreviousWeek() }
-                },
-                onNext: {
-                    Task { await viewModel.selectNextWeek() }
-                },
-                onPickWeek: viewModel.presentWeekPicker
-            )
-
-            routeContent
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !viewModel.isWeekPickerPresented, case .loaded(let snapshot) = viewModel.loadState {
-                OrderSummaryTotalBar(
-                    tokens: tokens,
-                    text: l10n(
-                        AccessL10nKey.orderHistoryOrderTotalFormat,
-                        snapshot.total.euroCurrencyText(locale: presentationLocale)
-                    )
-                )
-                .accessibilityIdentifier("myOrdersHistory.totalBar")
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                ScrollView {
+                    historyContent
+                    orderTotalBar
+                }
+            } else {
+                historyContent
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
+                        orderTotalBar
+                    }
             }
         }
         .task(id: context.identity) {
             await viewModel.appear(context: context)
-            onTitleChanged(selectedWeekPresentation?.orderTitle)
-        }
-        .onChange(of: selectedWeekPresentation?.orderTitle) { _, title in
-            onTitleChanged(title)
-        }
-        .onDisappear {
-            onTitleChanged(nil)
         }
         .sheet(
             isPresented: Binding(
@@ -94,6 +64,46 @@ struct MyOrdersHistoryRouteView: View {
         }
     }
 
+    private var historyContent: some View {
+        VStack(alignment: .leading, spacing: tokens.spacing.md) {
+            if let selectedWeekRange {
+                Text(selectedWeekRange)
+                    .font(tokens.typography.bodySecondary)
+                    .foregroundStyle(tokens.colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("orderHistory.weekRange")
+            }
+            OrderHistoryWeekHeader(
+                tokens: tokens,
+                selectedWeek: viewModel.selectedWeek,
+                canGoPrevious: viewModel.canGoPrevious,
+                canGoNext: viewModel.canGoNext,
+                onPrevious: {
+                    Task { await viewModel.selectPreviousWeek() }
+                },
+                onNext: {
+                    Task { await viewModel.selectNextWeek() }
+                },
+                onPickWeek: viewModel.presentWeekPicker
+            )
+            routeContent
+        }
+    }
+
+    @ViewBuilder
+    private var orderTotalBar: some View {
+        if !viewModel.isWeekPickerPresented, case .loaded(let snapshot) = viewModel.loadState {
+            OrderSummaryTotalBar(
+                tokens: tokens,
+                text: l10n(
+                    AccessL10nKey.orderHistoryOrderTotalFormat,
+                    snapshot.total.euroCurrencyText(locale: presentationLocale)
+                )
+            )
+            .accessibilityIdentifier("myOrdersHistory.totalBar")
+        }
+    }
+
     @ViewBuilder
     private var routeContent: some View {
         switch viewModel.loadState {
@@ -104,38 +114,31 @@ struct MyOrdersHistoryRouteView: View {
                 .accessibilityIdentifier("myOrdersHistory.loadingIndicator")
 
         case .empty:
-            Text(l10n(AccessL10nKey.orderHistoryEmpty))
-                .font(tokens.typography.body)
-                .foregroundStyle(tokens.colors.feedbackError)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.horizontal, tokens.spacing.lg)
-                .padding(.vertical, tokens.spacing.xl)
+            reguertaCard {
+                Text(l10n(AccessL10nKey.orderHistoryEmpty))
+                    .font(tokens.typography.bodySecondary)
+                    .foregroundStyle(tokens.colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
         case .error:
-            reguertaCard {
-                VStack(alignment: .leading, spacing: tokens.spacing.sm) {
-                    Text(l10n(AccessL10nKey.orderHistoryError))
-                        .font(tokens.typography.bodySecondary)
-                        .foregroundStyle(tokens.colors.textSecondary)
-                    reguertaButton(
-                        LocalizedStringKey(AccessL10nKey.orderHistoryRetry),
-                        variant: .text,
-                        fullWidth: false
-                    ) {
-                        Task {
-                            await viewModel.retry()
-                        }
-                    }
+            OrderLoadFailureCard(
+                message: LocalizedStringKey(AccessL10nKey.orderHistoryError),
+                retryTitle: LocalizedStringKey(AccessL10nKey.orderHistoryRetry)
+            ) {
+                Task {
+                    await viewModel.retry()
                 }
             }
 
         case .loaded(let snapshot):
-            OrderSummaryList(
-                tokens: tokens,
-                groups: snapshot.groups,
-                locale: presentationLocale
-            )
+            if dynamicTypeSize.isAccessibilitySize {
+                OrderSummaryList(tokens: tokens, groups: snapshot.groups, locale: presentationLocale)
+            } else {
+                ScrollView(.vertical, showsIndicators: false) {
+                    OrderSummaryList(tokens: tokens, groups: snapshot.groups, locale: presentationLocale)
+                }
+            }
         }
     }
 }
@@ -146,35 +149,33 @@ private struct OrderSummaryList: View {
     let locale: Locale
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: false) {
-            LazyVStack(spacing: tokens.spacing.md) {
-                ForEach(groups) { group in
-                    PersonalOrderSummaryProducerCard(
-                        tokens: tokens,
-                        companyName: group.companyName,
-                        statusText: nil,
-                        lines: group.lines.map { line in
-                            PersonalOrderSummaryLineContent(
-                                id: line.id,
-                                productName: line.productName,
-                                packagingLine: line.packagingLine,
-                                quantityText: localizedGenericOrderHistoryQuantityLabel(
-                                    line.quantityLabel,
-                                    singleLabel: l10n(AccessL10nKey.orderHistoryQuantitySingle),
-                                    pluralFormat: l10n(AccessL10nKey.orderHistoryQuantityPluralFormat)
-                                ),
-                                subtotalText: line.subtotal.euroCurrencyText(locale: locale)
-                            )
-                        },
-                        totalText: l10n(
-                            AccessL10nKey.orderHistoryProducerTotalFormat,
-                            group.subtotal.euroCurrencyText(locale: locale)
+        LazyVStack(spacing: tokens.spacing.md) {
+            ForEach(groups) { group in
+                PersonalOrderSummaryProducerCard(
+                    tokens: tokens,
+                    companyName: group.companyName,
+                    statusText: nil,
+                    lines: group.lines.map { line in
+                        PersonalOrderSummaryLineContent(
+                            id: line.id,
+                            productName: line.productName,
+                            packagingLine: line.packagingLine,
+                            quantityText: localizedGenericOrderHistoryQuantityLabel(
+                                line.quantityLabel,
+                                singleLabel: l10n(AccessL10nKey.orderHistoryQuantitySingle),
+                                pluralFormat: l10n(AccessL10nKey.orderHistoryQuantityPluralFormat)
+                            ),
+                            subtotalText: line.subtotal.euroCurrencyText(locale: locale)
                         )
+                    },
+                    totalText: l10n(
+                        AccessL10nKey.orderHistoryProducerTotalFormat,
+                        group.subtotal.euroCurrencyText(locale: locale)
                     )
-                }
+                )
             }
-            .padding(.bottom, tokens.spacing.sm)
         }
+        .padding(.bottom, tokens.spacing.sm)
     }
 }
 

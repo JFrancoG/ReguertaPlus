@@ -1,6 +1,7 @@
 import Foundation
 
 extension AccessL10nKey {
+    static let orderHistoryTitle = "order_history.title"
     static let orderHistoryWeek = "order_history.week"
     static let orderHistoryWeekShort = "order_history.week_short"
     static let orderHistoryOrder = "order_history.order"

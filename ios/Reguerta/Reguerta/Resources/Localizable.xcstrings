@@ -7829,7 +7829,7 @@
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No hemos podido cargar este pedido."
+            "value" : "No se pudo cargar este pedido."
           }
         }
       }
@@ -7983,6 +7983,24 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Seleccionar"
+          }
+        }
+      }
+    },
+    "order_history.title" : {
+      "comment" : "Screen title for an individual's weekly order history.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "My order for the week"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Mi pedido de la semana"
           }
         }
       }

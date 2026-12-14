@@ -332,8 +332,7 @@ extension HomeShellView {
                 currentMember: currentHomeMember,
                 nowMillis: rootViewModel.shiftsViewModel.currentNowMillis,
                 environment: currentHomeSession?.environment ?? .develop
-            ),
-            onTitleChanged: rootViewModel.setMyOrdersHistoryTitleOverride
+            )
         )
     }
 

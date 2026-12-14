@@ -48,6 +48,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- 2026-12-14 | 🐛 fix(orders): polish personal order history notices
+
 - 2026-12-14 | 🐛 fix(orders): align received history empty and retry states
 
 - 2026-12-14 | 🐛 fix(shifts): prevent Android clock teardown crash

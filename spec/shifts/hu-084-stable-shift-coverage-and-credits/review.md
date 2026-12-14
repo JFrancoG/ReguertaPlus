@@ -1,5 +1,13 @@
 # HU-084 provisional review
 
+## Personal order history notices / Avisos de mi pedido semanal
+
+Both apps show **Mi pedido de la semana** with the selected week's dates underneath. A successful empty read shows an informational card. A failed read shows **No se pudo cargar este pedido.** and a centered primary **Reintentar**. Retry reads the same week and the weekly selector stays available.
+
+Ambas apps muestran **Mi pedido de la semana** con las fechas de la semana elegida debajo. Una consulta sin pedidos muestra una tarjeta informativa. Si falla la consulta, se muestra **No se pudo cargar este pedido.** con **Reintentar** centrado. Reintentar consulta la misma semana y el selector sigue disponible.
+
+The local comparisons `historial-semana-tarjeta.png` and `historial-semana-reintentar-espacio.png` exercised the empty week, a retry of the same week and navigation back to a populated week at standard and enlarged text sizes.
+
 ## Received order history status cards / Avisos del histórico de pedidos recibidos
 
 ### Empty week and read failure

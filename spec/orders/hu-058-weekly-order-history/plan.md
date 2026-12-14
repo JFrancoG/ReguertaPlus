@@ -29,7 +29,7 @@ Replace the `Todos mis pedidos` route placeholder with a shared order-summary ex
 - If Firestore requires a new index or rule change, document it as follow-up evidence.
 
 ## 4. Test strategy
-- Unit tests for previous-week default, ISO range/title labels, continuous week generation, bounds, empty intermediate weeks, and retry.
+- Unit tests for previous-week default, the localized week range and fixed title, continuous week generation, bounds, empty intermediate weeks, and retry.
 - Existing order and received-order tests must continue to pass.
 - Manual route check on both platforms when local runtime permits.
 
