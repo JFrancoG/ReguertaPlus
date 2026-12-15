@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -228,7 +229,7 @@ private fun ReceivedOrdersHistorySummaryList(
         if (selectedTab == ReceivedOrdersHistoryTab.BY_PRODUCT) {
             items(
                 items = snapshot.byProductRows,
-                key = ReceivedOrdersProductRow::productId,
+                key = ReceivedOrdersProductRow::id,
             ) { row ->
                 ReceivedOrdersHistoryProductCard(row = row)
             }
@@ -291,18 +292,7 @@ private fun ReceivedOrdersHistoryProductCard(row: ReceivedOrdersProductRow) {
                 )
             }
 
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = row.totalQuantity.toReceivedOrdersHistoryDecimal(),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = row.quantityUnitLabel(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            ReceivedOrdersProductQuantity(row, modifier = Modifier.widthIn(min = 64.dp))
         }
     }
 }
@@ -379,16 +369,7 @@ private fun ReceivedOrdersHistoryMemberLineRow(line: ReceivedOrdersMemberLine) {
             )
         }
         Column(horizontalAlignment = Alignment.End) {
-            Text(
-                text = line.quantity.toReceivedOrdersHistoryDecimal(),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = line.quantityUnitLabel(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            ReceivedOrdersMemberQuantity(line)
             Text(
                 text = line.subtotal.toEuroCurrencyText(),
                 style = MaterialTheme.typography.bodyLarge,
@@ -458,13 +439,4 @@ private fun ReceivedOrdersHistoryTotalBar(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
         )
     }
-}
-
-private fun Double.toReceivedOrdersHistoryDecimal(): String {
-    if (this % 1.0 == 0.0) {
-        return toLong().toString()
-    }
-    return String.format(Locale.US, "%.2f", this)
-        .trimEnd('0')
-        .trimEnd('.')
 }

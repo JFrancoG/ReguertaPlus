@@ -10,6 +10,7 @@ import com.reguerta.user.domain.orders.OrderSummaryGroup
 import com.reguerta.user.domain.orders.OrderSummaryLine
 import com.reguerta.user.domain.orders.OrderSummarySnapshot
 import com.reguerta.user.domain.orders.OrdersRepository
+import com.reguerta.user.domain.orders.ReceivedOrderBulkWeightUnit
 import com.reguerta.user.domain.orders.ReceivedOrderLineRecord
 import com.reguerta.user.domain.orders.ReceivedOrderProducerStatus
 import com.reguerta.user.domain.orders.ReceivedOrderStatusWriteResult
@@ -18,8 +19,11 @@ import com.reguerta.user.domain.orders.ReceivedOrdersMemberLine
 import com.reguerta.user.domain.orders.ReceivedOrdersProductRow
 import com.reguerta.user.domain.orders.ReceivedOrdersSnapshot
 import com.reguerta.user.domain.orders.isValidIsoWeekKey
+import com.reguerta.user.domain.orders.receivedOrderSaleUnitKey
 import com.reguerta.user.domain.orders.resolveOrderSummaryTotal
 import com.reguerta.user.domain.orders.toReceivedOrderStatusWriteResult
+import com.reguerta.user.domain.products.ProductContainerOption
+import com.reguerta.user.domain.products.ProductMeasureOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Date
@@ -419,38 +423,28 @@ private fun Double.toOrderUiDecimal(): String {
 private fun Double.isOrderApproximatelyOne(): Boolean =
     kotlin.math.abs(this - 1.0) < 0.0001
 
-private fun buildReceivedOrdersSnapshot(
+internal fun buildReceivedOrdersSnapshot(
     lines: List<ReceivedOrderLineRecord>,
     statusesByOrderId: Map<String, ReceivedOrderProducerStatus>,
 ): ReceivedOrdersSnapshot {
-    val byProductRows = lines.groupBy { it.productId }
-        .mapNotNull { (productId, grouped) ->
-            val first = grouped.firstOrNull() ?: return@mapNotNull null
-            ReceivedOrdersProductRow(
-                productId = productId,
-                productName = first.productName,
-                productImageUrl = first.productImageUrl,
-                packagingLine = first.packagingLine,
-                totalQuantity = grouped.sumOf { line -> line.orderedQuantity },
-                quantityUnitSingular = first.quantityUnitSingular,
-                quantityUnitPlural = first.quantityUnitPlural,
-            )
-        }
-        .sortedBy { it.productName.lowercase(Locale.ROOT) }
+    val byProductRows = lines.toReceivedOrdersProductRows()
 
     val byMemberGroups = lines.groupBy { line ->
         "${line.consumerId}|${line.consumerDisplayName}"
     }.mapNotNull { (key, grouped) ->
         val first = grouped.firstOrNull() ?: return@mapNotNull null
         val memberLines = grouped.map { line ->
+            val bulkQuantityKg = line.bulkQuantityKg
+            val bulkUnit = ProductMeasureOption.KILOGRAM.abbreviation.takeIf { bulkQuantityKg != null }
             ReceivedOrdersMemberLine(
                 id = "${line.orderId}|${line.productId}",
                 productName = line.productName,
-                packagingLine = line.packagingLine,
-                quantity = line.orderedQuantity,
-                quantityUnitSingular = line.quantityUnitSingular,
-                quantityUnitPlural = line.quantityUnitPlural,
+                packagingLine = if (bulkQuantityKg != null) ProductContainerOption.BULK.singular else line.packagingLine,
+                quantity = bulkQuantityKg ?: line.orderedQuantity,
+                quantityUnitSingular = bulkUnit ?: line.quantityUnitSingular,
+                quantityUnitPlural = bulkUnit ?: line.quantityUnitPlural,
                 subtotal = line.subtotal,
+                isBulkWeight = bulkQuantityKg != null,
             )
         }.sortedBy { it.productName.lowercase(Locale.ROOT) }
         ReceivedOrdersMemberGroup(
@@ -467,6 +461,36 @@ private fun buildReceivedOrdersSnapshot(
         byProductRows = byProductRows,
         byMemberGroups = byMemberGroups,
         generalTotal = lines.sumOf(ReceivedOrderLineRecord::subtotal),
+    )
+}
+
+private fun List<ReceivedOrderLineRecord>.toReceivedOrdersProductRows(): List<ReceivedOrdersProductRow> =
+    groupBy { line ->
+        line.productId to receivedOrderSaleUnitKey(
+            line.quantityUnitSingular,
+            line.packagingLine,
+            line.measureQuantityPerUnit,
+            line.packageContainerQuantity,
+            line.bulkQuantityKg != null,
+        )
+    }
+        .values.map { grouped -> grouped.toReceivedOrdersProductRow(isBulkWeight = grouped.first().bulkQuantityKg != null) }
+        .sortedWith(compareBy({ it.productName.lowercase(Locale.ROOT) }, { it.isBulkWeight }, { it.id }))
+
+private fun List<ReceivedOrderLineRecord>.toReceivedOrdersProductRow(isBulkWeight: Boolean): ReceivedOrdersProductRow {
+    val first = first()
+    val bulkUnit = ProductMeasureOption.KILOGRAM.abbreviation.takeIf { isBulkWeight }
+    return ReceivedOrdersProductRow(
+        productId = first.productId,
+        productName = first.productName,
+        productImageUrl = first.productImageUrl,
+        packagingLine = if (isBulkWeight) ProductContainerOption.BULK.singular else first.packagingLine,
+        totalQuantity = if (isBulkWeight) sumOf { requireNotNull(it.bulkQuantityKg) } else sumOf { it.orderedQuantity },
+        quantityUnitSingular = bulkUnit ?: first.quantityUnitSingular,
+        quantityUnitPlural = bulkUnit ?: first.quantityUnitPlural,
+        isBulkWeight = isBulkWeight,
+        packageMeasure = first.measureQuantityPerUnit,
+        packageContainerQuantity = first.packageContainerQuantity,
     )
 }
 
@@ -489,8 +513,8 @@ internal fun Map<String, Any>.readUnscopedProducerStatus(): String? {
 private fun Map<String, Any>.scopedProducerStatus(producerId: String): String? =
     (this["producerStatusesByVendor"] as? Map<*, *>)?.get(producerId) as? String
 
-private fun receivedOrderLineRecord(
-    payload: Map<String, Any>,
+internal fun receivedOrderLineRecord(
+    payload: Map<String, Any?>,
     fallbackDocumentId: String,
 ): ReceivedOrderLineRecord? {
     val orderId = (payload["orderId"] as? String)?.trim().orEmpty().ifBlank { fallbackDocumentId }
@@ -500,17 +524,25 @@ private fun receivedOrderLineRecord(
     val productId = (payload["productId"] as? String)?.trim().orEmpty().ifBlank { fallbackDocumentId }
     val productName = (payload["productName"] as? String)?.trim().orEmpty().ifBlank { "Producto" }
     val companyName = (payload["companyName"] as? String)?.trim().orEmpty().ifBlank { "Productor" }
-    val quantity = (payload["quantity"] as? Number)?.toDouble() ?: 0.0
-    if (quantity <= 0.0) return null
-    val priceAtOrder = (payload["priceAtOrder"] as? Number)?.toDouble()
-    val subtotal = (payload["subtotal"] as? Number)?.toDouble()
-        ?: quantity * (priceAtOrder ?: 0.0)
-    val quantityUnitSingular = (payload["packContainerName"] as? String)?.trim().orEmpty()
-        .ifBlank { (payload["unitName"] as? String)?.trim().orEmpty().ifBlank { "ud." } }
-    val quantityUnitPlural = (payload["packContainerPlural"] as? String)?.trim().orEmpty()
-        .ifBlank { (payload["unitPlural"] as? String)?.trim().orEmpty().ifBlank { quantityUnitSingular } }
+    val quantity = payload["quantity"].receivedOrderNumber()?.takeIf { it > 0.0 } ?: return null
+    val priceAtOrder = payload["priceAtOrder"].receivedOrderNumber()
+    if (payload.containsKey("priceAtOrder") && (priceAtOrder == null || priceAtOrder < 0.0)) return null
+    val explicitSubtotal = payload["subtotal"].receivedOrderNumber()
+    if (payload.containsKey("subtotal") && explicitSubtotal == null) return null
+    val subtotal = explicitSubtotal ?: quantity * (priceAtOrder ?: 0.0)
+    if (!subtotal.isFinite() || subtotal < 0.0) return null
+    val containerName = payload.text("packContainerName")
+    val quantityUnitSingular = containerName ?: payload.text("unitName") ?: "ud."
+    val defaultPlural = if (containerName == null) {
+        payload.text("unitPlural")
+    } else {
+        ProductContainerOption.matching(containerName)?.plural
+    }
+    val quantityUnitPlural = payload.text("packContainerPlural") ?: defaultPlural ?: quantityUnitSingular
     val measureQuantityPerUnit = receivedOrdersMeasureQuantityPerUnitFromPayload(payload)
+    val packageContainerQuantity = payload["packContainerQty"].receivedOrderNumber()?.takeIf { it > 0.0 } ?: 1.0
     val pricingMode = (payload["pricingModeAtOrder"] as? String)?.trim()
+    val isWeightPricing = pricingMode.equals("weight", ignoreCase = true)
 
     return ReceivedOrderLineRecord(
         id = "${orderId}_${productId}_$consumerId",
@@ -521,23 +553,51 @@ private fun receivedOrderLineRecord(
         productName = productName,
         productImageUrl = (payload["productImageUrl"] as? String)?.trim().orEmpty().ifBlank { null },
         companyName = companyName,
-        packagingLine = receivedOrdersPackagingLineFromPayload(payload),
+        packagingLine = receivedOrdersPackagingLineFromPayload(
+            payload, measureQuantityPerUnit, packageContainerQuantity, quantityUnitPlural,
+        ),
         quantity = quantity,
         quantityUnitSingular = quantityUnitSingular,
         quantityUnitPlural = quantityUnitPlural,
         measureQuantityPerUnit = measureQuantityPerUnit,
-        isWeightPricing = pricingMode.equals("weight", ignoreCase = true),
+        packageContainerQuantity = packageContainerQuantity,
+        isWeightPricing = isWeightPricing,
         subtotal = subtotal,
+        bulkWeightUnit = if (isWeightPricing) payload.receivedOrderBulkWeightUnit() else null,
     )
 }
 
-private fun receivedOrdersPackagingLineFromPayload(payload: Map<String, Any>): String {
-    val containerName = (payload["packContainerName"] as? String)
-        ?.takeIf(String::isNotBlank)
-        ?: (payload["unitName"] as? String).orEmpty()
-    val quantity = receivedOrdersMeasureQuantityPerUnitFromPayload(payload)
-    val unitName = (payload["unitName"] as? String).orEmpty()
-    val unitPlural = (payload["unitPlural"] as? String).orEmpty().ifBlank { unitName }
+private fun Map<String, Any?>.receivedOrderBulkWeightUnit(): ReceivedOrderBulkWeightUnit? {
+    val containerName = this["packContainerName"] as? String ?: return null
+    if (ProductContainerOption.matching(containerName) != ProductContainerOption.BULK) return null
+
+    val abbreviation = text("unitAbbreviation") ?: text("packContainerAbbreviation")
+    return listOf(abbreviation, text("unitName"), text("unitPlural")).firstNotNullOfOrNull { label ->
+        val unit = label?.lowercase(Locale.ROOT)?.takeWhile { !it.isWhitespace() }?.trim('.')
+        when (unit) {
+            "kg", "kilo", "kilos", "kilogramo", "kilogramos", "kilogram", "kilograms" ->
+                ReceivedOrderBulkWeightUnit.KILOGRAMS
+            "g", "gr", "gramo", "gramos", "gram", "grams" -> ReceivedOrderBulkWeightUnit.GRAMS
+            else -> null
+        }
+    }
+}
+
+private fun receivedOrdersPackagingLineFromPayload(
+    payload: Map<String, Any?>,
+    quantity: Double,
+    packageContainerQuantity: Double,
+    containerPlural: String,
+): String {
+    val containerName = payload.text("packContainerName")
+    val hasStoredMeasure = payload["unitQty"].receivedOrderNumber()?.let { it > 0.0 } == true
+    val containerLabel = if (containerName != null && packageContainerQuantity > 1.0 && hasStoredMeasure) {
+        "${packageContainerQuantity.toReceivedUiDecimal()} $containerPlural"
+    } else {
+        containerName ?: payload.text("unitName").orEmpty()
+    }
+    val unitName = payload.text("unitName").orEmpty()
+    val unitPlural = payload.text("unitPlural") ?: unitName
     val unitLabel = receivedOrdersMeasureLabel(
         quantity = quantity,
         singular = unitName,
@@ -547,15 +607,23 @@ private fun receivedOrdersPackagingLineFromPayload(payload: Map<String, Any>): S
         prefersAbbreviation = false,
     )
 
-    return listOf(containerName, unitLabel)
+    return listOf(containerLabel, unitLabel)
         .filter(String::isNotBlank)
         .joinToString(separator = " ")
 }
 
-private fun receivedOrdersMeasureQuantityPerUnitFromPayload(payload: Map<String, Any>): Double =
-    (payload["unitQty"] as? Number)?.toDouble()
-        ?: (payload["packContainerQty"] as? Number)?.toDouble()
-        ?: 1.0
+private fun receivedOrdersMeasureQuantityPerUnitFromPayload(payload: Map<String, Any?>): Double =
+    (payload["unitQty"].receivedOrderNumber() ?: payload["packContainerQty"].receivedOrderNumber())
+        ?.takeIf { it > 0.0 } ?: 1.0
+
+private fun Any?.receivedOrderNumber(): Double? = when (this) {
+    is Number -> toDouble()
+    is String -> trim().replace(',', '.').toDoubleOrNull()
+    else -> null
+}?.takeIf(Double::isFinite)
+
+private fun Map<String, Any?>.text(field: String): String? =
+    (this[field] as? String)?.trim()?.takeIf(String::isNotEmpty)
 
 private fun receivedOrdersMeasureLabel(
     quantity: Double,

@@ -1,6 +1,7 @@
 package com.reguerta.user.presentation.orders
 
 import com.reguerta.user.presentation.formatting.toEuroCurrencyText
+import com.reguerta.user.presentation.formatting.toQuantityText
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -50,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.role
@@ -426,7 +428,7 @@ private fun ReceivedOrdersSummaryList(
         if (selectedTab == ReceivedOrdersRouteTab.BY_PRODUCT) {
             items(
                 items = snapshot.byProductRows,
-                key = ReceivedOrdersProductRow::productId,
+                key = ReceivedOrdersProductRow::id,
             ) { row ->
                 ReceivedOrdersProductCard(row = row)
             }
@@ -521,26 +523,31 @@ private fun ReceivedOrdersProductCard(row: ReceivedOrdersProductRow) {
 
             ReceivedOrdersVerticalDivider(height = 72.dp)
 
-            Column(
-                modifier = Modifier.width(88.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = row.totalQuantity.toReceivedOrdersDecimal(),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    text = row.quantityUnitLabel(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            ReceivedOrdersProductQuantity(row, modifier = Modifier.width(88.dp))
         }
+    }
+}
+
+@Composable
+internal fun ReceivedOrdersProductQuantity(row: ReceivedOrdersProductRow, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = receivedOrdersQuantityText(row.totalQuantity, row.isBulkWeight),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = row.quantityUnitLabel(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -780,22 +787,7 @@ private fun ReceivedOrdersMemberLineRow(line: ReceivedOrdersMemberLine) {
             verticalArrangement = Arrangement.spacedBy(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = line.quantity.toReceivedOrdersDecimal(),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "(${line.quantityUnitLabel()})",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            ReceivedOrdersMemberQuantity(line)
             Text(
                 text = line.subtotal.toEuroCurrencyText(),
                 style = MaterialTheme.typography.bodyLarge,
@@ -833,6 +825,26 @@ private fun ReceivedOrdersInfoCard(
 }
 
 @Composable
+internal fun ReceivedOrdersMemberQuantity(line: ReceivedOrdersMemberLine) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = receivedOrdersQuantityText(line.quantity, line.isBulkWeight),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = if (line.isBulkWeight) line.quantityUnitLabel() else "(${line.quantityUnitLabel()})",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
 private fun ReceivedOrdersTotalBar(
     total: Double,
     modifier: Modifier = Modifier,
@@ -866,6 +878,12 @@ internal fun ReceivedOrderProducerStatus.receivedOrdersStatusLabel(): String =
         ReceivedOrderProducerStatus.PREPARED -> stringResource(R.string.received_orders_status_prepared)
         ReceivedOrderProducerStatus.DELIVERED -> stringResource(R.string.received_orders_status_delivered)
     }
+
+@Composable
+private fun receivedOrdersQuantityText(quantity: Double, isBulkWeight: Boolean): String {
+    if (isBulkWeight) return quantity.toQuantityText(LocalLocale.current.platformLocale)
+    return quantity.toReceivedOrdersDecimal()
+}
 
 private fun Double.toReceivedOrdersDecimal(): String {
     if (this % 1.0 == 0.0) {

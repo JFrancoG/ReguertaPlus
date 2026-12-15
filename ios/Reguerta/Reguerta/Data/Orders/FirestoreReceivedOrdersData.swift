@@ -294,7 +294,7 @@ extension FirestoreOrdersRepository {
     }
 }
 
-private func buildReceivedOrdersSnapshot(
+func buildReceivedOrdersSnapshot(
     from lines: [ReceivedOrderLineRecord],
     statusesByOrderId: [String: ProducerOrderStatus]
 ) -> ReceivedOrdersSnapshot {
@@ -306,31 +306,65 @@ private func buildReceivedOrdersSnapshot(
 }
 
 private func buildReceivedOrdersProductRows(from lines: [ReceivedOrderLineRecord]) -> [ReceivedOrdersProductRow] {
-    Dictionary(grouping: lines, by: \.productId)
-        .compactMap { productId, grouped -> ReceivedOrdersProductRow? in
+    let groups = Dictionary(grouping: lines) { line in
+        ReceivedOrdersProductRow.Identity(
+            productId: line.productId,
+            isBulkWeight: line.bulkQuantityKg != nil,
+            quantityUnit: line.quantityUnitSingular,
+            packagingLine: line.packagingLine,
+            containerQuantity: line.containerQuantity,
+            measureQuantityPerUnit: line.measureQuantityPerUnit
+        )
+    }
+    return groups
+        .compactMap { key, grouped -> ReceivedOrdersProductRow? in
             guard let first = grouped.first else { return nil }
             let totalQuantity = grouped.reduce(0) { partial, line in partial + line.orderedQuantity }
-            let totalMeasureQuantity = grouped.reduce(0) { partial, line in partial + line.totalMeasureQuantity }
             let subtotal = grouped.reduce(0) { partial, line in partial + line.subtotal }
+            let isBulkWeight = key.packaging == .bulkWeight
+            let bulkQuantityKg = isBulkWeight ? grouped.compactMap(\.bulkQuantityKg).reduce(0, +) : nil
             return ReceivedOrdersProductRow(
-                productId: productId,
+                productId: key.productId,
                 productName: first.productName,
                 productImageUrl: first.productImageUrl,
                 companyName: first.companyName,
-                packagingLine: first.packagingLine,
+                packagingLine: isBulkWeight ? ProductContainerOption.bulk.singular : first.packagingLine,
                 totalQuantity: totalQuantity,
                 quantityUnitSingular: first.quantityUnitSingular,
                 quantityUnitPlural: first.quantityUnitPlural,
-                totalMeasureQuantity: totalMeasureQuantity,
-                measureUnitSingular: first.measureUnitSingular,
-                measureUnitPlural: first.measureUnitPlural,
-                measureUnitAbbreviation: first.measureUnitAbbreviation,
-                subtotal: subtotal
+                subtotal: subtotal,
+                containerQuantity: first.containerQuantity,
+                measureQuantityPerUnit: first.measureQuantityPerUnit,
+                bulkQuantityKg: bulkQuantityKg
             )
         }
-        .sorted { lhs, rhs in
-            lhs.productName.localizedCaseInsensitiveCompare(rhs.productName) == .orderedAscending
-        }
+        .sorted(by: receivedProductRowsAreInOrder)
+}
+
+private func receivedProductRowsAreInOrder(_ lhs: ReceivedOrdersProductRow, _ rhs: ReceivedOrdersProductRow) -> Bool {
+    let comparison = lhs.productName.localizedCaseInsensitiveCompare(rhs.productName)
+    if comparison != .orderedSame {
+        return comparison == .orderedAscending
+    }
+    let lhsIsBulk = lhs.bulkQuantityKg != nil
+    let rhsIsBulk = rhs.bulkQuantityKg != nil
+    if lhsIsBulk != rhsIsBulk {
+        return rhsIsBulk
+    }
+    let packagingComparison = lhs.packagingLine.localizedCaseInsensitiveCompare(rhs.packagingLine)
+    if packagingComparison != .orderedSame {
+        return packagingComparison == .orderedAscending
+    }
+    if lhs.quantityUnitSingular != rhs.quantityUnitSingular {
+        return lhs.quantityUnitSingular < rhs.quantityUnitSingular
+    }
+    if lhs.containerQuantity != rhs.containerQuantity {
+        return lhs.containerQuantity < rhs.containerQuantity
+    }
+    if lhs.measureQuantityPerUnit != rhs.measureQuantityPerUnit {
+        return lhs.measureQuantityPerUnit < rhs.measureQuantityPerUnit
+    }
+    return lhs.productId < rhs.productId
 }
 
 private func buildReceivedOrdersMemberGroups(
@@ -358,18 +392,16 @@ private func buildReceivedOrdersMemberGroups(
 
 private func buildReceivedOrdersMemberLines(from lines: [ReceivedOrderLineRecord]) -> [ReceivedOrdersMemberLine] {
     lines.map { line in
-        ReceivedOrdersMemberLine(
+        let bulkQuantityKg = line.bulkQuantityKg
+        return ReceivedOrdersMemberLine(
             id: "\(line.orderId)|\(line.productId)",
             productName: line.productName,
-            packagingLine: line.packagingLine,
+            packagingLine: bulkQuantityKg != nil ? ProductContainerOption.bulk.singular : line.packagingLine,
             quantity: line.orderedQuantity,
             quantityUnitSingular: line.quantityUnitSingular,
             quantityUnitPlural: line.quantityUnitPlural,
-            totalMeasureQuantity: line.totalMeasureQuantity,
-            measureUnitSingular: line.measureUnitSingular,
-            measureUnitPlural: line.measureUnitPlural,
-            measureUnitAbbreviation: line.measureUnitAbbreviation,
-            subtotal: line.subtotal
+            subtotal: line.subtotal,
+            bulkQuantityKg: bulkQuantityKg
         )
     }.sorted { lhs, rhs in
         lhs.productName.localizedCaseInsensitiveCompare(rhs.productName) == .orderedAscending

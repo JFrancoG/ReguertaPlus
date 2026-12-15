@@ -143,19 +143,19 @@ extension ReceivedOrdersSummaryContent {
     }
 
     func productQuantity(_ row: ReceivedOrdersProductRow) -> some View {
-        VStack(alignment: .center, spacing: tokens.spacing.xs) {
-            Text(row.totalQuantity.myOrderUiDecimal)
+        let unit = row.bulkQuantityKg != nil ? ProductMeasureOption.kilogram.abbreviation : row.quantityUnitLabel()
+        return VStack(alignment: .center, spacing: tokens.spacing.xs) {
+            Text((row.bulkQuantityKg ?? row.totalQuantity).myOrderUiDecimal(locale: presentationLocale))
                 .font(receivedOrdersProductQuantityFont)
                 .foregroundStyle(tokens.colors.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.78)
-            Text(row.totalMeasureLabel())
+            Text(unit)
                 .font(receivedOrdersSmallDetailFont)
                 .foregroundStyle(tokens.colors.textSecondary)
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.78)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     @ViewBuilder
@@ -250,12 +250,15 @@ extension ReceivedOrdersSummaryContent {
     }
 
     func memberQuantityAndSubtotal(_ line: ReceivedOrdersMemberLine) -> some View {
-        VStack(alignment: .center, spacing: tokens.spacing.xs) {
+        let unit = line.bulkQuantityKg != nil
+            ? ProductMeasureOption.kilogram.abbreviation
+            : "(\(line.quantityUnitLabel()))"
+        return VStack(alignment: .center, spacing: tokens.spacing.xs) {
             HStack(alignment: .firstTextBaseline, spacing: tokens.spacing.xs) {
-                Text(line.quantity.myOrderUiDecimal)
+                Text((line.bulkQuantityKg ?? line.quantity).myOrderUiDecimal(locale: presentationLocale))
                     .font(receivedOrdersMemberAmountFont)
                     .foregroundStyle(tokens.colors.textPrimary)
-                Text("(\(line.totalMeasureLabel()))")
+                Text(unit)
                     .font(receivedOrdersParentheticalFont)
                     .foregroundStyle(tokens.colors.textSecondary)
                     .lineLimit(1)

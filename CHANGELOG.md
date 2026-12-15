@@ -50,6 +50,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- 2026-12-15 | 🐛 fix(orders): align producer quantities and units
+
 - 2026-12-14 | 🐛 fix(orders): clarify producer preparation actions
 
 - 2026-12-14 | 🐛 fix(orders): align producer order cards and tabs

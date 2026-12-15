@@ -383,9 +383,9 @@ extension ReguertaOrdersViewModelTests {
             return
         }
         #expect(loadedSnapshot.byProductRows.first?.productName == "Tomates")
-        #expect(loadedSnapshot.byProductRows.first?.totalMeasureLabel() == "3 kg")
+        #expect(loadedSnapshot.byProductRows.first?.quantityUnitLabel() == "cajas")
         #expect(loadedSnapshot.byMemberGroups.first?.consumerDisplayName == "Carmen")
-        #expect(loadedSnapshot.byMemberGroups.first?.lines.first?.totalMeasureLabel() == "3 kg")
+        #expect(loadedSnapshot.byMemberGroups.first?.lines.first?.quantityUnitLabel() == "cajas")
         #expect(loadedSnapshot.generalTotal == 6.0)
     }
 

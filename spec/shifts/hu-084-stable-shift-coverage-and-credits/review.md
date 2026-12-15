@@ -1,5 +1,11 @@
 # HU-084 provisional review
 
+## Quantities and units in producer orders
+
+**Pedidos a preparar** and the producer history both show the count of packages or pieces for packaged products and the weight in kilograms for bulk products. The readers use the unit saved with the order line and convert recognized legacy gram snapshots using the existing weight-or-step interpretation. The aggregate for a product separates boxes, pieces and distinct package compositions from the kilogram total. The same stored line can be shown by product and by member with its existing price and subtotal. Historical lookups keep their read-only behavior.
+
+Local validation. Android API 35 passed lint, 631 unit tests and 45 connected tests with five optional skips. iPhone 17 with iOS 26.5 passed SwiftLint, 1,011 unit tests with one optional skip, and five UI tests. Focused native fixtures checked both producer screens with one lettuce, two tomato boxes and 0.75 kg of bulk carrots, still totaling €7.75. Unit cases checked canonical kilos, legacy grams, package variants and unchanged saved subtotals.
+
 ## Delivery confirmation by producer
 
 A producer sees **Marcar entregado** and **Volver a recibido** while their part of the order is **Preparado**. On a confirmed delivery the card shows **Entregado** and removes both actions. A denied save keeps the card in **Preparado** with both actions available after dismissal of **Error al guardar**.

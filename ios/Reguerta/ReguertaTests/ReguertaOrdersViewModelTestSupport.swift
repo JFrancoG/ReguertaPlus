@@ -136,10 +136,6 @@ func receivedOrdersHistoryContext(
                 totalQuantity: 3,
                 quantityUnitSingular: "caja",
                 quantityUnitPlural: "cajas",
-                totalMeasureQuantity: 3,
-                measureUnitSingular: "kg",
-                measureUnitPlural: "kg",
-                measureUnitAbbreviation: "kg",
                 subtotal: 6
             )
         ],
@@ -157,10 +153,6 @@ func receivedOrdersHistoryContext(
                         quantity: 3,
                         quantityUnitSingular: "caja",
                         quantityUnitPlural: "cajas",
-                        totalMeasureQuantity: 3,
-                        measureUnitSingular: "kg",
-                        measureUnitPlural: "kg",
-                        measureUnitAbbreviation: "kg",
                         subtotal: 6
                     )
                 ],

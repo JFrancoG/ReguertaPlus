@@ -36,11 +36,13 @@ struct ReceivedOrderLineRecord: Identifiable, Equatable {
     let quantity: Double
     let quantityUnitSingular: String
     let quantityUnitPlural: String
+    let containerQuantity: Double
     let measureQuantityPerUnit: Double
     let measureUnitSingular: String
     let measureUnitPlural: String
     let measureUnitAbbreviation: String?
     let isWeightPricing: Bool
+    let isBulkContainer: Bool
     let subtotal: Double
 
     var dedupKey: String {
@@ -59,13 +61,45 @@ struct ReceivedOrderLineRecord: Identifiable, Equatable {
         return weightQuantityRepresentsMeasure ? quantity / measureQuantityPerUnit : quantity
     }
 
+    var bulkQuantityKg: Double? {
+        guard isWeightPricing, isBulkContainer,
+              let unit = [measureUnitAbbreviation, measureUnitSingular, measureUnitPlural]
+                .lazy.compactMap(ReceivedOrderMassUnit.init).first else { return nil }
+        let kilograms = unit == .kilogram ? quantity : totalMeasureQuantity / 1_000
+        return kilograms.isFinite && kilograms > 0 ? kilograms : nil
+    }
+
     private var weightQuantityRepresentsMeasure: Bool {
         guard isWeightPricing, measureQuantityPerUnit > 0 else { return true }
         return quantity >= measureQuantityPerUnit
     }
 }
 
+private enum ReceivedOrderMassUnit {
+    case gram
+    case kilogram
+
+    init?(_ label: String?) {
+        guard let token = label?.split(whereSeparator: \.isWhitespace).first else { return nil }
+        switch token.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".")) {
+        case "g", "gr", "gramo", "gramos", "gram", "grams": self = .gram
+        case "kg", "kilo", "kilos", "kilogramo", "kilogramos", "kilogram", "kilograms": self = .kilogram
+        default: return nil
+        }
+    }
+}
+
 struct ReceivedOrdersProductRow: Identifiable, Equatable {
+    struct Identity: Hashable {
+        let productId: String
+        let packaging: Packaging
+    }
+
+    enum Packaging: Hashable {
+        case bulkWeight
+        case packaged(unit: String, description: String, containers: Double, measurePerContainer: Double)
+    }
+
     let productId: String
     let productName: String
     let productImageUrl: String?
@@ -74,25 +108,42 @@ struct ReceivedOrdersProductRow: Identifiable, Equatable {
     let totalQuantity: Double
     let quantityUnitSingular: String
     let quantityUnitPlural: String
-    let totalMeasureQuantity: Double
-    let measureUnitSingular: String
-    let measureUnitPlural: String
-    let measureUnitAbbreviation: String?
     let subtotal: Double
+    var containerQuantity = 1.0
+    var measureQuantityPerUnit = 1.0
+    var bulkQuantityKg: Double?
 
-    var id: String { productId }
+    var id: Identity {
+        Identity(
+            productId: productId,
+            isBulkWeight: bulkQuantityKg != nil,
+            quantityUnit: quantityUnitSingular,
+            packagingLine: packagingLine,
+            containerQuantity: containerQuantity,
+            measureQuantityPerUnit: measureQuantityPerUnit
+        )
+    }
 
     func quantityUnitLabel() -> String {
         receivedOrdersIsApproximatelyOne(totalQuantity) ? quantityUnitSingular : quantityUnitPlural
     }
+}
 
-    func totalMeasureLabel() -> String {
-        receivedOrdersMeasureLabel(
-            quantity: totalMeasureQuantity,
-            singular: measureUnitSingular,
-            plural: measureUnitPlural,
-            abbreviation: measureUnitAbbreviation,
-            prefersAbbreviation: true
+extension ReceivedOrdersProductRow.Identity {
+    init(
+        productId: String,
+        isBulkWeight: Bool,
+        quantityUnit: String,
+        packagingLine: String,
+        containerQuantity: Double,
+        measureQuantityPerUnit: Double
+    ) {
+        self.productId = productId
+        packaging = isBulkWeight ? .bulkWeight : .packaged(
+            unit: quantityUnit.lowercased(),
+            description: packagingLine.lowercased(),
+            containers: containerQuantity,
+            measurePerContainer: measureQuantityPerUnit
         )
     }
 }
@@ -104,24 +155,11 @@ struct ReceivedOrdersMemberLine: Identifiable, Equatable {
     let quantity: Double
     let quantityUnitSingular: String
     let quantityUnitPlural: String
-    let totalMeasureQuantity: Double
-    let measureUnitSingular: String
-    let measureUnitPlural: String
-    let measureUnitAbbreviation: String?
     let subtotal: Double
+    var bulkQuantityKg: Double?
 
     func quantityUnitLabel() -> String {
         receivedOrdersIsApproximatelyOne(quantity) ? quantityUnitSingular : quantityUnitPlural
-    }
-
-    func totalMeasureLabel() -> String {
-        receivedOrdersMeasureLabel(
-            quantity: totalMeasureQuantity,
-            singular: measureUnitSingular,
-            plural: measureUnitPlural,
-            abbreviation: measureUnitAbbreviation,
-            prefersAbbreviation: true
-        )
     }
 }
 
@@ -141,23 +179,6 @@ struct ReceivedOrdersSnapshot: Equatable {
 }
 
 func receivedOrdersIsApproximatelyOne(_ value: Double) -> Bool { abs(value - 1) < 0.000_1 }
-
-func receivedOrdersMeasureLabel(
-    quantity: Double,
-    singular: String,
-    plural: String,
-    abbreviation: String?,
-    prefersAbbreviation: Bool
-) -> String {
-    let quantityText = quantity.myOrderUiDecimal
-    let numberAwareUnit = receivedOrdersIsApproximatelyOne(quantity) ? singular : plural
-    let unit = prefersAbbreviation
-        ? (abbreviation?.isNotEmpty == true ? abbreviation! : numberAwareUnit)
-        : numberAwareUnit
-    return [quantityText, unit]
-        .filter(\.isNotEmpty)
-        .joined(separator: " ")
-}
 
 extension ReceivedOrdersSnapshot {
     func withProducerStatus(orderId: String, status: ProducerOrderStatus) -> ReceivedOrdersSnapshot {

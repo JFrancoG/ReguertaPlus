@@ -119,7 +119,7 @@ struct ReceivedOrdersParserBoundaryTests {
         #expect(record.packagingLine == "Caja 2 kilos")
         #expect(record.quantity == 2.5)
         #expect(record.quantityUnitSingular == "Caja")
-        #expect(record.quantityUnitPlural == "kilos")
+        #expect(record.quantityUnitPlural == "Cajas")
         #expect(record.measureQuantityPerUnit == 2)
         #expect(record.measureUnitSingular == "kilo")
         #expect(record.measureUnitPlural == "kilos")
