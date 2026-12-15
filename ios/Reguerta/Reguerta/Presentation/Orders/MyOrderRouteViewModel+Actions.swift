@@ -129,23 +129,41 @@ extension MyOrderRouteViewModel {
         persistCurrentCartSnapshotSoon()
     }
 
-    func packContainerLine(for product: Product) -> String {
+    func packContainerLine(for product: Product, locale: Locale = reguertaPresentationLocale()) -> String {
         var components: [String] = []
-        if let packContainerName = product.packContainerName, packContainerName.isNotEmpty {
-            if let packContainerQty = product.packContainerQty,
-               abs(packContainerQty - 1) >= 0.000_1 {
-                components.append(packContainerQty.myOrderUiDecimal)
+        if let container = product.packContainerName?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !container.isEmpty {
+            if let packContainerQty = product.packContainerQty, packContainerQty.isFinite, packContainerQty > 1 {
+                components.append(packContainerQty.myOrderUiDecimal(locale: locale))
+                let plural = product.packContainerPlural?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                components.append(plural.isEmpty ? container : plural)
+            } else {
+                components.append(container)
             }
-            components.append(packContainerName)
         }
 
-        let measure = product.unitAbbreviation ??
-            (abs(product.unitQty - 1) < 0.000_1 ? product.unitName : product.unitPlural)
-        components.append(product.unitQty.myOrderUiDecimal)
-        if measure.isNotEmpty {
+        let abbreviation = product.unitAbbreviation?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let unitName = product.unitName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let unitPlural = product.unitPlural.trimmingCharacters(in: .whitespacesAndNewlines)
+        let measureName = abs(product.unitQty - 1) < 0.000_1 ? unitName : unitPlural
+        let measure = [abbreviation, measureName, unitName].first { !$0.isEmpty }
+        if let measure {
+            components.append(product.unitQty.myOrderUiDecimal(locale: locale))
             components.append(measure)
         }
         return components.joined(separator: " ")
+    }
+
+    func catalogProductCopy(
+        for product: Product,
+        locale: Locale = reguertaPresentationLocale()
+    ) -> (description: String?, packagingLine: String) {
+        let packagingLine = packContainerLine(for: product, locale: locale)
+        let description = product.description.trimmingCharacters(in: .whitespacesAndNewlines)
+        let descriptionWords = description.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let packagingWords = packagingLine.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let isDuplicate = descriptionWords.caseInsensitiveCompare(packagingWords) == .orderedSame
+        return (description.isEmpty || isDuplicate ? nil : description, packagingLine)
     }
 
     func finiteStockLimit(for product: Product) -> Int? {

@@ -101,38 +101,41 @@ struct ReguertaOrdersViewModelTests {
 
     @Test func activeProductPackagingLineKeepsContainerAndMeasureQuantitiesSeparate() {
         let viewModel = makeMyOrderViewModel()
-        func product(packContainerQty: Double) -> Product {
-            Product(
-                id: "eggs",
-                vendorId: "producer_even",
-                companyName: "Yemaya",
-                name: "Huevos media docena",
-                description: "",
-                productImageUrl: nil,
-                price: 2.25,
-                pricingMode: .fixed,
-                unitName: "unidad",
-                unitAbbreviation: nil,
-                unitPlural: "ud(s).",
-                unitQty: 6,
-                packContainerName: "Caja",
-                packContainerAbbreviation: nil,
-                packContainerPlural: "Cajas",
-                packContainerQty: packContainerQty,
-                isAvailable: true,
-                stockMode: .infinite,
-                stockQty: nil,
-                isEcoBasket: false,
-                isCommonPurchase: false,
-                commonPurchaseType: nil,
-                archived: false,
-                createdAtMillis: 1,
-                updatedAtMillis: 1
-            )
-        }
+        let fraction = activeOrderPackagingProduct(packContainerQty: 0.5)
+        let single = activeOrderPackagingProduct(packContainerQty: 1, unitQuantity: 1)
+        let pluralContainers = activeOrderPackagingProduct(packContainerQty: 2)
+        let noPlural = activeOrderPackagingProduct(packContainerQty: 2, containerPlural: " ")
+        let noMeasure = activeOrderPackagingProduct(packContainerQty: 1, unitName: "", unitPlural: "")
 
-        #expect(viewModel.packContainerLine(for: product(packContainerQty: 1)) == "Caja 6 ud(s).")
-        #expect(viewModel.packContainerLine(for: product(packContainerQty: 2)) == "2 Caja 6 ud(s).")
+        #expect(viewModel.packContainerLine(for: fraction) == "Caja 6 ud(s).")
+        #expect(viewModel.packContainerLine(for: single) == "Caja 1 unidad")
+        #expect(viewModel.packContainerLine(for: pluralContainers) == "2 Cajas 6 ud(s).")
+        #expect(viewModel.packContainerLine(for: noPlural) == "2 Caja 6 ud(s).")
+        #expect(viewModel.packContainerLine(for: noMeasure) == "Caja")
+    }
+
+    @Test func activeProductPackagingLineLocalizesBothQuantities() {
+        let viewModel = makeMyOrderViewModel()
+        let product = activeOrderPackagingProduct(packContainerQty: 1.5, unitQuantity: 0.75, unitAbbreviation: " kg ")
+        let spanish = viewModel.packContainerLine(for: product, locale: Locale(identifier: "es_ES"))
+        let english = viewModel.packContainerLine(for: product, locale: Locale(identifier: "en_US"))
+
+        #expect(spanish == "1,5 Cajas 0,75 kg")
+        #expect(english == "1.5 Cajas 0.75 kg")
+    }
+
+    @Test func activeCatalogShowsAnEquivalentPackagingDescriptionOnce() {
+        let viewModel = makeMyOrderViewModel()
+        let duplicate = activeOrderPackagingProduct(packContainerQty: 2, description: "  2  CAJAS\n6 ud(s). ")
+        let detail = "2 Cajas 6 ud(s). · De corral"
+        let descriptive = activeOrderPackagingProduct(packContainerQty: 2, description: " \(detail) ")
+        let blank = activeOrderPackagingProduct(packContainerQty: 1, description: "  \t ")
+
+        let copy = viewModel.catalogProductCopy(for: duplicate)
+        #expect(copy.description == nil)
+        #expect(copy.packagingLine == "2 Cajas 6 ud(s).")
+        #expect(viewModel.catalogProductCopy(for: descriptive).description == detail)
+        #expect(viewModel.catalogProductCopy(for: blank).description == nil)
     }
 
     @Test func receivedOrdersCopyResolvesFromTheLocalizationCatalog() {

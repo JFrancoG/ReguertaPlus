@@ -113,7 +113,7 @@ extension MyOrderRouteView {
                 PersonalOrderSummaryLineContent(
                     id: line.id,
                     productName: line.product.name,
-                    packagingLine: viewModel.packContainerLine(for: line.product),
+                    packagingLine: viewModel.packContainerLine(for: line.product, locale: presentationLocale),
                     quantityText: confirmedQuantityLabel(for: line),
                     subtotalText: line.subtotal.euroCurrencyText(locale: presentationLocale),
                     skipsEcoBasketPickup: line.skipsEcoBasketPickup
@@ -273,21 +273,7 @@ extension MyOrderRouteView {
                 Spacer().frame(height: tokens.spacing.sm)
 
                 VStack(alignment: .leading, spacing: tokens.spacing.xs) {
-                    Text(product.name)
-                        .font(tokens.typography.body.weight(.semibold))
-                        .foregroundStyle(tokens.colors.textPrimary)
-                        .lineLimit(2)
-
-                    if product.description.isNotEmpty {
-                        Text(product.description)
-                            .font(tokens.typography.bodySecondary)
-                            .foregroundStyle(tokens.colors.textSecondary)
-                            .lineLimit(2)
-                    }
-
-                    Text(viewModel.packContainerLine(for: product))
-                        .font(tokens.typography.bodySecondary)
-                        .foregroundStyle(tokens.colors.textSecondary)
+                    catalogProductText(product)
 
                     HStack(alignment: .firstTextBaseline) {
                         Text(productPriceText(product))
@@ -304,6 +290,29 @@ extension MyOrderRouteView {
                 .padding(.horizontal, tokens.spacing.md)
                 Spacer().frame(height: tokens.spacing.lg)
             }
+        }
+    }
+
+    @ViewBuilder
+    private func catalogProductText(_ product: Product) -> some View {
+        let copy = viewModel.catalogProductCopy(for: product, locale: presentationLocale)
+
+        Text(product.name)
+            .font(tokens.typography.body.weight(.semibold))
+            .foregroundStyle(tokens.colors.textPrimary)
+            .lineLimit(2)
+
+        if let description = copy.description {
+            Text(description)
+                .font(tokens.typography.bodySecondary)
+                .foregroundStyle(tokens.colors.textSecondary)
+                .lineLimit(2)
+        }
+
+        if !copy.packagingLine.isEmpty {
+            Text(copy.packagingLine)
+                .font(tokens.typography.bodySecondary)
+                .foregroundStyle(tokens.colors.textSecondary)
         }
     }
 

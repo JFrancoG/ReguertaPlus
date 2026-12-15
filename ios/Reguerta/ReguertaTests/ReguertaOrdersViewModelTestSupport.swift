@@ -41,6 +41,44 @@ func myOrdersHistoryContext(
     )
 }
 
+func activeOrderPackagingProduct(
+    packContainerQty: Double,
+    description: String = "",
+    containerPlural: String? = "Cajas",
+    unitName: String = "unidad",
+    unitPlural: String = "ud(s).",
+    unitQuantity: Double = 6,
+    unitAbbreviation: String? = " "
+) -> Product {
+    Product(
+        id: "eggs",
+        vendorId: "producer_even",
+        companyName: "Yemaya",
+        name: "Huevos media docena",
+        description: description,
+        productImageUrl: nil,
+        price: 2.25,
+        pricingMode: .fixed,
+        unitName: unitName,
+        unitAbbreviation: unitAbbreviation,
+        unitPlural: unitPlural,
+        unitQty: unitQuantity,
+        packContainerName: "Caja",
+        packContainerAbbreviation: nil,
+        packContainerPlural: containerPlural,
+        packContainerQty: packContainerQty,
+        isAvailable: true,
+        stockMode: .infinite,
+        stockQty: nil,
+        isEcoBasket: false,
+        isCommonPurchase: false,
+        commonPurchaseType: nil,
+        archived: false,
+        createdAtMillis: 1,
+        updatedAtMillis: 1
+    )
+}
+
 @MainActor
 func receivedOrdersContext(
     currentMember: Member,

@@ -80,6 +80,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -152,6 +153,7 @@ private const val MyOrderCartQuantitiesSuffix = ".quantities"
 private const val MyOrderCartOptionsSuffix = ".eco_options"
 private const val MyOrderConfirmedQuantitiesSuffix = ".confirmed_quantities"
 private const val MyOrderConfirmedOptionsSuffix = ".confirmed_eco_options"
+private val CatalogWhitespaceRegex = "[\\p{Z}\\s]+".toRegex()
 private val DiacriticMarksRegex = "\\p{Mn}+".toRegex()
 private val MyOrderOwnerFieldNames = listOf("userId", "memberId")
 
@@ -1109,6 +1111,7 @@ private fun MyOrderConfirmedSummary(
 
 @Composable
 private fun MyOrderConfirmedProducerCard(group: MyOrderConfirmedGroup) {
+    val locale = LocalLocale.current.platformLocale
     val noPickupNote = stringResource(R.string.my_order_no_eco_basket_pickup_note)
     PersonalOrderSummaryProducerCard(
         companyName = group.companyName,
@@ -1116,7 +1119,7 @@ private fun MyOrderConfirmedProducerCard(group: MyOrderConfirmedGroup) {
         lines = group.lines.map { line ->
             PersonalOrderSummaryLineUi(
                 productName = line.product.name,
-                packagingLine = line.product.packagingLine(),
+                packagingLine = line.product.packagingLine(locale),
                 quantityLabel = confirmedLineQuantityLabel(line = line),
                 subtotal = line.subtotal,
                 note = noPickupNote.takeIf { line.skipsEcoBasketPickup },
@@ -1391,6 +1394,10 @@ private fun MyOrderProductCard(
         currentQuantity = quantity,
         commitmentLimit = commitmentLimit,
     )
+    val packagingLine = product.packagingLine(LocalLocale.current.platformLocale)
+    val description = product.description.trim()
+    val repeatsPackaging = description.replace(CatalogWhitespaceRegex, " ")
+        .equals(packagingLine.replace(CatalogWhitespaceRegex, " "), ignoreCase = true)
 
     ReguertaListItemCard {
         Column(
@@ -1420,19 +1427,21 @@ private fun MyOrderProductCard(
                 color = MaterialTheme.colorScheme.onSurface,
             )
 
-            if (product.description.isNotBlank()) {
+            if (description.isNotEmpty() && !repeatsPackaging) {
                 Text(
-                    text = product.description,
+                    text = description,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
-            Text(
-                text = product.packagingLine(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (packagingLine.isNotEmpty()) {
+                Text(
+                    text = packagingLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1857,23 +1866,27 @@ private fun Product.matchesOrderSearchQuery(normalizedQuery: String): Boolean {
         companyName.searchNormalized().contains(normalizedQuery)
 }
 
-internal fun Product.packagingLine(): String {
+internal fun Product.packagingLine(locale: Locale = Locale.getDefault()): String {
     val containerLabel = packContainerName
-        ?.takeIf(String::isNotBlank)
+        ?.trim()
+        ?.takeIf(String::isNotEmpty)
         ?.let { containerName ->
-            listOfNotNull(
-                packContainerQty
-                    ?.takeUnless { quantity -> quantity.isApproximatelyOne() }
-                    ?.toUiDecimal(),
-                containerName,
-            ).joinToString(separator = " ")
-        }.orEmpty()
-    val measureLabel = unitAbbreviation?.takeIf(String::isNotBlank)
-        ?: if (unitQty.isApproximatelyOne()) unitName else unitPlural
+            val quantity = packContainerQty?.takeIf { it.isFinite() && it > 1.0 }
+            if (quantity == null) {
+                containerName
+            } else {
+                val plural = packContainerPlural?.trim()?.takeIf(String::isNotEmpty) ?: containerName
+                "${quantity.toQuantityText(locale)} $plural"
+            }
+        }
+    val measureLabel = listOfNotNull(
+        unitAbbreviation,
+        if (unitQty.isApproximatelyOne()) unitName else unitPlural,
+        unitName,
+    ).firstOrNull(String::isNotBlank)?.trim()
+    val measure = measureLabel?.let { label -> "${unitQty.toQuantityText(locale)} $label" }
 
-    return listOf(containerLabel, unitQty.toUiDecimal(), measureLabel)
-        .filter { item -> item.isNotBlank() }
-        .joinToString(separator = " ")
+    return listOfNotNull(containerLabel, measure).joinToString(separator = " ")
 }
 
 private fun finiteStockLimit(product: Product): Int? {

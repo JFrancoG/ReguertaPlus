@@ -33,6 +33,8 @@ As a consumer member I want to create my order inside the weekly ordering window
 - During active window, products are shown grouped by producer.
 - Common purchases and committed eco-basket producer are prioritized.
 - Search and producer filter are available while keeping companyName visible.
+- Product cards put a distinct description below the name, followed by one sales-format text element with the container and measure. Descriptions that repeat that text are omitted.
+- The sales format includes the container count above one, uses its configured plural when available and includes the measure quantity. The catalog and active order summary use the same formatting and localize decimal quantities.
 
 ## Dependencies
 

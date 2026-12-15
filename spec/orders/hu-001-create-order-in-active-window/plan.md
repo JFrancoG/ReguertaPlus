@@ -28,6 +28,7 @@ Implement this story incrementally, following Clean Architecture and reusing exi
 - Unit tests for impacted business rules.
 - Integration tests for relevant repository/data paths.
 - End-to-end manual validation of acceptance criteria.
+- Check the product name, description and sales format in the catalog on both apps. Include a piece, two boxes with a measure, a fractional quantity and a repeated description. [Catalog evidence](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#description-and-sales-format-in-the-weekly-catalog).
 
 ## 5. Rollout and functional validation
 - Validate changes in develop environment.

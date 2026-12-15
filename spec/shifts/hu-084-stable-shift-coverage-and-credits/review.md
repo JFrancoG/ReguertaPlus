@@ -1,5 +1,13 @@
 # HU-084 provisional review
 
+## Description and sales format in the weekly catalog
+
+Both apps show the description under the product name and present the container and measure as one text element underneath. A container count greater than one is shown with the configured plural when present. The singular name is used when the plural is missing. The measure quantity appears even for one unit. Decimal quantities follow the presentation locale. If the description repeats the sales format after normalizing spacing and letter case, the card displays the format once.
+
+The active order summary uses the same product formatter for its sales format. The sample **Lechugas** shows **Lechuga de temporada** and **1 Pieza**. **Tomates** shows **Tomates maduros** and **2 Cajas 1 kg**.
+
+Local validation. Android API 35 passed lint, 652 unit tests and 51 connected tests, with five optional skips. The focused connected checks verified the text order, suppression of a repeated description and the localized sales format in the active summary. iPhone 17 with iOS 26.5 passed SwiftLint, 1,028 unit tests with one optional skip, four standard UI smoke checks and two focused catalog runs. The native iOS fixtures verified the sample layouts and readable descriptions and formats at maximum Dynamic Type. Both unit suites covered fallback labels and localized decimal quantities.
+
 ## Returning to a saved order from editing
 
 On iOS and Android the back arrow in the catalogue or cart opens the saved **Mi pedido** summary when quantities and Ecocesta pickup choices match the saved selection. The same applies after reverting changes. Older saved orders that omit the pickup choice use normal pickup. The arrow from the summary returns to **Inicio**.

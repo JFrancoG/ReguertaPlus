@@ -24,6 +24,7 @@
 - [ ] Execute unit tests for impacted areas.
 - [ ] Execute required integration tests.
 - [ ] Perform full manual acceptance validation.
+- [x] Verify catalog description placement and shared sales-format text on iOS and Android. [Catalog evidence](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#description-and-sales-format-in-the-weekly-catalog).
 
 ## 6. Documentation
 - [ ] Update technical notes in the linked issue.
