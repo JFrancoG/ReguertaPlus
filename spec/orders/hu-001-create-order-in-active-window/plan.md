@@ -28,6 +28,7 @@ Implement this story incrementally, following Clean Architecture and reusing exi
 - Unit tests for impacted business rules.
 - Integration tests for relevant repository/data paths.
 - End-to-end manual validation of acceptance criteria.
+- Verify compact Android cards, the pinned producer heading and iOS stock color parity at standard and enlarged text sizes. [Compact catalog evidence](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#compact-catalog-cards-and-stock-colors-on-android).
 - Verify floating search in both apps with a populated catalog, the final product in the list and an unmatched query with the keyboard open. [Catalog search evidence](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#floating-search-in-the-weekly-catalog).
 - Check the product name, description and sales format in the catalog on both apps. Include a piece, two boxes with a measure, a fractional quantity and a repeated description. [Catalog evidence](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#description-and-sales-format-in-the-weekly-catalog).
 

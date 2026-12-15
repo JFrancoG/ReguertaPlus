@@ -26,6 +26,7 @@
 - [ ] Perform full manual acceptance validation.
 - [x] Verify catalog description placement and shared sales-format text on iOS and Android. [Catalog evidence](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#description-and-sales-format-in-the-weekly-catalog).
 - [x] Verify floating catalog search, final-card accessibility and unmatched search on iOS and Android. [Catalog search evidence](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#floating-search-in-the-weekly-catalog).
+- [x] Verify compact Android catalog cards, producer heading alignment and stock colors. [Compact catalog evidence](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#compact-catalog-cards-and-stock-colors-on-android).
 
 ## 6. Documentation
 - [ ] Update technical notes in the linked issue.

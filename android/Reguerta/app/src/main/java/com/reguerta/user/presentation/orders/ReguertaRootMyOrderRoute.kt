@@ -40,7 +40,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -628,7 +627,6 @@ internal fun MyOrderRoute(
             animationSpec = tween(durationMillis = MyOrderCartAnimationMillis),
             label = "my_order_cart_offset",
         )
-        val producerHeaderEdgeInset = ReguertaThemeTokens.spacing.lg
 
         Box(modifier = Modifier.fillMaxSize()) {
             if (isReadOnlyMode) {
@@ -722,14 +720,7 @@ internal fun MyOrderRoute(
                             } else {
                                 groupedProducts.forEach { group ->
                                     stickyHeader(key = "header_${group.vendorId}") {
-                                        ProducerGroupHeader(
-                                            group = group,
-                                            modifier = Modifier
-                                                .requiredWidth(
-                                                    cartPanelWidth + producerHeaderEdgeInset + producerHeaderEdgeInset,
-                                                )
-                                                .offset(x = -producerHeaderEdgeInset),
-                                        )
+                                        ProducerGroupHeader(group)
                                     }
                                     items(
                                         items = group.products,
@@ -1342,13 +1333,11 @@ private fun MyOrderProducerDivider() {
 }
 
 @Composable
-private fun ProducerGroupHeader(
-    group: MyOrderProducerGroup,
-    modifier: Modifier = Modifier.fillMaxWidth(),
-) {
+private fun ProducerGroupHeader(group: MyOrderProducerGroup) {
     Row(
-        modifier = modifier
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f))
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -1402,6 +1391,7 @@ private fun MyOrderProductCard(
         currentQuantity = quantity,
         commitmentLimit = commitmentLimit,
     )
+    val spacing = ReguertaThemeTokens.spacing
     val packagingLine = product.packagingLine(LocalLocale.current.platformLocale)
     val description = product.description.trim()
     val repeatsPackaging = description.replace(CatalogWhitespaceRegex, " ")
@@ -1410,22 +1400,24 @@ private fun MyOrderProductCard(
     ReguertaListItemCard {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(spacing.xs),
         ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                ProductImage(
-                    product = product,
-                    modifier = Modifier.align(Alignment.TopStart),
-                )
-                QuantityControls(
-                    product = product,
-                    quantity = quantity,
-                    canIncrease = isEditable && canIncrease,
-                    onIncrease = onIncrease,
-                    onDecrease = onDecrease,
-                    isEditable = isEditable,
-                    modifier = Modifier.align(Alignment.TopEnd),
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.md),
+            ) {
+                ProductImage(product = product, size = 56.dp)
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.TopEnd) {
+                    QuantityControls(
+                        product = product,
+                        quantity = quantity,
+                        canIncrease = isEditable && canIncrease,
+                        onIncrease = onIncrease,
+                        onDecrease = onDecrease,
+                        isEditable = isEditable,
+                        compactActions = true,
+                    )
+                }
             }
 
             Text(
@@ -1484,8 +1476,8 @@ private fun MyOrderProductCard(
 @Composable
 private fun ProductImage(
     product: Product,
+    size: Dp,
     modifier: Modifier = Modifier,
-    size: Dp = 72.dp,
 ) {
     val unavailableProductPainter = painterResource(R.drawable.product_no_available)
     Box(
@@ -2032,7 +2024,7 @@ private fun stockLabel(product: Product): MyOrderStockLabel? {
             R.string.my_order_stock_remaining_format,
             stock.toUiDecimal(),
         ),
-        color = MaterialTheme.colorScheme.tertiary,
+        color = if (stock < 10.0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
     )
 }
 

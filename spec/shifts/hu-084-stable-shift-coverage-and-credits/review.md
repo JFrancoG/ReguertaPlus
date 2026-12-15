@@ -1,5 +1,11 @@
 # HU-084 provisional review
 
+## Compact catalog cards and stock colors on Android
+
+The weekly Android catalog uses 56 dp thumbnails and closer spacing in each product card. The producer header aligns with both card edges and uses an opaque surface so the pinned name stays readable during scrolling. Stock colors follow iOS. The visible count is green for stock of at least 10 and less than 20. Positive stock below 10 uses the warning color. Sold-out stock uses the error color. The count is hidden for unlimited stock and for stock of 20 or more.
+
+Local validation. Android API 35 (Small Phone) passed 657 unit tests, lint and 54 connected tests, with five optional skips. An isolated Compose check passed three scenarios. Both 171 dp example cards fit above the search field at standard text size, with 56 dp thumbnails and aligned producer heading. Rendered stock colors, hidden ample and unlimited stock, the pinned heading, search and quantity controls were checked with standard and enlarged text (200%).
+
 ## Cart cards and quantity controls
 
 **Mi carrito** centers each product image vertically beside its name, unit price and quantity. Cart images use 80 pt on iOS and 64 dp on Android. Controls keep separate 44 pt targets on iOS and 48 dp targets on Android. Android groups the two quantity actions and uses 38 dp painted backgrounds. The quantity can move above the actions when the text needs more room. The **Finalizar pedido** footer takes its measured height, so the last cart controls can scroll fully above it.
