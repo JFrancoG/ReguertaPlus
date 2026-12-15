@@ -1,5 +1,11 @@
 # HU-084 provisional review
 
+## Weekly order history retry
+
+In **Mi pedido de la semana**, when the first read of the order weeks fails, the screen shows the previous week provisionally. **Reintentar** reloads the list of weeks and restores navigation to earlier orders. If the list loaded and only the selected week's order failed to load, **Reintentar** reads that week again and keeps the selected dates and available weeks.
+
+Local validation. Android API 35 passed 654 unit tests, lint and 54 connected tests, with five optional skips. The two new unit regressions verified restored week bounds, suppression of a second retry during loading and the same-week summary retry. The route checks verified restored navigation with standard and 200% text. iPhone 17 with iOS 26.5 passed SwiftLint, 1,029 fast-unit tests with one skip and the four standard UI smoke tests. The local UI scenario recovered from a failed list of weeks, opened week 35, retried only week 34 after its order lookup failed and then navigated to week 33.
+
 ## Empty and error notices in the previous order
 
 In **Mi último pedido**, both apps use the shared outlined notice style. A successful lookup with no order displays **No hay ningún pedido registrado la semana pasada**. A failed lookup displays **No se pudo cargar tu pedido de la semana anterior.** and a centered primary **Reintentar** button. Retrying queries the same week's order, and the notice reflects the result.

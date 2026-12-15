@@ -86,9 +86,11 @@ final class MyOrdersHistoryRouteViewModel {
     }
 
     func retry() async {
+        guard loadState != .loading else { return }
         let operation = beginLoadOperation()
         loadedWeekKey = nil
-        if availableWeeks.isEmpty {
+        // A failed index load can leave a provisional week for display.
+        if loadedHistoryIdentity != operation.context.identity || availableWeeks.isEmpty {
             loadedHistoryIdentity = nil
             await loadHistoryIfNeeded(force: true, operation: operation)
         } else {

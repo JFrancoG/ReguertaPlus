@@ -52,6 +52,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- 2026-12-15 | 🐛 fix(orders): restore weekly history on retry
+
 - 2026-12-15 | 🐛 fix(orders): align previous order notices
 
 - 2026-12-15 | 🐛 fix(orders): float the catalog search field

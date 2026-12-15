@@ -30,6 +30,7 @@ Replace the `Todos mis pedidos` route placeholder with a shared order-summary ex
 
 ## 4. Test strategy
 - Unit tests for previous-week default, the localized week range and fixed title, continuous week generation, bounds, empty intermediate weeks, and retry.
+- Cover failure to load the list of weeks and failure to load the selected order. Verify that retry restores the selector after the first failure and keeps the chosen week after the second. [Retry evidence](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#weekly-order-history-retry).
 - Existing order and received-order tests must continue to pass.
 - Manual route check on both platforms when local runtime permits.
 

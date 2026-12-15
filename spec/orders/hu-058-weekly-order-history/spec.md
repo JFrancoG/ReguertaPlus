@@ -43,6 +43,7 @@ As a member I want to navigate my personal order history by week so that I can r
 - The picker lists every ISO week between the first and last real order week using `dd MMM - dd MMM · aaaa Sem xx`, with the year/week text visually smaller than the day/month range where the platform picker supports rich row typography.
 - The **Elige semana** picker shows the selected date range at enlarged text sizes. Cancel preserves the active week and Select loads the chosen week.
 - Weeks without an order show an empty state for that selected week.
+- Retry reloads the available weeks if the first read of the week list fails. If only the selected order fails, retry reads that week again and preserves the selection.
 - On iOS and Android, each product row puts the name and packaging on the left and groups the purchased quantity and price on the right. The amounts move below the description when space is limited.
 - Existing `Mi pedido` previous-order behavior remains compatible.
 

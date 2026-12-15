@@ -73,8 +73,9 @@ class MyOrdersHistoryViewModel(
 
     fun retry() {
         viewModelScope.launch {
+            if (_uiState.value.loadState == MyOrdersHistoryLoadState.Loading) return@launch
             loadedWeekKey = null
-            if (_uiState.value.availableWeeks.isEmpty()) {
+            if (loadedHistoryIdentity != context.identity || _uiState.value.availableWeeks.isEmpty()) {
                 loadedHistoryIdentity = null
                 loadHistoryIfNeeded(force = true)
             } else {

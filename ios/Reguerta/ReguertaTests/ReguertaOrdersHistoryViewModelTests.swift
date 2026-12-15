@@ -133,6 +133,27 @@ struct ReguertaOrdersHistoryViewModelTests {
         #expect(snapshot.weekKey == "2026-W19")
     }
 
+    @Test func myOrdersHistoryRetriesAnUnavailableWeekIndex() async {
+        let repository = InMemoryOrdersRepository()
+        await repository.setPreviousOrder(previousOrderSnapshot(weekKey: "2026-W19"), forWeekKey: "2026-W19")
+        await repository.setPreviousOrderError(InMemoryOrdersRepositoryError.forcedFailure)
+        let viewModel = makeMyOrdersHistoryViewModel(repository: repository)
+
+        await viewModel.appear(context: myOrdersHistoryContext(nowMillis: testMillis(year: 2026, month: 5, day: 25)))
+
+        #expect(viewModel.loadState == .error)
+        #expect(viewModel.availableWeeks.map(\.weekKey) == ["2026-W21"])
+        #expect(!viewModel.canGoPrevious)
+
+        await repository.setPreviousOrderError(nil)
+        await viewModel.retry()
+
+        #expect(viewModel.availableWeeks.map(\.weekKey) == ["2026-W19", "2026-W20", "2026-W21"])
+        #expect(viewModel.selectedWeekKey == "2026-W21")
+        #expect(viewModel.loadState == .empty)
+        #expect(viewModel.canGoPrevious)
+    }
+
     @Test func myOrdersHistoryRetryKeepsSelectedWeek() async {
         let repository = InMemoryOrdersRepository()
         await repository.setOrderHistoryWeekKeys(["2026-W21"], forMemberId: "member_1")
