@@ -36,6 +36,7 @@ As a producer I want to review received orders by product and by member so that 
 - The product card places the image near the leading edge and the quantity near the trailing edge. The amount can move below the description with accessibility text sizes.
 - The two producer tabs show the saved package count or bulk weight in kilograms. Product aggregates keep different packaging compositions separate from each other and from bulk kilograms. Existing line and order totals are preserved.
 - Outside enabled period, access appears disabled.
+- Outside the preparation window, both tabs show the informational card with a soft primary tint and a calendar icon. Switching tabs keeps the notice visible and does not query orders.
 - Member tab may be built from producer-scoped `orderlines`, grouped by `consumerDisplayName`, without requiring a separate `orders` primary list fetch.
 
 ## Dependencies

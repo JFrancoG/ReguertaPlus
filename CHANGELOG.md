@@ -52,6 +52,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- 2026-12-15 | 🐛 fix(orders): align Android preparation window notice
+
 - 2026-12-15 | 🐛 fix(orders): align preparation notices
 
 - 2026-12-15 | 🐛 fix(orders): recover received history on retry

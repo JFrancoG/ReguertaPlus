@@ -1,5 +1,11 @@
 # HU-084 provisional review
 
+## Preparation window notice on Android
+
+**La preparación empieza el lunes** uses the same soft primary-green tint and outline on Android as on iOS. Android uses its calendar icon and text colors from the active appearance. The notice stays below the tabs and includes the explanation of when producers can review and prepare orders.
+
+Local validation. Android API 35 passed 657 unit tests, lint and 54 connected tests, with five optional skips. Two focused route cases verified the Sunday notice in light appearance at standard text size and in dark appearance at 200% text. Switching tabs kept the message visible without loading or updating orders. The captured Android card was checked against the approved iOS comparison.
+
 ## Empty and error notices in orders to prepare
 
 Both apps show **No hay pedidos para preparar** in an outlined card with the delivery week's date range. If the read fails, the same style shows **No se pudieron cargar los pedidos**, connection guidance and a centered primary **Reintentar**. Retry reads the same preparation week. Both tabs keep the current result while switching between them.
