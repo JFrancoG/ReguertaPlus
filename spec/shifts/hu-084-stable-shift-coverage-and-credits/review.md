@@ -1,5 +1,11 @@
 # HU-084 provisional review
 
+## Disabled add action in the weekly catalog
+
+Android uses the shared muted disabled surface for the catalog Add button, with the surface foreground for its text and icon. iOS draws a 0.75 pt adaptive gray border inside the rounded button and keeps the existing gray fill. Both use the same eligibility checks as before. Available products keep the primary action, and a sold-out product cannot be added.
+
+Local validation. Android API 35 (Small Phone) passed 657 unit tests, lint and 54 connected tests, with five optional skips. Two focused checks verified the enabled and disabled colors in light and dark appearance, the unchanged cart after tapping the sold-out action and the existing four-unit limit. iPhone 17 with iOS 26.5 passed SwiftLint, 1,032 unit tests with one skip and all four standard UI smoke tests. Light and dark catalog captures verified the thin border on the disabled button. The sold-out button left the cart empty, and adding the available product updated the cart.
+
 ## Compact catalog cards and stock colors on Android
 
 The weekly Android catalog uses 56 dp thumbnails and closer spacing in each product card. The producer header aligns with both card edges and uses an opaque surface so the pinned name stays readable during scrolling. Stock colors follow iOS. The visible count is green for stock of at least 10 and less than 20. Positive stock below 10 uses the warning color. Sold-out stock uses the error color. The count is hidden for unlimited stock and for stock of 20 or more.

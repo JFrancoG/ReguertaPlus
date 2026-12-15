@@ -139,6 +139,7 @@ import com.reguerta.user.ui.components.auth.ReguertaButton
 import com.reguerta.user.ui.components.auth.ReguertaListActionIconButton
 import com.reguerta.user.ui.components.auth.ReguertaListItemCard
 import com.reguerta.user.ui.theme.ReguertaThemeTokens
+import com.reguerta.user.ui.theme.disabledActionContainerColor
 import java.text.Normalizer
 import java.time.DayOfWeek
 import java.time.Instant
@@ -1531,6 +1532,7 @@ private fun QuantityControls(
         return
     }
     if (quantity == 0) {
+        val colors = MaterialTheme.colorScheme
         Button(
             onClick = onIncrease,
             enabled = canIncrease,
@@ -1538,10 +1540,10 @@ private fun QuantityControls(
             shape = RoundedCornerShape(12.dp),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
+                disabledContainerColor = colors.disabledActionContainerColor,
+                disabledContentColor = colors.onSurface,
             ),
         ) {
             Text(

@@ -361,6 +361,7 @@ extension MyOrderRouteView {
 
     func addQuantityButton(product: Product, quantity: Int) -> some View {
         let canIncreaseQuantity = viewModel.canIncrease(product: product, currentQuantity: quantity)
+        let shape = RoundedRectangle(cornerRadius: tokens.radius.md)
         return Button {
             viewModel.increase(product)
         } label: {
@@ -374,7 +375,13 @@ extension MyOrderRouteView {
             .padding(.horizontal, tokens.spacing.md)
             .frame(minHeight: tokens.layout.minimumTouchTarget)
             .background(canIncreaseQuantity ? tokens.colors.actionPrimary : Color(.systemGray5))
-            .clipShape(RoundedRectangle(cornerRadius: tokens.radius.md))
+            .clipShape(shape)
+            .overlay {
+                if !canIncreaseQuantity {
+                    shape.strokeBorder(Color(.label).opacity(0.55), lineWidth: 0.75)
+                        .allowsHitTesting(false)
+                }
+            }
         }
         .buttonStyle(.plain)
         .disabled(!canIncreaseQuantity)
