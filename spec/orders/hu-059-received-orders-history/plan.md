@@ -32,6 +32,7 @@ Add a separate read-only history route for producer received orders. Reuse the w
 
 ## 4. Test strategy
 - Unit tests for previous-week default, ISO labels, continuous range, bounds, picker options, empty intermediate weeks, retry, and read-only status behavior.
+- Verify that retry recovers a prior-year week after a failed list read, keeps a valid selection, and reads only the selected week after a failed snapshot. Check that the selected tab and order statuses are preserved. [Retry evidence](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#received-order-history-retry).
 - Regression tests that the home preparation route keeps the current target-week/window behavior and status update path.
 - Standard Android and iOS validations from `AGENTS.md`.
 

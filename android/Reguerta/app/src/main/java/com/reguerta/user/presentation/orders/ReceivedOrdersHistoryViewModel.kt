@@ -85,10 +85,11 @@ class ReceivedOrdersHistoryViewModel(
 
     fun retry() {
         viewModelScope.launch {
+            val state = _uiState.value
+            if (state.loadState == ReceivedOrdersHistoryLoadState.Loading) return@launch
             loadedWeekKey = null
-            if (_uiState.value.availableWeeks.isEmpty()) {
-                loadedHistoryIdentity = null
-                loadHistoryIfNeeded(force = true)
+            if (loadedHistoryIdentity != context.identity || state.availableWeeks.isEmpty()) {
+                loadHistoryIfNeeded(force = true, retryWeekKey = state.selectedWeekKey)
             } else {
                 loadSelectedWeek(force = true)
             }
@@ -143,7 +144,7 @@ class ReceivedOrdersHistoryViewModel(
         }
     }
 
-    private suspend fun loadHistoryIfNeeded(force: Boolean = false) {
+    private suspend fun loadHistoryIfNeeded(force: Boolean = false, retryWeekKey: String? = null) {
         if (!context.isProducer) {
             resetForUnavailableProducer()
             return
@@ -154,11 +155,12 @@ class ReceivedOrdersHistoryViewModel(
         }
         loadedHistoryIdentity = context.identity
         val preferredWeekKey = orderHistoryPreviousIsoWeekKey(context.nowMillis)
+        val requestedWeekKey = retryWeekKey ?: preferredWeekKey
         _uiState.update {
             it.copy(
                 isProducer = true,
-                selectedWeekKey = preferredWeekKey,
-                pickerSelectedWeekKey = preferredWeekKey,
+                selectedWeekKey = requestedWeekKey,
+                pickerSelectedWeekKey = requestedWeekKey,
                 loadState = ReceivedOrdersHistoryLoadState.Loading,
             )
         }
@@ -172,11 +174,13 @@ class ReceivedOrdersHistoryViewModel(
             ).ifEmpty {
                 orderHistoryWeekOption(preferredWeekKey)?.let(::listOf).orEmpty()
             }
+            val selectedWeekKey = requestedWeekKey.takeIf { key -> options.any { it.weekKey == key } }
+                ?: preferredWeekKey
             _uiState.update {
                 it.copy(
                     availableWeeks = options,
-                    selectedWeekKey = preferredWeekKey,
-                    pickerSelectedWeekKey = preferredWeekKey,
+                    selectedWeekKey = selectedWeekKey,
+                    pickerSelectedWeekKey = selectedWeekKey,
                 )
             }
             loadSelectedWeek(force = true)

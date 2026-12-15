@@ -36,6 +36,7 @@
 - [x] Align the compact tabs, product image fallback, and card surfaces with the preparation route. [Producer card review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#producer-order-cards-and-tabs).
 - [x] Apply the same quantity and unit display to preparation and both historical tabs, including legacy gram snapshots. [Producer quantities review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#quantities-and-units-in-producer-orders).
 - [x] Verify the saved Ecocesta pickup choice and paid amounts. [Pickup review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#paid-ecocesta-pickup-choice).
+- [x] Verify read-only retry after a list or snapshot failure, with prior-year navigation and tab selection retained. [Retry evidence](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#received-order-history-retry).
 
 ## 6. Documentation
 - [x] Update issue mirror with implementation notes and validation evidence.

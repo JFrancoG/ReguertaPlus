@@ -38,6 +38,7 @@ As a producer I want to navigate received orders by week so that I can review hi
 - The **Elige semana** picker shares the personal history controls and keeps the selected date range visible at enlarged text sizes. Cancel preserves the active week and Select loads the chosen week.
 - Previous/next controls are disabled at bounds.
 - Missing intermediate weeks show an empty state.
+- Retry reloads the list of weeks after a failed list read and keeps the selected week when it belongs to the recovered range. After a failed order read, retry reads the selected week again. Both actions keep the active tab and use read-only queries.
 - The producer history retains every paid basket in the product totals and shows **No recoge la ecocesta** below the applicable line by member.
 - The history does not call status update APIs and does not mark unread orders as read.
 - The existing home `Pedidos recibidos` route still marks unread orders as read and allows status changes as before.

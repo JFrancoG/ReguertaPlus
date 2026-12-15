@@ -1,5 +1,11 @@
 # HU-084 provisional review
 
+## Received order history retry
+
+If the first read of the producer's order weeks fails, the history shows a provisional range for the default week's ISO year. **Reintentar** reloads the list of weeks, including prior-year orders, and keeps the selected week if it belongs to the recovered range. Otherwise, it selects the previous ISO week. If only a weekly snapshot failed, retry reads that week again. These reads preserve the active tab and the original order statuses.
+
+Local validation. Android API 35 passed 657 unit tests, lint and 54 connected tests, with five optional skips. The focused route checks at standard and 200% text recovered week 52 of 2026 from week 1 of 2027, retried only week 53 on its snapshot failure and kept the member tab. All mock snapshot reads used markUnreadAsRead=false. iPhone 17 with iOS 26.5 passed SwiftLint, 1,032 fast-unit tests with one skip and the four standard UI smoke tests. The focused iOS scenario verified the same cross-year recovery and selected tab, with no status updates or preparation reads.
+
 ## Weekly order history retry
 
 In **Mi pedido de la semana**, when the first read of the order weeks fails, the screen shows the previous week provisionally. **Reintentar** reloads the list of weeks and restores navigation to earlier orders. If the list loaded and only the selected week's order failed to load, **Reintentar** reads that week again and keeps the selected dates and available weeks.
