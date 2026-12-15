@@ -486,6 +486,7 @@
     <string name="my_order_products_filter_all">Todos los productores</string>
     <string name="my_order_products_loading">Cargando productos de pedido…</string>
     <string name="my_order_products_empty">Ahora mismo no hay productos disponibles para pedir.</string>
+    <string name="my_order_products_no_search_matches">No hay productos que coincidan con tu búsqueda.</string>
     <string name="my_order_products_badge_common_purchase">Compra común</string>
     <string name="my_order_products_badge_committed_eco_producer">Productor de ecocesta comprometido</string>
     <string name="my_order_shell_title">Pedido</string>

@@ -155,12 +155,22 @@ final class ReguertaUITests: XCTestCase {
             "My order search field should not be covered by the bottom edge"
         )
 
+        let product = app.staticTexts["Tomatoes"]
+        XCTAssertTrue(product.waitForExistence(timeout: 5), "The search test needs a populated catalogue")
+
         searchField.tap()
         searchField.typeText("milk")
+        let noMatches = app.staticTexts["No products match your search."]
+        XCTAssertTrue(noMatches.waitForExistence(timeout: 5))
+        XCTAssertLessThan(noMatches.frame.maxY, searchField.frame.minY)
+        XCTAssertTrue(waitForNonExistence(product, timeout: 5))
         let clearButton = app.buttons["myOrder.searchClearButton"]
         XCTAssertTrue(clearButton.waitForExistence(timeout: 5), "My order clear-search button not found")
         XCTAssertGreaterThanOrEqual(clearButton.frame.width, 44, "Clear-search button must be at least 44 points wide")
         XCTAssertGreaterThanOrEqual(clearButton.frame.height, 44, "Clear-search button must be at least 44 points high")
+        clearButton.tap()
+        XCTAssertTrue(product.waitForExistence(timeout: 5), "Clearing search should restore the catalogue")
+        XCTAssertTrue(waitForNonExistence(noMatches, timeout: 5))
     }
 
     @MainActor func testUsersAddButtonStaysAboveBottomSafeArea() throws {

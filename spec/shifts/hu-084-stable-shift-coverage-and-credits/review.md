@@ -1,5 +1,11 @@
 # HU-084 provisional review
 
+## Floating search in the weekly catalog
+
+Product cards can scroll behind the rounded search field. At the end of the catalog, the last card can scroll above the field so its price, stock and add action remain reachable. Android uses a translucent palette surface with a green outline over the catalog and reserves space for the field when the keyboard opens or there is a notice. iOS uses the existing Liquid Glass capsule and reserves its measured height. Both apps show a separate notice when a query has no matches, and clearing the query restores the results allowed by the selected producer filter.
+
+Local validation. Android API 35 passed 652 unit tests, lint and 54 connected tests, with five optional skips. The focused connected tests verified the floating layout, the last product and add action, the query-specific notice and clearing back to the catalog. An additional probe verified the open software keyboard with dark appearance and 200% font scale. iPhone 17 with iOS 26.5 passed SwiftLint, 1,028 fast-unit tests with one skip, all four standard UI smoke tests and the focused safe-area and clear-action test. Two additional scenarios with synthetic products verified the initial overlap, the last card above search and the open keyboard at standard and Accessibility Medium text sizes.
+
 ## Description and sales format in the weekly catalog
 
 Both apps show the description under the product name and present the container and measure as one text element underneath. A container count greater than one is shown with the configured plural when present. The singular name is used when the plural is missing. The measure quantity appears even for one unit. Decimal quantities follow the presentation locale. If the description repeats the sales format after normalizing spacing and letter case, the card displays the format once.

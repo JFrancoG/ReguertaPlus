@@ -21,21 +21,29 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
@@ -56,6 +64,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -654,72 +663,90 @@ internal fun MyOrderRoute(
                     )
                 }
             } else {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
+                Column(modifier = Modifier.fillMaxSize()) {
                     MyOrderHeader()
 
-                    if (groupedProducts.isEmpty()) {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.my_order_products_empty),
-                                    style = MaterialTheme.typography.bodyMedium,
+                    @OptIn(ExperimentalLayoutApi::class)
+                    val searchOverlaysCatalog = !WindowInsets.isImeVisible && groupedProducts.isNotEmpty()
+                    val spacing = ReguertaThemeTokens.spacing
+                    // The home shell already leaves 16 dp below the route.
+                    val searchNavigationInset = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
+                        .exclude(WindowInsets(bottom = 16.dp))
+                    Scaffold(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        containerColor = Color.Transparent,
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                        bottomBar = {
+                            if (!isCartVisible) {
+                                MyOrderSearchBar(
+                                    searchQuery = searchQuery,
+                                    onSearchQueryChange = { searchQuery = it },
+                                    overlaysCatalog = searchOverlaysCatalog,
+                                    modifier = Modifier.windowInsetsPadding(searchNavigationInset).padding(
+                                        top = if (searchOverlaysCatalog) 0.dp else spacing.sm,
+                                        bottom = spacing.sm,
+                                    ),
                                 )
-                                TextButton(onClick = onRefresh) {
-                                    Text(text = stringResource(R.string.products_refresh_action))
-                                }
                             }
-                        }
-                    } else {
+                        },
+                    ) { footerPadding ->
+                        val footerHeight = footerPadding.calculateBottomPadding()
                         LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 4.dp, bottom = 144.dp),
+                            modifier = Modifier.fillMaxSize().padding(
+                                top = 12.dp,
+                                bottom = if (searchOverlaysCatalog) 0.dp else footerHeight,
+                            ),
+                            contentPadding = PaddingValues(
+                                top = 4.dp,
+                                bottom = 12.dp + if (searchOverlaysCatalog) footerHeight else 0.dp,
+                            ),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            groupedProducts.forEach { group ->
-                                stickyHeader(key = "header_${group.vendorId}") {
-                                    ProducerGroupHeader(
-                                        group = group,
-                                        modifier = Modifier
-                                            .requiredWidth(
-                                                cartPanelWidth + producerHeaderEdgeInset + producerHeaderEdgeInset,
-                                            )
-                                            .offset(x = -producerHeaderEdgeInset),
-                                    )
+                            if (groupedProducts.isEmpty()) {
+                                item {
+                                    val noSearchMatches = normalizedQuery.isNotBlank() && products.isNotEmpty()
+                                    MyOrderNotice(
+                                        message = stringResource(
+                                            if (noSearchMatches) R.string.my_order_products_no_search_matches
+                                            else R.string.my_order_products_empty,
+                                        ),
+                                    ) {
+                                        if (!noSearchMatches) {
+                                            TextButton(onClick = onRefresh) {
+                                                Text(text = stringResource(R.string.products_refresh_action))
+                                            }
+                                        }
+                                    }
                                 }
-                                items(
-                                    items = group.products,
-                                    key = Product::id,
-                                ) { product ->
-                                    MyOrderProductCard(
-                                        product = product,
-                                        quantity = selectedQuantities[product.id].orZero,
-                                        commitmentLimit = seasonalCommitmentLimitsByProductId[product.id],
-                                        isEditable = !isReadOnlyMode && !isSubmittingCheckout,
-                                        onIncrease = { increaseProduct(product) },
-                                        onDecrease = { decreaseProduct(product) },
-                                    )
+                            } else {
+                                groupedProducts.forEach { group ->
+                                    stickyHeader(key = "header_${group.vendorId}") {
+                                        ProducerGroupHeader(
+                                            group = group,
+                                            modifier = Modifier
+                                                .requiredWidth(
+                                                    cartPanelWidth + producerHeaderEdgeInset + producerHeaderEdgeInset,
+                                                )
+                                                .offset(x = -producerHeaderEdgeInset),
+                                        )
+                                    }
+                                    items(
+                                        items = group.products,
+                                        key = Product::id,
+                                    ) { product ->
+                                        MyOrderProductCard(
+                                            product = product,
+                                            quantity = selectedQuantities[product.id].orZero,
+                                            commitmentLimit = seasonalCommitmentLimitsByProductId[product.id],
+                                            isEditable = !isReadOnlyMode && !isSubmittingCheckout,
+                                            onIncrease = { increaseProduct(product) },
+                                            onDecrease = { decreaseProduct(product) },
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
-
-                if (!isCartVisible) {
-                    SearchBarOverlay(
-                        searchQuery = searchQuery,
-                        onSearchQueryChange = { searchQuery = it },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 40.dp),
-                    )
                 }
 
                 if (isCartVisible) {
@@ -1717,16 +1744,19 @@ private fun EcoBasketNoPickupSwitch(
 }
 
 @Composable
-private fun SearchBarOverlay(
+private fun MyOrderSearchBar(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
+    overlaysCatalog: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.fillMaxWidth(),
-        tonalElevation = 3.dp,
-        shadowElevation = 1.dp,
-        shape = RoundedCornerShape(14.dp),
+        color = if (overlaysCatalog) colors.surface.copy(alpha = 0.83f) else colors.surface,
+        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.70f)),
+        shadowElevation = ReguertaThemeTokens.elevation.level2,
+        shape = RoundedCornerShape(percent = 50),
     ) {
         Row(
             modifier = Modifier

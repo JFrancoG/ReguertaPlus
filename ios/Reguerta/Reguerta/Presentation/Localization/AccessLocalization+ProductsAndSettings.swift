@@ -50,6 +50,7 @@ extension AccessL10nKey {
     static let myOrderListFilterAll = "my_order.list.filter.all"
     static let myOrderListLoading = "my_order.list.loading"
     static let myOrderListEmpty = "my_order.list.empty"
+    static let myOrderListSearchEmpty = "my_order.list.search_empty"
     static let myOrderBadgeCommonPurchase = "my_order.badge.common_purchase"
     static let myOrderBadgeCommittedEcoProducer = "my_order.badge.committed_eco_producer"
     static let myOrderCartTitle = "my_order.cart.title"

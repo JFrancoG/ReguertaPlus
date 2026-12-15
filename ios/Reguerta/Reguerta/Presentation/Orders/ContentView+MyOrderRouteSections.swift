@@ -193,8 +193,10 @@ extension MyOrderRouteView {
     }
 
     var emptyState: some View {
-        reguertaCard {
-            Text(LocalizedStringKey(AccessL10nKey.myOrderListEmpty))
+        let hasUnmatchedSearch = !viewModel.products.isEmpty && viewModel.normalizedQuery.isNotEmpty
+        let messageKey = hasUnmatchedSearch ? AccessL10nKey.myOrderListSearchEmpty : AccessL10nKey.myOrderListEmpty
+        return reguertaCard {
+            Text(LocalizedStringKey(messageKey))
                 .font(tokens.typography.bodySecondary)
                 .foregroundStyle(tokens.colors.textSecondary)
         }

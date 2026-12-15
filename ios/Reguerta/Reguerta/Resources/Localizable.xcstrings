@@ -6525,6 +6525,23 @@
         }
       }
     },
+    "my_order.list.search_empty" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No products match your search."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay productos que coincidan con tu búsqueda."
+          }
+        }
+      }
+    },
     "my_order.list.subtitle" : {
       "extractionState" : "manual",
       "localizations" : {

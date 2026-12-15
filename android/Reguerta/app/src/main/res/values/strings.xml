@@ -486,6 +486,7 @@
     <string name="my_order_products_filter_all">All producers</string>
     <string name="my_order_products_loading">Loading order products…</string>
     <string name="my_order_products_empty">There are no products available for ordering right now.</string>
+    <string name="my_order_products_no_search_matches">No products match your search.</string>
     <string name="my_order_products_badge_common_purchase">Common purchase</string>
     <string name="my_order_products_badge_committed_eco_producer">Committed eco-basket producer</string>
     <string name="my_order_shell_title">Order</string>
