@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ProductEditorView: View {
     let tokens: ReguertaDesignTokens
@@ -28,17 +29,18 @@ struct ProductEditorView: View {
 
             reguertaButton(
                 LocalizedStringKey(saveActionKey),
-                isEnabled: canSaveProduct,
+                isEnabled: viewModel.canSubmitEditor,
                 isLoading: viewModel.isSaving
             ) {
+                UIApplication.shared.sendAction(
+                    #selector(UIResponder.resignFirstResponder),
+                    to: nil,
+                    from: nil,
+                    for: nil
+                )
                 Task { await viewModel.save() }
             }
         }
-    }
-
-    private var canSaveProduct: Bool {
-        !viewModel.isSaving && !viewModel.isUploadingImage &&
-            (viewModel.selectedContainerOption != .ecoBasket || viewModel.editorEcocestaPrice.cents != nil)
     }
 
     private var saveActionKey: String {
@@ -190,18 +192,21 @@ private struct ProductEditorHeroView: View {
 
 private struct ProductEditorSalesFieldsView: View {
     @Environment(\.locale) private var locale
-
     let tokens: ReguertaDesignTokens
     @Bindable var viewModel: ProductsRouteViewModel
 
     var body: some View {
+        let isBulk = viewModel.selectedContainerOption == .bulk
+        let priceLabelKey = isBulk
+            ? AccessL10nKey.productsEditorFieldPricePerKilogram
+            : AccessL10nKey.productsEditorFieldPriceEur
         VStack(spacing: tokens.spacing.md) {
             if isBulk {
                 ProductEditorPickerField(
                     titleKey: AccessL10nKey.productsEditorFieldPackContainerName,
                     promptKey: AccessL10nKey.productsEditorPickerSelectContainer,
                     selection: containerSelection,
-                    options: availableContainers.map {
+                    options: viewModel.containerOptions.map {
                         ProductEditorPickerOption(value: $0.singular, label: $0.singular)
                     }
                 )
@@ -218,7 +223,7 @@ private struct ProductEditorSalesFieldsView: View {
                         titleKey: AccessL10nKey.productsEditorFieldPackContainerName,
                         promptKey: AccessL10nKey.productsEditorPickerSelectContainer,
                         selection: containerSelection,
-                        options: availableContainers.map {
+                        options: viewModel.containerOptions.map {
                             ProductEditorPickerOption(value: $0.singular, label: $0.singular)
                         }
                     )
@@ -246,7 +251,7 @@ private struct ProductEditorSalesFieldsView: View {
                 ecocestaPrice
             } else {
                 reguertaInputField(
-                    localizedKey(AccessL10nKey.productsEditorFieldPriceEur),
+                    localizedKey(priceLabelKey),
                     text: $viewModel.draft.price,
                     showsClearAction: true,
                     keyboardType: .decimalPad
@@ -255,16 +260,6 @@ private struct ProductEditorSalesFieldsView: View {
         }
         .task(id: viewModel.selectedContainerOption) {
             await viewModel.refreshEditorEcocestaPrice()
-        }
-    }
-
-    private var isBulk: Bool {
-        ProductContainerOption.matching(name: viewModel.draft.packContainerName) == .bulk
-    }
-
-    private var availableContainers: [ProductContainerOption] {
-        ProductContainerOption.allCases.filter { option in
-            option != .ecoBasket || viewModel.canManageEcoBasket
         }
     }
 
@@ -302,14 +297,14 @@ private struct ProductEditorSalesFieldsView: View {
 
     private var containerSelection: Binding<String> {
         Binding(
-            get: { viewModel.draft.packContainerName },
+            get: { viewModel.selectedContainerOption?.singular ?? "" },
             set: { viewModel.selectContainer(ProductContainerOption.matching(name: $0)) }
         )
     }
 
     private var measureSelection: Binding<String> {
         Binding(
-            get: { viewModel.draft.unitName },
+            get: { viewModel.selectedMeasureOption?.singular ?? "" },
             set: { viewModel.selectMeasure(ProductMeasureOption.matching(name: $0)) }
         )
     }

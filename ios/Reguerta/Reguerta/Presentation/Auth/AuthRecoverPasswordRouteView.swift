@@ -75,7 +75,7 @@ struct AuthRecoverPasswordRouteView: View {
     ) {
     } onSubmit: {
     }
-    .reguertaAuthRoutePreviewSurface(tokens: .light)
+    .reguertaAuthRoutePreviewSurface(tokens: .light, route: .recoverPassword)
     .reguertaPreviewTheme(
         tokens: .light,
         motionPolicy: ReguertaMotionPolicy(reducesMotion: false)
@@ -101,7 +101,7 @@ struct AuthRecoverPasswordRouteView: View {
     ) {
     } onSubmit: {
     }
-    .reguertaAuthRoutePreviewSurface(tokens: .dark)
+    .reguertaAuthRoutePreviewSurface(tokens: .dark, route: .recoverPassword)
     .reguertaPreviewTheme(
         tokens: .dark,
         motionPolicy: ReguertaMotionPolicy(reducesMotion: false)
@@ -127,7 +127,7 @@ struct AuthRecoverPasswordRouteView: View {
     ) {
     } onSubmit: {
     }
-    .reguertaAuthRoutePreviewSurface(tokens: .dark)
+    .reguertaAuthRoutePreviewSurface(tokens: .dark, route: .recoverPassword)
     .reguertaPreviewTheme(
         tokens: .dark,
         motionPolicy: ReguertaMotionPolicy(reducesMotion: true)

@@ -40,10 +40,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -56,9 +54,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -97,7 +95,7 @@ internal fun ReceivedOrdersRoute(
     defaultDeliveryDayOfWeek: DeliveryWeekday?,
     deliveryCalendarOverrides: List<DeliveryCalendarOverride>,
     nowOverrideMillis: Long?,
-    sessionEpoch: Long,
+    sessionEpoch: Long = 0L,
 ) {
     val firestore = remember { FirebaseFirestore.getInstance() }
     val repository = remember(firestore) { FirestoreOrdersRepository(firestore = firestore) }
@@ -107,30 +105,19 @@ internal fun ReceivedOrdersRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val effectiveNowMillis = remember(nowOverrideMillis) { nowOverrideMillis ?: System.currentTimeMillis() }
 
-    LaunchedEffect(
-        currentMember?.id,
-        currentMember?.canAccessReceivedOrders,
-        shifts,
-        defaultDeliveryDayOfWeek,
-        deliveryCalendarOverrides,
-        effectiveNowMillis,
-        sessionEpoch,
-    ) {
-        viewModel.appear(
-            ReceivedOrdersContext(
-                producerId = currentMember?.id,
-                isProducer = currentMember?.canAccessReceivedOrders == true,
-                shifts = shifts,
-                defaultDeliveryDayOfWeek = defaultDeliveryDayOfWeek,
-                deliveryCalendarOverrides = deliveryCalendarOverrides,
-                nowMillis = effectiveNowMillis,
-                sessionEpoch = sessionEpoch,
-            ),
-        )
-    }
-
-    DisposableEffect(viewModel) {
-        onDispose { viewModel.leaveStatusFeedbackVisit() }
+    val context = ReceivedOrdersContext(
+        producerId = currentMember?.id,
+        isProducer = currentMember?.canAccessReceivedOrders == true,
+        shifts = shifts,
+        defaultDeliveryDayOfWeek = defaultDeliveryDayOfWeek,
+        deliveryCalendarOverrides = deliveryCalendarOverrides,
+        nowMillis = effectiveNowMillis,
+        sessionEpoch = sessionEpoch,
+    )
+    val visit = remember(viewModel, context.producerId, context.isProducer, context.window, sessionEpoch) { Any() }
+    DisposableEffect(viewModel, visit) {
+        viewModel.appear(context, visit)
+        onDispose { viewModel.disappear(visit) }
     }
 
     ReceivedOrdersContent(
@@ -141,39 +128,29 @@ internal fun ReceivedOrdersRoute(
         modifier = modifier,
     )
 
-    state.statusWriteFailure?.let { failure ->
-        ReceivedOrdersStatusFailureDialog(
-            failure = failure,
-            onDismiss = { viewModel.dismissStatusWriteFailure(failure) },
+    state.statusWriteFailure?.takeIf { it.visit === visit }?.let { failure ->
+        val messageRes = when (failure.targetStatus) {
+            ReceivedOrderProducerStatus.PREPARED -> R.string.received_orders_status_mark_prepared_failed_message
+            ReceivedOrderProducerStatus.DELIVERED -> R.string.received_orders_status_mark_delivered_failed_message
+            ReceivedOrderProducerStatus.UNREAD,
+            ReceivedOrderProducerStatus.READ,
+                -> R.string.received_orders_status_mark_received_failed_message
+        }
+        val detailRes = if (failure.result == ReceivedOrderStatusWriteResult.PERMISSION_DENIED) {
+            R.string.received_orders_status_update_permission_denied
+        } else {
+            R.string.received_orders_status_update_try_again
+        }
+        ReguertaDialog(
+            type = ReguertaDialogType.ERROR,
+            title = stringResource(R.string.received_orders_status_update_error_title),
+            message = stringResource(messageRes, stringResource(detailRes)),
+            primaryAction = ReguertaDialogAction(
+                label = stringResource(R.string.common_action_accept),
+                onClick = { viewModel.dismissStatusWriteFailure(failure) },
+            ),
         )
     }
-}
-
-@Composable
-private fun ReceivedOrdersStatusFailureDialog(
-    failure: ReceivedOrderStatusWriteFailure,
-    onDismiss: () -> Unit,
-) {
-    val messageRes = when (failure.targetStatus) {
-        ReceivedOrderProducerStatus.PREPARED -> R.string.received_orders_status_mark_prepared_failed_message
-        ReceivedOrderProducerStatus.DELIVERED -> R.string.received_orders_status_mark_delivered_failed_message
-        ReceivedOrderProducerStatus.READ -> R.string.received_orders_status_mark_received_failed_message
-        else -> R.string.received_orders_status_update_failed
-    }
-    val detailRes = if (failure.result == ReceivedOrderStatusWriteResult.PERMISSION_DENIED) {
-        R.string.received_orders_status_update_permission_denied
-    } else {
-        R.string.received_orders_status_update_try_again
-    }
-    ReguertaDialog(
-        type = ReguertaDialogType.ERROR,
-        title = stringResource(R.string.received_orders_status_update_error_title),
-        message = stringResource(messageRes, stringResource(detailRes)),
-        primaryAction = ReguertaDialogAction(
-            label = stringResource(R.string.common_action_accept),
-            onClick = onDismiss,
-        ),
-    )
 }
 
 @Composable
@@ -184,9 +161,9 @@ private fun ReceivedOrdersContent(
     onSelectStatus: (String, ReceivedOrderProducerStatus) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.fillMaxSize()) {
+    Column(modifier = modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxWidth().weight(1f),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
@@ -243,10 +220,7 @@ private fun ReceivedOrdersContent(
 
         val loadedSnapshot = (state.loadState as? ReceivedOrdersLoadState.Loaded)?.snapshot
         if (loadedSnapshot != null && state.selectedTab == ReceivedOrdersRouteTab.BY_MEMBER) {
-            ReceivedOrdersTotalBar(
-                total = loadedSnapshot.generalTotal,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
+            ReceivedOrdersTotalBar(total = loadedSnapshot.generalTotal)
         }
     }
 }
@@ -409,16 +383,15 @@ private fun ReceivedOrdersSummaryList(
     onSelectStatus: (String, ReceivedOrderProducerStatus) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val navigationBarBottomPadding = WindowInsets.navigationBars
-        .asPaddingValues()
-        .calculateBottomPadding()
-    val listBottomPadding = if (selectedTab == ReceivedOrdersRouteTab.BY_MEMBER) 120.dp else 24.dp
+    val listBottomPadding = if (selectedTab == ReceivedOrdersRouteTab.BY_MEMBER) {
+        ReguertaThemeTokens.spacing.sm
+    } else {
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(
-            bottom = navigationBarBottomPadding + listBottomPadding,
-        ),
+        contentPadding = PaddingValues(bottom = listBottomPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (selectedTab == ReceivedOrdersRouteTab.BY_PRODUCT) {
@@ -606,7 +579,7 @@ private fun ReceivedOrdersMemberCard(
             ReceivedOrdersStatusFooter(
                 status = group.producerStatus,
                 isUpdatingStatus = isUpdatingStatus,
-                enabled = statusActionsEnabled,
+                statusActionsEnabled = statusActionsEnabled,
                 onSelectStatus = onSelectStatus,
             )
         }
@@ -617,7 +590,7 @@ private fun ReceivedOrdersMemberCard(
 private fun ReceivedOrdersStatusFooter(
     status: ReceivedOrderProducerStatus,
     isUpdatingStatus: Boolean,
-    enabled: Boolean,
+    statusActionsEnabled: Boolean,
     onSelectStatus: (ReceivedOrderProducerStatus) -> Unit,
 ) {
     val spacing = ReguertaThemeTokens.spacing
@@ -644,7 +617,7 @@ private fun ReceivedOrdersStatusFooter(
                     ReceivedOrdersStatusAction(
                         targetStatus = targetStatus,
                         isUpdatingStatus = isUpdatingStatus,
-                        enabled = enabled,
+                        enabled = statusActionsEnabled && !isUpdatingStatus,
                         onClick = { onSelectStatus(targetStatus) },
                     )
                 }
@@ -804,32 +777,6 @@ private fun ReceivedOrdersMemberLineRow(line: ReceivedOrdersMemberLine) {
 }
 
 @Composable
-private fun ReceivedOrdersInfoCard(
-    title: String,
-    body: String,
-) {
-    Card {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
 internal fun ReceivedOrdersPickupNotice(line: ReceivedOrdersMemberLine) {
     if (line.skipsEcoBasketPickup) {
         Text(
@@ -861,12 +808,35 @@ internal fun ReceivedOrdersMemberQuantity(line: ReceivedOrdersMemberLine) {
 }
 
 @Composable
-private fun ReceivedOrdersTotalBar(
-    total: Double,
-    modifier: Modifier = Modifier,
+private fun ReceivedOrdersInfoCard(
+    title: String,
+    body: String,
 ) {
+    Card {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReceivedOrdersTotalBar(total: Double) {
     Surface(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .navigationBarsPadding()

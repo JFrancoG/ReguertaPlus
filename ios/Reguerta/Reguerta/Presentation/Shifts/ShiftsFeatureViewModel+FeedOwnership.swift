@@ -102,9 +102,14 @@ extension ShiftsFeatureViewModel {
 
     func requestShiftsRefresh(
         recoversInitialFailure: Bool = false,
+        afterPlanningActivation: Bool = false,
         failurePresentation: ShiftsFeedFailurePresentation = .global
     ) {
-        _ = startShiftsRefresh(recoversInitialFailure: recoversInitialFailure, failurePresentation: failurePresentation)
+        _ = startShiftsRefresh(
+            recoversInitialFailure: recoversInitialFailure,
+            afterPlanningActivation: afterPlanningActivation,
+            failurePresentation: failurePresentation
+        )
     }
 
     func requestShiftBoardRefresh() {
@@ -142,6 +147,7 @@ extension ShiftsFeatureViewModel {
     private func startShiftsRefresh(
         recoversInitialFailure: Bool,
         startsInitialCalendarHydration: Bool = false,
+        afterPlanningActivation: Bool = false,
         failurePresentation: ShiftsFeedFailurePresentation = .global
     ) -> Task<Void, Never>? {
         guard let context = authorizedSessionContext else {
@@ -153,8 +159,19 @@ extension ShiftsFeatureViewModel {
         let inheritedHydrationGeneration = pendingInitialCalendarHydration.flatMap { hydration in
             matchesSessionContext(hydration.context, context) ? hydration.generation : nil
         }
+        let ownsActivation = context.session.member.isAdmin
+            && shiftPlanningObservation?.requestedByUserId == context.session.member.id
+        let activationID = ownsActivation ? completedShiftPlanningActivationID : nil
+        let hasUnconfirmedActivation = activationID != nil && lastReadBackActivationID != activationID
         shiftsRefreshTask?.cancel()
         let refreshOperationId = beginShiftsRefreshOperation(readBackIDs: presentation.acknowledgedRequestIDs)
+        // A replacement feed read also has to finish before the new shifts can appear.
+        if afterPlanningActivation || isRefreshingShiftsAfterActivation || hasUnconfirmedActivation {
+            activationShiftsRefreshOperationId = refreshOperationId
+            if !isSubmittingShiftPlanningRequest, pendingShiftPlanningRequest != nil {
+                dismissShiftPlanningRequest()
+            }
+        }
         let hydrationGeneration: UInt64?
         if startsInitialCalendarHydration {
             nextInitialCalendarHydrationGeneration += 1
@@ -173,6 +190,7 @@ extension ShiftsFeatureViewModel {
             viewModel: self,
             context: context,
             operationId: refreshOperationId,
+            activationID: activationID,
             recoversInitialFailure: recoversInitialFailure,
             failurePresentation: presentation,
             shiftRepository: shiftRepository,
@@ -229,6 +247,7 @@ private final class ShiftsFeedRefreshOwner {
     private weak var viewModel: ShiftsFeatureViewModel?
     private let context: ShiftsFeatureViewModel.SessionContext
     private let operationId: UInt64
+    private let activationID: String?
     private let recoversInitialFailure: Bool
     private let failurePresentation: ShiftsFeedFailurePresentation
     private let shiftRepository: any ShiftRepository
@@ -239,6 +258,7 @@ private final class ShiftsFeedRefreshOwner {
         viewModel: ShiftsFeatureViewModel,
         context: ShiftsFeatureViewModel.SessionContext,
         operationId: UInt64,
+        activationID: String?,
         recoversInitialFailure: Bool,
         failurePresentation: ShiftsFeedFailurePresentation,
         shiftRepository: any ShiftRepository,
@@ -248,6 +268,7 @@ private final class ShiftsFeedRefreshOwner {
         self.viewModel = viewModel
         self.context = context
         self.operationId = operationId
+        self.activationID = activationID
         self.recoversInitialFailure = recoversInitialFailure
         self.failurePresentation = failurePresentation
         self.shiftRepository = shiftRepository
@@ -287,6 +308,9 @@ private final class ShiftsFeedRefreshOwner {
             clearResolvedLoadFailure(in: viewModel)
             viewModel.reconcileUncertainShiftSwapMutation(with: loadedRequests)
             viewModel.recomputeNextShifts()
+            if let activationID {
+                viewModel.lastReadBackActivationID = activationID
+            }
         } catch is CancellationError {
             return
         } catch {

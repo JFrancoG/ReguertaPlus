@@ -175,7 +175,11 @@ struct ShiftSwapCommandBoundaryTests {
             code: "invalid_shift_swap_candidate",
             expectedError: .permissionDenied
         ),
-        ShiftSwapHTTPErrorScenario(statusCode: 409, code: "no_shift_swap_candidates", expectedError: .noCandidates),
+        ShiftSwapHTTPErrorScenario(
+            statusCode: 409,
+            code: "no_shift_swap_candidates",
+            expectedError: .noCandidates
+        ),
         ShiftSwapHTTPErrorScenario(
             statusCode: 503,
             code: "service_unavailable",

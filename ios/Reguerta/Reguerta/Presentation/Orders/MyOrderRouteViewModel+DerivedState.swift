@@ -62,6 +62,11 @@ extension MyOrderRouteViewModel {
         hasConfirmedOrder && !hasPendingConfirmedEdits && isViewingConfirmedOrder
     }
 
+    var canEditConfirmedOrder: Bool {
+        isReadOnlyConfirmedView && !shouldShowDatabaseOrderSummary && !context.isLoading &&
+            !isSubmittingCheckout && checkoutAlert == nil
+    }
+
     var shouldShowDatabaseOrderSummary: Bool {
         isConsultaPhase || requiresConfirmedEcocestaPrices || (!hasConfirmedOrder && previousOrderState.isLoaded)
     }
@@ -100,13 +105,17 @@ extension MyOrderRouteViewModel {
     }
 
     var finalizeCheckoutTitle: String {
-        l10n(hasConfirmedOrder ? AccessL10nKey.myOrderFinalizeUpdateAction : AccessL10nKey.myOrderFinalizeAction)
+        l10n(AccessL10nKey.myOrderFinalizeAction)
+    }
+
+    var isCheckoutWindowOpen: Bool {
+        context.isOrderWindowOpen(at: context.nowMillis)
     }
 
     var canSubmitCheckout: Bool {
         !isSubmittingCheckout &&
             !isReadOnlyMode &&
-            context.isOrderWindowOpen(at: context.nowMillis) &&
+            isCheckoutWindowOpen &&
             selectedUnits > 0 &&
             (!hasConfirmedOrder || hasPendingConfirmedEdits)
     }

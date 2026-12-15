@@ -49,6 +49,7 @@ struct ReguertaNewsNotificationsViewModelSavingTests {
         articles = await repository.allNews(environment: .develop)
         let updated = articles.first(where: { $0.id == originalId })
         #expect(updated?.title == "Actualizada")
+        #expect(updated?.active == false)
         #expect(updated?.publishedBy == "Ana Admin")
         #expect(updated?.publishedAtMillis == 123)
         #expect(viewModel.pendingNewsSaveConfirmation == NewsSaveConfirmation(newsId: originalId, isNew: false))

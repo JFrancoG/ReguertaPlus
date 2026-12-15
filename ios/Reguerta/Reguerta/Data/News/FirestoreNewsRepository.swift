@@ -46,7 +46,12 @@ actor FirestoreNewsRepository: NewsRepository {
         }
     }
 
-    func upsert(article: NewsArticle, environment: SessionEnvironment) async throws -> NewsArticle {
+    func upsert(
+        article: NewsArticle,
+        environment: SessionEnvironment,
+        preserveVisibility: Bool
+    ) async throws -> NewsArticle {
+        guard !preserveVisibility || !article.id.isEmpty else { throw RepositoryError.invalidData(resource: "news") }
         let newsCollection = storedDB.reguertaCollection(.news, environment: environment)
         let documentId = article.id.isEmpty ? newsCollection.document().documentID : article.id
         let persisted = NewsArticle(
@@ -59,22 +64,38 @@ actor FirestoreNewsRepository: NewsRepository {
             urlImage: article.urlImage
         )
 
+        var fields: [String: Any] = [
+            "title": persisted.title,
+            "body": persisted.body,
+            "publishedBy": persisted.publishedBy,
+            "publishedAt": Timestamp(
+                date: Date(timeIntervalSince1970: TimeInterval(persisted.publishedAtMillis) / 1_000)
+            ),
+            "urlImage": persisted.urlImage as Any
+        ]
+        let document = newsCollection.document(documentId)
         do {
             try Task.checkCancellation()
-            try await newsCollection.document(documentId).setData([
-                "title": persisted.title,
-                "body": persisted.body,
-                "active": persisted.active,
-                "publishedBy": persisted.publishedBy,
-                "publishedAt": Timestamp(
-                    date: Date(timeIntervalSince1970: TimeInterval(persisted.publishedAtMillis) / 1_000)
-                ),
-                "urlImage": persisted.urlImage as Any
-            ], merge: true)
+            if preserveVisibility {
+                try await document.updateData(fields)
+            } else {
+                fields["active"] = persisted.active
+                try await document.setData(fields, merge: true)
+            }
         } catch {
             throw FirestoreRepositoryErrorMapper.map(error, resource: "news/\(documentId)")
         }
         return persisted
+    }
+
+    func setActive(newsId: String, active: Bool, environment: SessionEnvironment) async throws {
+        let newsCollection = storedDB.reguertaCollection(.news, environment: environment)
+        do {
+            try Task.checkCancellation()
+            try await newsCollection.document(newsId).updateData(["active": active])
+        } catch {
+            throw FirestoreRepositoryErrorMapper.map(error, resource: "news/\(newsId)")
+        }
     }
 
     func delete(newsId: String, environment: SessionEnvironment) async throws -> Bool {

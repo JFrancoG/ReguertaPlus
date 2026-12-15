@@ -9,7 +9,6 @@ final class CoverageAdministrationDraft: Identifiable {
     let environment: SessionEnvironment
     let expectedPolicyRevision: String
     var reason = ""
-    var confirmsCreditCancellation = false
 
     enum Subject {
         case reconcile(ShiftCoverageAdministrationSnapshot.Member)
@@ -25,7 +24,7 @@ final class CoverageAdministrationDraft: Identifiable {
 
     var titleKey: String {
         switch subject {
-        case .reconcile: "admin_reconcile"
+        case .reconcile: "admin_reconcile_button"
         case .permanentDeparture: "admin_departure"
         case .spacing: "admin_spacing"
         }
@@ -33,16 +32,9 @@ final class CoverageAdministrationDraft: Identifiable {
 
     var noteKey: String {
         switch subject {
-        case .reconcile: "admin_note"
+        case .reconcile: "admin_reconcile_note"
         case .permanentDeparture: "admin_departure_note"
         case .spacing: "admin_spacing_note"
-        }
-    }
-
-    var memberName: String {
-        switch subject {
-        case .reconcile(let member), .permanentDeparture(let member): member.displayName
-        case .spacing(let candidate): candidate.displayName
         }
     }
 
@@ -74,7 +66,7 @@ final class CoverageAdministrationDraft: Identifiable {
         case .reconcile(let member):
             return membershipCommand(member, reason: nil)
         case .permanentDeparture(let member):
-            guard confirmsCreditCancellation, member.allowsPermanentDeparture else { return nil }
+            guard member.allowsPermanentDeparture else { return nil }
             return membershipCommand(member, reason: reason)
         case .spacing(let candidate):
             return ShiftCoverageAdministrationCommand(

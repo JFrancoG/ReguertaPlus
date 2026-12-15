@@ -32,7 +32,7 @@ struct NewsNotificationsFeatureMutationRaceTests {
     }
 
     @Test("A successful refresh started before delete cannot restore the delete ACK")
-    func preexistingRefreshCannotRestoreDelete() async {
+    func preexistingRefreshCannotRestoreDelete() async throws {
         let article = safetyNewsArticle(id: "delete")
         let repository = ReviewNewsMutationRepository(
             mutation: .delete,
@@ -47,8 +47,9 @@ struct NewsNotificationsFeatureMutationRaceTests {
         let staleRefresh = Task { await viewModel.refreshNews() }
         await repository.waitForReadCount(1)
         viewModel.requestNewsDeletion(newsId: article.id)
+        let request = try #require(viewModel.pendingNewsDeletion)
 
-        await viewModel.confirmNewsDeletion()
+        await viewModel.confirmNewsDeletion(request)
         await staleRefresh.value
         #expect(viewModel.newsFeed.isEmpty)
 

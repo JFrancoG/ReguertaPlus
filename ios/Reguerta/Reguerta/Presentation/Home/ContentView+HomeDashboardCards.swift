@@ -147,9 +147,7 @@ struct LatestNewsCardView: View {
                 .frame(maxWidth: .infinity, alignment: .center)
                 .accessibilityAddTraits(.isHeader)
             if latestNews.isEmpty {
-                Text(localizedKey(AccessL10nKey.newsEmptyState))
-                    .font(tokens.typography.bodySecondary)
-                    .foregroundStyle(tokens.colors.textSecondary)
+                feedNoticeCard(localizedKey(AccessL10nKey.newsEmptyState), tokens: tokens)
             } else {
                 LazyVStack(alignment: .leading, spacing: tokens.spacing.sm) {
                     ForEach(latestNews) { item in
@@ -177,6 +175,7 @@ struct HomeLatestNewsRowView: View {
 
     let tokens: ReguertaDesignTokens
     let item: HomeLatestNewsItemPresentation
+    var imageSize: CGFloat = 144
     let loadNewsImageData: @Sendable (URL) async throws -> Data
 
     var body: some View {
@@ -212,6 +211,7 @@ struct HomeLatestNewsRowView: View {
             HomeLatestNewsImageView(
                 tokens: tokens,
                 imageURL: imageURL,
+                size: imageSize,
                 loadNewsImageData: loadNewsImageData
             )
         }
@@ -248,12 +248,9 @@ private struct HomeLatestNewsTextView: View {
 }
 
 private struct HomeLatestNewsImageView: View {
-    private enum Layout {
-        static let imageSize: CGFloat = 144
-    }
-
     let tokens: ReguertaDesignTokens
     let imageURL: URL
+    let size: CGFloat
     let loadNewsImageData: @Sendable (URL) async throws -> Data
     @State private var loadedImage: Image?
 
@@ -271,7 +268,7 @@ private struct HomeLatestNewsImageView: View {
                         .foregroundStyle(tokens.colors.textSecondary)
                 }
             }
-            .frame(width: Layout.imageSize, height: Layout.imageSize)
+            .frame(width: size, height: size)
             .compositingGroup()
             .clipShape(RoundedRectangle(cornerRadius: tokens.radius.sm))
             .accessibilityHidden(true)

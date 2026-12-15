@@ -6,17 +6,18 @@ import Testing
 @Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct ReguertaOrdersViewModelTests {
-    @Test func myOrderViewModelUsesLocalizedOrderActions() {
+    @Test func newAndEditedOrdersUseTheSameCheckoutTitle() {
         let viewModel = makeMyOrderViewModel()
+        let expectedTitle = Bundle.main.preferredLocalizations.first == "es" ? "Finalizar pedido" : "Finish order"
 
-        #expect(viewModel.finalizeCheckoutTitle == l10n(AccessL10nKey.myOrderFinalizeAction))
+        #expect(viewModel.finalizeCheckoutTitle == expectedTitle)
 
         viewModel.confirmedQuantities = ["tomato": 1]
 
-        #expect(viewModel.finalizeCheckoutTitle == l10n(AccessL10nKey.myOrderFinalizeUpdateAction))
+        #expect(viewModel.finalizeCheckoutTitle == expectedTitle)
     }
 
-    @Test func myOrderDynamicCopyResolvesFromTheLocalizationCatalog() {
+    @Test func myOrderDynamicCopyResolvesFromTheLocalizationCatalog() throws {
         let total = l10n(AccessL10nKey.myOrderConfirmedTotalFormat, "€4.63")
         let remaining = l10n(AccessL10nKey.myOrderStockRemainingFormat, "3")
         let editableNote = l10n(AccessL10nKey.myOrderEditableUntilSundayNote)
@@ -26,7 +27,10 @@ struct ReguertaOrdersViewModelTests {
         #expect(remaining != AccessL10nKey.myOrderStockRemainingFormat)
         #expect(remaining.contains("3"))
         #expect(editableNote != AccessL10nKey.myOrderEditableUntilSundayNote)
-        #expect(editableNote.hasPrefix("*"))
+        let spanishURL = try #require(Bundle.main.url(forResource: "es", withExtension: "lproj"))
+        let spanish = try #require(Bundle(url: spanishURL))
+        let deadline = NSLocalizedString(AccessL10nKey.myOrderEditableUntilSundayNote, bundle: spanish, comment: "")
+        #expect(deadline == "Pedido modificable hasta el domingo a las 23:59")
     }
 
     @Test func myOrderPackagingLineKeepsContainerAndMeasureQuantitiesSeparate() {

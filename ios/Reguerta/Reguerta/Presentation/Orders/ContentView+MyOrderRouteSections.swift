@@ -3,20 +3,10 @@ import SwiftUI
 extension MyOrderRouteView {
     var confirmedOrderView: some View {
         VStack(alignment: .leading, spacing: tokens.spacing.md) {
-            VStack(alignment: .trailing, spacing: tokens.spacing.xs) {
-                reguertaButton(
-                    LocalizedStringKey(AccessL10nKey.myOrderEditConfirmedAction),
-                    fullWidth: false,
-                    fixedWidth: tokens.button.dialogTwoButtonsWidth
-                ) {
-                    viewModel.editConfirmedOrder()
-                }
-
-                Text(LocalizedStringKey(AccessL10nKey.myOrderEditableUntilSundayNote))
-                    .font(tokens.typography.labelRegular)
-                    .foregroundStyle(tokens.colors.textSecondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            Text(LocalizedStringKey(AccessL10nKey.myOrderEditableUntilSundayNote))
+                .font(tokens.typography.labelRegular)
+                .foregroundStyle(tokens.colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: tokens.spacing.md) {
@@ -98,7 +88,7 @@ extension MyOrderRouteView {
         PersonalOrderSummaryProducerCard(
             tokens: tokens,
             companyName: group.companyName,
-            statusText: localizedProducerOrderStatusTitle(group.producerStatus),
+            statusText: nil,
             lines: group.lines.map { line in
                 PersonalOrderSummaryLineContent(
                     id: line.id,
@@ -112,7 +102,8 @@ extension MyOrderRouteView {
             totalText: l10n(
                 AccessL10nKey.myOrderProducerSubtotalFormat,
                 group.subtotal.euroCurrencyText(locale: presentationLocale)
-            )
+            ),
+            cardConfiguration: .secondary
         )
     }
 
@@ -138,7 +129,8 @@ extension MyOrderRouteView {
             totalText: l10n(
                 AccessL10nKey.myOrderProducerSubtotalFormat,
                 group.subtotal.euroCurrencyText(locale: presentationLocale)
-            )
+            ),
+            cardConfiguration: .secondary
         )
     }
 
@@ -220,14 +212,8 @@ extension MyOrderRouteView {
             Text(group.companyName)
                 .font(tokens.typography.titleCard.weight(.semibold))
                 .foregroundStyle(tokens.colors.actionPrimary)
-            if group.isCommittedEcoBasketProducer {
-                badge(LocalizedStringKey(AccessL10nKey.myOrderBadgeCommittedEcoProducer))
-            }
             if group.isCommonPurchasesGroup {
-                badge(
-                    LocalizedStringKey(AccessL10nKey.myOrderBadgeCommonPurchase),
-                    usesCompactFont: true
-                )
+                commonPurchaseBadge
             }
             Spacer(minLength: 0)
         }
@@ -285,26 +271,26 @@ extension MyOrderRouteView {
         }
     }
 
-    @ViewBuilder
     private func catalogProductText(_ product: Product) -> some View {
         let copy = viewModel.catalogProductCopy(for: product, locale: presentationLocale)
-
-        Text(product.name)
-            .font(tokens.typography.body.weight(.semibold))
-            .foregroundStyle(tokens.colors.textPrimary)
-            .lineLimit(2)
-
-        if let description = copy.description {
-            Text(description)
-                .font(tokens.typography.bodySecondary)
-                .foregroundStyle(tokens.colors.textSecondary)
+        return VStack(alignment: .leading, spacing: tokens.spacing.xs) {
+            Text(product.name)
+                .font(tokens.typography.body.weight(.semibold))
+                .foregroundStyle(tokens.colors.textPrimary)
                 .lineLimit(2)
-        }
 
-        if !copy.packagingLine.isEmpty {
-            Text(copy.packagingLine)
-                .font(tokens.typography.bodySecondary)
-                .foregroundStyle(tokens.colors.textSecondary)
+            if let description = copy.description {
+                Text(description)
+                    .font(tokens.typography.bodySecondary)
+                    .foregroundStyle(tokens.colors.textSecondary)
+                    .lineLimit(2)
+            }
+
+            if !copy.packagingLine.isEmpty {
+                Text(copy.packagingLine)
+                    .font(tokens.typography.bodySecondary)
+                    .foregroundStyle(tokens.colors.textSecondary)
+            }
         }
     }
 

@@ -4,16 +4,22 @@ import Observation
 @MainActor
 @Observable
 final class CoverageCommandDraft: Identifiable {
+    private static let millisecondsPerMinute: Int64 = 60_000
+
     let id = UUID()
     let action: ShiftCoverageCommand.Action
     let item: ShiftCoverageSnapshot.Case?
     let snapshot: ShiftCoverageSnapshot
     let nowMillis: Int64
     private let phaseDeadlineMillis: Int64
+    private let policyDeadlineMillis: Int64?
+    private let latestOfferDeadlineMillis: Int64
+    private let maximumDeadlineMinutes: Int64
     var shiftId: String
     var memberId = ""
     var reason = ""
     var deadline: Date
+    var deadlineMinutes: String
 
     init(
         action: ShiftCoverageCommand.Action,
@@ -29,11 +35,18 @@ final class CoverageCommandDraft: Identifiable {
             ? Int64.max : item?.phaseClosesAtMillis ?? Int64.max
         phaseDeadlineMillis = phaseDeadline
         shiftId = snapshot.availableShifts?.first(where: \.writable)?.shiftId ?? ""
-        deadline = Date(timeIntervalSince1970: Double(min(
-            nowMillis + snapshot.policy.maximumOfferWindowMillis,
-            (item?.scheduledAtMillis ?? Int64.max) - 1000,
-            phaseDeadline
-        )) / 1000)
+        let (policyEnd, policyOverflow) = nowMillis.addingReportingOverflow(snapshot.policy.maximumOfferWindowMillis)
+        let (shiftDeadline, shiftOverflow) = (item?.scheduledAtMillis ?? Int64.max).subtractingReportingOverflow(1000)
+        let latestDeadline = policyOverflow || shiftOverflow ? nowMillis : min(policyEnd, shiftDeadline, phaseDeadline)
+        let (remaining, remainingOverflow) = latestDeadline.subtractingReportingOverflow(nowMillis)
+        let availableMillis = remainingOverflow ? 0 : max(0, remaining)
+        let minutes = availableMillis / Self.millisecondsPerMinute
+            + (availableMillis % Self.millisecondsPerMinute == 0 ? 0 : 1)
+        policyDeadlineMillis = policyOverflow ? nil : policyEnd
+        latestOfferDeadlineMillis = latestDeadline
+        maximumDeadlineMinutes = minutes
+        deadline = Date(timeIntervalSince1970: Double(latestDeadline) / 1000)
+        deadlineMinutes = String(minutes)
     }
 
     var shifts: [ShiftCoverageSnapshot.AvailableShift] { (snapshot.availableShifts ?? []).filter(\.writable) }
@@ -41,6 +54,18 @@ final class CoverageCommandDraft: Identifiable {
     var needsReason: Bool { [.open, .offer, .offerAdmin, .resumeAdmin, .cancel, .fail].contains(action) }
     var needsMember: Bool { [.open, .offer, .offerAdmin].contains(action) }
     var needsDeadline: Bool { [.offer, .offerAdmin, .offerNext].contains(action) }
+    var usesDeadlineMinutes: Bool { action == .offerNext || action == .offerAdmin }
+
+    /// The last available minute can be partial. The offer must still end at the exact capped instant.
+    var offerExpiresAtMillis: Int64? {
+        guard usesDeadlineMinutes, let minutes = Int64(deadlineMinutes),
+              minutes > 0, minutes <= maximumDeadlineMinutes else { return nil }
+        if minutes == maximumDeadlineMinutes {
+            return latestOfferDeadlineMillis
+        }
+        return nowMillis + minutes * Self.millisecondsPerMinute
+    }
+
     var members: [ShiftCoverageSnapshot.MemberLabel] {
         let all = snapshot.members ?? []
         if action == .open {
@@ -53,14 +78,8 @@ final class CoverageCommandDraft: Identifiable {
         let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !needsReason || (!trimmed.isEmpty && trimmed.count <= 500) else { return nil }
         guard !needsMember || members.contains(where: { $0.memberId == memberId }) else { return nil }
-        let expires = Int64(deadline.timeIntervalSince1970 * 1000)
-        guard !needsDeadline || (
-            expires > nowMillis && expires <= nowMillis + snapshot.policy.maximumOfferWindowMillis
-                && expires < (item?.scheduledAtMillis ?? 0)
-                && expires <= phaseDeadlineMillis
-        ) else {
-            return nil
-        }
+        let expires = needsDeadline ? (usesDeadlineMinutes ? offerExpiresAtMillis : selectedDeadlineMillis) : nil
+        guard !needsDeadline || expires != nil else { return nil }
         guard action != .open || selectedShift != nil else { return nil }
         guard action == .open || item != nil else { return nil }
         guard let environment = SessionEnvironment(rawValue: snapshot.environment) else { return nil }
@@ -76,7 +95,30 @@ final class CoverageCommandDraft: Identifiable {
             absentUserId: action == .open ? memberId : nil,
             reason: needsReason ? trimmed : nil,
             userId: [.offer, .offerAdmin].contains(action) ? memberId : nil,
-            expiresAtMillis: needsDeadline ? expires : nil
+            expiresAtMillis: expires
         )
+    }
+
+    private var selectedDeadlineMillis: Int64? {
+        guard let policyDeadlineMillis,
+              let expires = Int64(exactly: (deadline.timeIntervalSince1970 * 1000).rounded(.towardZero)),
+              expires > nowMillis, expires <= policyDeadlineMillis,
+              expires < (item?.scheduledAtMillis ?? 0), expires <= phaseDeadlineMillis else { return nil }
+        return expires
+    }
+}
+
+extension ShiftCoverageCommand.Action {
+    var confirmationDialogNoteKey: String? {
+        switch self {
+        case .accept: "accept_note"
+        case .commitDraw: "commit_draw_note"
+        case .complete: "complete_note"
+        case .decline: "decline_note"
+        case .expire: "expire_note"
+        case .revealDraw: "reveal_draw_note"
+        case .startSelection: "start_selection_note"
+        default: nil
+        }
     }
 }

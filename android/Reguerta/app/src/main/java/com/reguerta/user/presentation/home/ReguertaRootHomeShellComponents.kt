@@ -3,8 +3,6 @@ package com.reguerta.user.presentation.home
 import com.reguerta.user.presentation.news.LatestNewsSummaryRows
 import com.reguerta.user.presentation.shifts.toSummaryLine
 import androidx.compose.foundation.background
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,13 +12,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Article
@@ -29,6 +26,7 @@ import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Campaign
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Menu
@@ -50,19 +48,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil3.compose.AsyncImage
 import com.reguerta.user.R
 import com.reguerta.user.domain.access.Member
 import com.reguerta.user.domain.access.canAccessReceivedOrders
@@ -74,6 +68,7 @@ import com.reguerta.user.domain.calendar.DeliveryCalendarOverride
 import com.reguerta.user.domain.news.NewsArticle
 import com.reguerta.user.domain.profiles.SharedProfile
 import com.reguerta.user.domain.shifts.ShiftAssignment
+import com.reguerta.user.ui.components.ReguertaMessageCard
 import com.reguerta.user.ui.components.ReguertaScreenHeader
 
 @Composable
@@ -88,6 +83,7 @@ fun HomeShellTopBar(
     onOpenMenu: () -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenCart: () -> Unit,
+    trailingContent: (@Composable () -> Unit)? = null,
 ) {
     if (canNavigateBack) {
         ReguertaScreenHeader(
@@ -95,7 +91,7 @@ fun HomeShellTopBar(
             navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
             navigationContentDescription = stringResource(R.string.common_action_back),
             onNavigationClick = onBack,
-            trailingContent = {
+            trailingContent = trailingContent ?: {
                 HomeShellTrailingAction(
                     showsNotificationsAction = showsNotificationsAction,
                     hasNotificationIndicator = hasNotificationIndicator,
@@ -140,6 +136,16 @@ fun HomeShellTopBar(
             cartUnits = cartUnits,
             onOpenNotifications = onOpenNotifications,
             onOpenCart = onOpenCart,
+        )
+    }
+}
+
+@Composable
+internal fun MyOrderEditToolbarButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            imageVector = Icons.Filled.Edit,
+            contentDescription = stringResource(R.string.my_order_edit_confirmed_action),
         )
     }
 }
@@ -227,8 +233,8 @@ fun HomeDrawerContent(
     onNavigate: (HomeDestination) -> Unit,
     onCloseDrawer: () -> Unit,
     onSignOut: () -> Unit,
+    isOpen: Boolean = true,
 ) {
-    val drawerScrollState = rememberScrollState()
     val canManageMembers = member?.canManageMembers == true
     val canSendAdminNotifications = member?.canSendAdminNotifications == true
 
@@ -236,8 +242,8 @@ fun HomeDrawerContent(
         modifier = Modifier
             .fillMaxSize()
             .safeDrawingPadding()
-            .padding(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -254,34 +260,11 @@ fun HomeDrawerContent(
             }
         }
 
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            HomeDrawerAvatar(sharedProfile = sharedProfile)
-            if (member != null) {
-                Text(
-                    text = sharedProfile?.familyNames?.takeIf(String::isNotBlank) ?: member.displayName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = member.normalizedEmail,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .weight(1f, fill = true)
-                .verticalScroll(drawerScrollState),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        HomeDrawerScrollableContent(
+            member = member,
+            sharedProfile = sharedProfile,
+            isOpen = isOpen,
+            modifier = Modifier.weight(1f),
         ) {
             HomeDrawerItem(
                 icon = Icons.AutoMirrored.Filled.Article,
@@ -367,7 +350,8 @@ fun HomeDrawerContent(
                 .fillMaxWidth()
                 .clip(MaterialTheme.shapes.medium)
                 .clickable(onClick = onSignOut)
-                .padding(horizontal = 10.dp, vertical = 10.dp),
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -387,38 +371,9 @@ fun HomeDrawerContent(
 }
 
 @Composable
-private fun HomeDrawerAvatar(sharedProfile: SharedProfile?) {
-    val photoUrl = sharedProfile?.photoUrl?.takeIf(String::isNotBlank)
-    Box(
-        modifier = Modifier
-            .size(76.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
-            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.36f), CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (photoUrl != null) {
-            AsyncImage(
-                model = photoUrl,
-                contentDescription = stringResource(R.string.home_shell_profile_placeholder),
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
-            )
-        } else {
-            Image(
-                painter = painterResource(R.drawable.reguerta_logo),
-                contentDescription = stringResource(R.string.home_shell_profile_placeholder),
-                modifier = Modifier.size(58.dp),
-                contentScale = ContentScale.Fit,
-            )
-        }
-    }
-}
-
-@Composable
 private fun HomeDrawerDivider() {
     HorizontalDivider(
-        modifier = Modifier.padding(vertical = 4.dp),
+        modifier = Modifier.padding(vertical = 3.dp),
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
     )
 }
@@ -469,7 +424,8 @@ private fun HomeDrawerItem(
                 if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else MaterialTheme.colorScheme.surface,
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -482,8 +438,6 @@ private fun HomeDrawerItem(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -582,10 +536,7 @@ fun LatestNewsCard(
             textAlign = TextAlign.Center,
         )
         if (news.isEmpty()) {
-            Text(
-                text = stringResource(R.string.news_empty_state),
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            ReguertaMessageCard(stringResource(R.string.news_empty_state))
         } else {
             LatestNewsSummaryRows(news = news)
         }

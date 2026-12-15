@@ -49,11 +49,14 @@ struct ShiftCoverageClientTests {
             snapshot: snapshot,
             nowMillis: 1800000000000
         )
+        #expect(draft.deadlineMinutes == "60")
         #expect(draft.command?.expiresAtMillis == 1800003600000)
-        draft.deadline = Date(timeIntervalSince1970: 1800003601)
-        #expect(draft.command == nil)
-        draft.deadline = Date(timeIntervalSince1970: 1800000000)
-        #expect(draft.command == nil)
+        draft.deadlineMinutes = "30"
+        #expect(draft.command?.expiresAtMillis == 1800001800000)
+        for invalidMinutes in ["61", "0", "-1", "", "invalid", "9223372036854775808"] {
+            draft.deadlineMinutes = invalidMinutes
+            #expect(draft.command == nil)
+        }
     }
 
     @Test func mandatorySelectionHidesDirectOfferButLegacyPolicyKeepsIt() async throws {
@@ -160,6 +163,7 @@ struct ShiftCoverageClientTests {
         #expect(await harness.model.openNotification("coverage-fixture-event") == nil)
         #expect(harness.transport.requests == requests)
         #expect(harness.model.pendingCommand == harness.command)
+        #expect(!harness.model.canRetryOverviewRead)
     }
 
     @Test func inboxAndAcceptanceUseThePrivateProjectionAndReadBack() async throws {
@@ -317,6 +321,60 @@ struct ShiftCoverageClientTests {
 }
 
 extension ShiftCoverageClientTests {
+    @Test(arguments: [false, true])
+    func overviewRecoveryDistinguishesNoticeReadFailure(_ opensNotification: Bool) async throws {
+        let harness = try CoverageClientHarness()
+        let validOverview = harness.transport.overview
+        if opensNotification {
+            harness.transport.notification = "{}"
+            #expect(await harness.model.openNotification("coverage-fixture-event") == nil)
+        } else {
+            harness.transport.overview = "{}"
+            await harness.model.refreshOverview()
+        }
+        #expect(harness.model.failure == .invalidResponse)
+        #expect(harness.model.snapshot == nil)
+        #expect(harness.model.canRetryOverviewRead == !opensNotification)
+
+        harness.transport.overview = validOverview
+        await harness.model.refreshOverview()
+        #expect(harness.model.snapshot?.cases.first?.caseId == "case-a")
+        #expect(harness.model.failure == nil)
+        #expect(!harness.model.canRetryOverviewRead)
+        #expect(harness.transport.requests == 2)
+        #expect(harness.transport.commands.isEmpty)
+    }
+
+    @Test func overviewOnlyLabelsTheLinkedUnexpiredNoticeAsAnOffer() async throws {
+        let harness = try CoverageClientHarness()
+        harness.transport.overview = harness.transport.overview.replacingOccurrences(of: "\"credits\":", with: """
+        "notifications": [
+            {"eventId":"active-offer", "sentAtMillis":1800000000000, "offerExpiresAtMillis":1800003600000},
+            {"eventId":"older-notice", "sentAtMillis":1799999999999},
+            {"eventId":"another-notice", "sentAtMillis":1799999999998, "offerExpiresAtMillis":null}
+        ],
+        "credits":
+        """)
+        await harness.model.refreshOverview()
+        let notices = try #require(harness.model.snapshot?.notifications)
+        let linked = try #require(notices.first { $0.eventId == "active-offer" })
+        let older = try #require(notices.first { $0.eventId == "older-notice" })
+        let explicitNil = try #require(notices.first { $0.eventId == "another-notice" })
+
+        func title(_ notice: ShiftCoverageSnapshot.Notification, at millis: Int64) -> String {
+            var title = CoverageCopy.notificationTitle(expiresAtMillis: notice.offerExpiresAtMillis, nowMillis: millis)
+            title.locale = Locale(identifier: "en")
+            return String(localized: title)
+        }
+        #expect(title(linked, at: harness.model.nowMillis) == "View offer")
+        #expect(title(linked, at: 1_800_003_599_999) == "View offer")
+        #expect(title(linked, at: 1_800_003_600_000) == "View updated coverage")
+        #expect(title(older, at: harness.model.nowMillis) == "View updated coverage")
+        #expect(title(explicitNil, at: harness.model.nowMillis) == "View updated coverage")
+        #expect(harness.transport.requests == 1)
+        #expect(harness.transport.commands.isEmpty)
+    }
+
     @Test func accessLossOnReadBackKeepsTheAcknowledgedAcceptance() async throws {
         let harness = try CoverageClientHarness()
         await harness.model.refresh()
@@ -359,11 +417,15 @@ extension ShiftCoverageClientTests {
             nowMillis: 1800000000000
         )
         draft.memberId = "member-b"
-        draft.reason = "La gestión sigue pendiente"
-        #expect(draft.command?.expiresAtMillis == 1800086400000)
-        draft.deadline = Date(timeIntervalSince1970: 1800100000)
         #expect(draft.command == nil)
-        draft.deadline = Date(timeIntervalSince1970: 1800000000)
+        draft.reason = "La gestión sigue pendiente"
+        #expect(draft.deadlineMinutes == "1440")
+        #expect(draft.command?.expiresAtMillis == 1800086400000)
+        draft.deadlineMinutes = "30"
+        #expect(draft.command?.expiresAtMillis == 1800001800000)
+        draft.deadlineMinutes = "1441"
+        #expect(draft.command == nil)
+        draft.deadlineMinutes = "0"
         #expect(draft.command == nil)
 
         harness.transport.overview = harness.transport.overview.replacingOccurrences(
@@ -403,8 +465,9 @@ extension ShiftCoverageClientTests {
             snapshot: snapshot,
             nowMillis: 1800000059000 - remainingMillis
         )
+        #expect(draft.deadlineMinutes == "1")
         #expect(draft.command?.expiresAtMillis == 1800000059000)
-        draft.deadline = Date(timeIntervalSince1970: 1800000060)
+        draft.deadlineMinutes = "2"
         #expect(draft.command == nil)
     }
 }

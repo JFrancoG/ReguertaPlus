@@ -195,6 +195,68 @@ struct ReceivedOrdersParserBoundaryTests {
         #expect(infiniteMeasure.measureQuantityPerUnit == 1)
     }
 
+    @Test func preparationCountsOnlyPickupWithoutChangingPaidOrdersOrHistory() throws {
+        let luis = try pickupLine(for: "luis", fields: ["ecoBasketOptionAtOrder": "pickup"])
+        let marta = try pickupLine(for: "marta", fields: ["ecoBasketOptionAtOrder": "no_pickup"])
+        let lines = [luis, marta]
+        let statuses: [String: ProducerOrderStatus] = ["luis": .prepared, "marta": .read]
+        let preparation = buildReceivedOrdersSnapshot(from: lines, statusesByOrderId: statuses, purpose: .preparation)
+        let history = buildReceivedOrdersSnapshot(from: lines, statusesByOrderId: statuses, purpose: .history)
+
+        #expect(preparation.byProductRows.map(\.totalQuantity) == [1])
+        #expect(history.byProductRows.map(\.totalQuantity) == [2])
+        #expect(preparation.generalTotal == 26)
+        #expect(history.generalTotal == 26)
+
+        let luisOrder = try #require(preparation.byMemberGroups.first { $0.orderId == "luis" })
+        let martaOrder = try #require(preparation.byMemberGroups.first { $0.orderId == "marta" })
+        #expect(luisOrder.total == 13 && luisOrder.producerStatus == .prepared)
+        #expect(martaOrder.total == 13 && martaOrder.producerStatus == .read)
+        #expect(luisOrder.lines.map(\.skipsEcoBasketPickup) == [false])
+        #expect(martaOrder.lines.map(\.skipsEcoBasketPickup) == [true])
+        let luisHistory = try #require(history.byMemberGroups.first { $0.orderId == "luis" })
+        let martaHistory = try #require(history.byMemberGroups.first { $0.orderId == "marta" })
+        #expect(luisHistory.lines.map(\.skipsEcoBasketPickup) == [false])
+        #expect(martaHistory.lines.map(\.skipsEcoBasketPickup) == [true])
+    }
+
+    @Test func preparationKeepsPaidMemberOrderWhenOnlyLegacyNoPickupExists() throws {
+        let marta = try pickupLine(for: "marta", fields: ["ecoBasketOption": "no_pickup"])
+        let preparation = buildReceivedOrdersSnapshot(from: [marta], statusesByOrderId: [:], purpose: .preparation)
+
+        #expect(preparation.byProductRows.isEmpty)
+        #expect(preparation.generalTotal == 13)
+        #expect(preparation.byMemberGroups.flatMap(\.lines).map(\.skipsEcoBasketPickup) == [true])
+    }
+
+    @Test func preparationTreatsMissingPickupAsNormalAndPrefersCurrentFieldEvenWhenNull() throws {
+        let lines = [
+            try pickupLine(for: "missing", fields: [:]),
+            try pickupLine(for: "null", fields: ["ecoBasketOption": "no_pickup", "ecoBasketOptionAtOrder": NSNull()]),
+            try pickupLine(for: "pickup", fields: ["ecoBasketOption": "no_pickup", "ecoBasketOptionAtOrder": "pickup"])
+        ]
+        let preparation = buildReceivedOrdersSnapshot(from: lines, statusesByOrderId: [:], purpose: .preparation)
+
+        #expect(preparation.byProductRows.map(\.totalQuantity) == [3])
+        #expect(preparation.generalTotal == 39)
+        #expect(preparation.byMemberGroups.flatMap(\.lines).map(\.skipsEcoBasketPickup) == [false, false, false])
+    }
+
+    private func pickupLine(for order: String, fields: [String: Any]) throws -> ReceivedOrderLineRecord {
+        let base: [String: Any] = [
+            "orderId": order,
+            "userId": order,
+            "productId": "eco_basket",
+            "productName": "Ecocesta de Huerta Norte",
+            "packContainerName": "Ecocesta",
+            "packContainerPlural": "Ecocestas",
+            "quantity": 1,
+            "subtotal": 13
+        ]
+        let document = base.merging(fields) { _, value in value }
+        return try #require(receivedOrderLineRecord(from: document, fallbackDocumentID: order))
+    }
+
     private var productionSourceRoot: URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

@@ -28,12 +28,20 @@ final class SessionRevisionOperation: Sendable {
 
 final class SessionRevisionProductRepository: ProductRepository, Sendable {
     let operation = SessionRevisionOperation()
+    private let rejectsSave: Bool
+
+    init(rejectsSave: Bool = false) {
+        self.rejectsSave = rejectsSave
+    }
 
     func allProducts(environment _: SessionEnvironment) async -> [Product] { [] }
     func products(vendorId _: String, environment _: SessionEnvironment) async -> [Product] { [] }
 
     func upsert(product: Product, environment _: SessionEnvironment) async throws -> Product {
         try await operation.suspend()
+        if rejectsSave {
+            throw RepositoryError.unavailable(resource: "test.productWrite")
+        }
         return product
     }
 

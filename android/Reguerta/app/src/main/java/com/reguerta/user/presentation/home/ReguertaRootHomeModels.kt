@@ -26,7 +26,7 @@ enum class HomeDestination {
 internal fun HomeDestination.titleRes(): Int = when (this) {
     HomeDestination.DASHBOARD -> R.string.home_title
     HomeDestination.MY_ORDER -> R.string.my_order_shell_title
-    HomeDestination.MY_ORDERS -> R.string.module_my_orders
+    HomeDestination.MY_ORDERS -> R.string.my_orders_history_title
     HomeDestination.SHIFTS -> R.string.module_shifts
     HomeDestination.SHIFT_COVERAGE -> R.string.coverage_title
     HomeDestination.BYLAWS -> R.string.home_shell_action_bylaws

@@ -15,6 +15,10 @@ class ProductPackagingLineTest {
         assertEquals("2 Cajas 6 ud(s).", product(packContainerQty = 2.0).packagingLine())
         assertEquals("Caja 6 ud(s).", product(packContainerQty = 0.5).packagingLine())
         assertEquals("2 Caja 6 ud(s).", product(packContainerQty = 2.0).copy(packContainerPlural = null).packagingLine())
+        assertEquals(
+            "Caja 0,5 kg",
+            product.copy(unitQty = 0.5, unitAbbreviation = "kg").packagingLine(Locale.forLanguageTag("es-ES")),
+        )
     }
 
     @Test

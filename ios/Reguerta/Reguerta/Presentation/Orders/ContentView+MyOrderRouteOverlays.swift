@@ -115,6 +115,13 @@ extension MyOrderRouteView {
     @ViewBuilder
     var cartOverlayCheckoutFooter: some View {
         if !viewModel.isReadOnlyConfirmedView {
+            if !viewModel.isCheckoutWindowOpen {
+                Text("my_order.checkout.order_window_closed")
+                    .font(tokens.typography.bodySecondary)
+                    .foregroundStyle(tokens.colors.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, tokens.spacing.lg)
+            }
             reguertaFloatingActionButton(
                 verbatim: viewModel.finalizeCheckoutTitle,
                 isEnabled: viewModel.canSubmitCheckout,

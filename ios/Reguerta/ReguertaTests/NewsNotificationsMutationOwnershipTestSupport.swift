@@ -25,13 +25,21 @@ actor ReviewControlledNewsWriteRepository: NewsRepository {
 
     func allNews(environment _: SessionEnvironment) async throws -> [NewsArticle] { [] }
 
-    func upsert(article: NewsArticle, environment _: SessionEnvironment) async throws -> NewsArticle {
+    func upsert(
+        article: NewsArticle,
+        environment _: SessionEnvironment,
+        preserveVisibility _: Bool
+    ) async throws -> NewsArticle {
         let index = upsertRequests.count
         upsertRequests.append(article)
         resumeWaiters(&upsertWaiters, count: upsertRequests.count)
         return try await withCheckedThrowingContinuation {
             upsertContinuations[index] = $0
         }
+    }
+
+    func setActive(newsId _: String, active _: Bool, environment _: SessionEnvironment) async throws {
+        fatalError("Unexpected call to setActive")
     }
 
     func delete(newsId: String, environment _: SessionEnvironment) async throws -> Bool {

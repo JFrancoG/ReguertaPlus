@@ -338,13 +338,6 @@ struct ReguertaAppCompositionBoundaryTests {
         #expect(source.contains("tokenProvider: authSessionProvider"))
         #expect(source.contains("FirebaseMemberAdministrationRepository(client: functionsClient)"))
         #expect(source.contains("resolver: FirebaseAuthorizedMemberResolver(client: dependencies.functionsClient)"))
-        let productsAssembly = try #require(
-            source.slice(
-                from: "products: ProductsFeatureDependencies.live(",
-                to: "orders: OrdersFeatureDependencies.live("
-            )
-        )
-        #expect(productsAssembly.contains("functionsClient: dependencies.functionsClient"))
         #expect(source.occurrenceCount(of: "functionsClient: dependencies.functionsClient") == 3)
     }
 

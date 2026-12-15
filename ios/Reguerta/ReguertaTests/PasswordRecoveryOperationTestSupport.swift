@@ -110,7 +110,7 @@ final class ControlledPasswordRecoveryAuthProvider: AuthSessionProvider {
 }
 
 @MainActor
-func makePasswordRecoveryAccessRootViewModel(sessionViewModel: SessionViewModel) -> AccessRootViewModel {
+func makeAuthFlowAccessRootViewModel(sessionViewModel: SessionViewModel) -> AccessRootViewModel {
     AccessRootViewModel(
         sessionViewModel: sessionViewModel,
         productsFeatureDependencies: .preview(),

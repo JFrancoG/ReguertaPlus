@@ -2,6 +2,14 @@ import Foundation
 
 /// All coverage UI strings share the catalog; status/action wire values are never displayed directly.
 enum CoverageCopy {
+    struct CaseDeadline {
+        let label: LocalizedStringResource
+        let millis: Int64
+        var isClosedVolunteering = false
+
+        var value: String { CoverageCopy.date(millis) }
+    }
+
     private static let ordinaryDateStyle = Date.ISO8601FormatStyle(timeZone: .gmt)
         .year().month().day().dateSeparator(.dash)
     static func text(_ key: String) -> String {
@@ -17,8 +25,42 @@ enum CoverageCopy {
         }
     }
 
-    static func phaseDeadline(_ phase: ShiftCoverageSnapshot.Phase?) -> LocalizedStringResource {
-        phase == .adminRequired ? "coverage.admin_deadline" : "coverage.phase_deadline"
+    static func notificationTitle(expiresAtMillis: Int64?, nowMillis: Int64) -> LocalizedStringResource {
+        if let expiresAtMillis, nowMillis > 0, nowMillis < expiresAtMillis {
+            return "coverage.notification_offer_title"
+        }
+        return "coverage.notification_title"
+    }
+
+    /// The current phase owns its deadline unless it is the volunteering cutoff that has just elapsed.
+    static func caseDeadline(_ item: ShiftCoverageSnapshot.Case, nowMillis: Int64) -> CaseDeadline? {
+        if item.status == .open, let closes = item.phaseClosesAtMillis {
+            let closesVolunteering = item.selectionPhase == .volunteers && closes == item.volunteerClosesAtMillis
+            if !closesVolunteering || nowMillis < closes {
+                let label: LocalizedStringResource = item.selectionPhase == .adminRequired
+                    ? "coverage.admin_deadline" : "coverage.phase_deadline"
+                return CaseDeadline(label: label, millis: closes)
+            }
+        }
+        guard let closes = item.volunteerClosesAtMillis else { return nil }
+        switch item.status {
+        case .accepted, .cancelled:
+            guard closes <= item.updatedAtMillis else { return nil }
+        case .completed, .failed:
+            // Untimed volunteer selection only offers after registration closes.
+            let wasUntimedVolunteerSelection = item.selectionPhase == .volunteers && item.phaseClosesAtMillis == nil
+            let followedVolunteerSignup = item.selectionPhase == .draw || item.selectionPhase == .adminRequired
+            guard closes <= item.updatedAtMillis,
+                  wasUntimedVolunteerSelection || followedVolunteerSignup else { return nil }
+        default:
+            break
+        }
+        let isClosed = nowMillis >= closes
+        return CaseDeadline(
+            label: isClosed ? "coverage.volunteering_closed" : "coverage.volunteer_deadline",
+            millis: closes,
+            isClosedVolunteering: isClosed
+        )
     }
 
     static func shiftLabel(_ shift: ShiftCoverageSnapshot.AvailableShift) -> String {
@@ -33,6 +75,14 @@ enum CoverageCopy {
         return text(
             !active ? "admin_member_inactive" : member.eligible ? "admin_member_eligible" : "admin_member_ineligible"
         )
+    }
+
+    static func administrationAccountStatus(_ active: Bool?) -> LocalizedStringResource {
+        switch active {
+        case .some(true): "coverage.admin_account_active"
+        case .some(false): "coverage.admin_account_inactive"
+        case nil: "coverage.admin_account_unavailable"
+        }
     }
 
     static func ordinaryDate(_ value: String) -> Date? {
@@ -74,6 +124,7 @@ enum CoverageCopy {
     static func failure(_ failure: ShiftCoverageFailure) -> String {
         switch failure {
         case .sessionChanged: text("access_lost")
+        case .detailAccessRevoked: text("detail_access_revoked")
         case .rejected(409, let code): drawFailure(code).map { String(localized: $0) } ?? text("conflict")
         case .rejected(let status, _): text([401, 403].contains(status) ? "access_lost" : "conflict")
         case .localOnly: text("local_note")

@@ -3,46 +3,40 @@ package com.reguerta.user.presentation.auth
 import com.reguerta.user.presentation.root.SessionUiState
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.reguerta.user.R
+import com.reguerta.user.ui.components.ReguertaScreenHeader
 import com.reguerta.user.ui.components.auth.ReguertaButton
 import com.reguerta.user.ui.components.auth.ReguertaButtonVariant
 import com.reguerta.user.ui.components.auth.ReguertaDialog
 import com.reguerta.user.ui.components.auth.ReguertaDialogAction
 import com.reguerta.user.ui.components.auth.ReguertaDialogType
 import com.reguerta.user.ui.components.auth.ReguertaFlatButton
-import com.reguerta.user.ui.components.auth.ReguertaFullButton
 import com.reguerta.user.ui.theme.LocalReguertaDarkTheme
 import com.reguerta.user.ui.theme.ReguertaAdaptive
 import com.reguerta.user.ui.theme.ReguertaThemeTokens
@@ -163,26 +157,26 @@ internal fun WelcomeRoute(
 @Composable
 internal fun LoginRoute(
     state: SessionUiState,
-    onSignIn: (password: String) -> Boolean,
+    onSignIn: (password: String, onRejectedCredentials: (String) -> Unit) -> Boolean,
+    onDismissLoginVerificationNotice: (Long) -> Unit,
+    onDismissLoginFailureNotice: (Long) -> Unit,
     onBack: () -> Unit,
     onOpenRecover: () -> Unit,
     onEmailChanged: (String) -> Unit,
     onPasswordEdited: () -> Unit,
 ) {
     val spacing = ReguertaThemeTokens.spacing
-    val authTitleStyle = authRouteTitleStyle()
     Column(
         modifier = Modifier.fillMaxSize(),
     ) {
-        AuthBackButton(onBack = onBack)
-
-        Text(
-            text = stringResource(R.string.login_title),
-            style = authTitleStyle,
-            color = MaterialTheme.colorScheme.primary,
+        ReguertaScreenHeader(
+            title = stringResource(R.string.login_title),
+            navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
+            navigationContentDescription = stringResource(R.string.common_action_back),
+            onNavigationClick = onBack,
         )
 
-        Spacer(modifier = Modifier.height(spacing.xl))
+        Spacer(modifier = Modifier.height(spacing.md))
 
         SignInCard(
             state = state,
@@ -192,6 +186,35 @@ internal fun LoginRoute(
             onPasswordEdited = onPasswordEdited,
             modifier = Modifier.fillMaxSize(),
         )
+
+        state.loginVerificationNoticeId?.let { noticeId ->
+            val dismissNotice = { onDismissLoginVerificationNotice(noticeId) }
+            ReguertaDialog(
+                type = ReguertaDialogType.INFO,
+                title = stringResource(R.string.login_verification_resent_title),
+                message = stringResource(R.string.login_verification_resent_message),
+                primaryAction = ReguertaDialogAction(
+                    label = stringResource(R.string.common_action_accept),
+                    onClick = dismissNotice,
+                ),
+                dismissible = true,
+                onDismissRequest = dismissNotice,
+            )
+        }
+        state.loginFailureNotice?.let { notice ->
+            val dismissNotice = { onDismissLoginFailureNotice(notice.id) }
+            ReguertaDialog(
+                type = ReguertaDialogType.ERROR,
+                title = stringResource(notice.titleRes),
+                message = stringResource(notice.messageRes),
+                primaryAction = ReguertaDialogAction(
+                    label = stringResource(R.string.common_action_accept),
+                    onClick = dismissNotice,
+                ),
+                dismissible = true,
+                onDismissRequest = dismissNotice,
+            )
+        }
     }
 }
 
@@ -199,23 +222,23 @@ internal fun LoginRoute(
 internal fun RegisterRoute(
     state: SessionUiState,
     onSignUp: (password: String, repeatedPassword: String) -> Boolean,
+    onDismissRegisterSuccessDialog: () -> Unit,
     onEmailChanged: (String) -> Unit,
     onPasswordEdited: () -> Unit,
     onRepeatPasswordEdited: () -> Unit,
     onBack: () -> Unit,
 ) {
     val spacing = ReguertaThemeTokens.spacing
-    val authTitleStyle = authRouteTitleStyle()
     Column(
         modifier = Modifier.fillMaxSize(),
     ) {
-        AuthBackButton(onBack = onBack)
-        Text(
-            text = stringResource(R.string.register_title),
-            style = authTitleStyle,
-            color = MaterialTheme.colorScheme.primary,
+        ReguertaScreenHeader(
+            title = stringResource(R.string.register_title),
+            navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
+            navigationContentDescription = stringResource(R.string.common_action_back),
+            onNavigationClick = onBack,
         )
-        Spacer(modifier = Modifier.height(spacing.xl))
+        Spacer(modifier = Modifier.height(spacing.md))
 
         SignUpCard(
             state = state,
@@ -225,6 +248,20 @@ internal fun RegisterRoute(
             onRepeatPasswordEdited = onRepeatPasswordEdited,
             modifier = Modifier.fillMaxSize(),
         )
+
+        if (state.showRegisterSuccessDialog) {
+            ReguertaDialog(
+                type = ReguertaDialogType.INFO,
+                title = stringResource(R.string.register_success_dialog_title),
+                message = stringResource(R.string.register_success_dialog_message),
+                primaryAction = ReguertaDialogAction(
+                    label = stringResource(R.string.common_action_accept),
+                    onClick = onDismissRegisterSuccessDialog,
+                ),
+                dismissible = true,
+                onDismissRequest = onDismissRegisterSuccessDialog,
+            )
+        }
     }
 }
 
@@ -233,21 +270,21 @@ internal fun RecoverPasswordRoute(
     state: SessionUiState,
     onEmailChanged: (String) -> Unit,
     onSendReset: () -> Unit,
+    onDismissNetworkFailure: () -> Unit,
     onResetEmailDialogAccepted: () -> Unit,
     onBack: () -> Unit,
 ) {
     val spacing = ReguertaThemeTokens.spacing
-    val authTitleStyle = authRouteTitleStyle()
     Column(
         modifier = Modifier.fillMaxSize(),
     ) {
-        AuthBackButton(onBack = onBack)
-        Text(
-            text = stringResource(R.string.recover_title),
-            style = authTitleStyle,
-            color = MaterialTheme.colorScheme.primary,
+        ReguertaScreenHeader(
+            title = stringResource(R.string.recover_title),
+            navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
+            navigationContentDescription = stringResource(R.string.common_action_back),
+            onNavigationClick = onBack,
         )
-        Spacer(modifier = Modifier.height(spacing.xl))
+        Spacer(modifier = Modifier.height(spacing.md))
 
         RecoverPasswordCard(
             state = state,
@@ -267,36 +304,18 @@ internal fun RecoverPasswordRoute(
                 ),
                 onDismissRequest = onResetEmailDialogAccepted,
             )
+        } else if (state.showRecoverNetworkFailureDialog) {
+            ReguertaDialog(
+                type = ReguertaDialogType.ERROR,
+                title = stringResource(R.string.recover_network_failure_dialog_title),
+                message = stringResource(R.string.auth_error_network),
+                primaryAction = ReguertaDialogAction(
+                    label = stringResource(R.string.common_action_accept),
+                    onClick = onDismissNetworkFailure,
+                ),
+                dismissible = true,
+                onDismissRequest = onDismissNetworkFailure,
+            )
         }
-    }
-}
-
-@Composable
-private fun authRouteTitleStyle(): TextStyle {
-    val typeScale = ReguertaAdaptive.profile.typographyScale
-    return MaterialTheme.typography.headlineSmall.copy(
-        fontWeight = FontWeight.Normal,
-        fontSize = (26f * typeScale).sp,
-        lineHeight = (32f * typeScale).sp,
-    )
-}
-
-@Composable
-private fun AuthBackButton(onBack: () -> Unit) {
-    val controlScale = ReguertaAdaptive.profile.tokenScale.controls
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = (4f * controlScale).dp),
-        horizontalArrangement = Arrangement.Start,
-    ) {
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = stringResource(R.string.common_action_back),
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier
-                .size((24f * controlScale).dp)
-                .clickable(onClick = onBack),
-        )
     }
 }

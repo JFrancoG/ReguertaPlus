@@ -30,6 +30,7 @@ internal class SessionMemberActions(
 ) {
     private var nextMemberMutationToken = 0L
     private var activeMemberMutation: ActiveMemberMutation? = null
+    private var memberRefreshSequence = 0L
 
     fun createAuthorizedMember() {
         saveMemberDraft(editingMemberId = null)
@@ -37,6 +38,8 @@ internal class SessionMemberActions(
 
     fun saveMemberDraft(
         editingMemberId: String?,
+        onDuplicateEmail: (() -> Unit)? = null,
+        onSaveFailure: (() -> Unit)? = null,
         onSuccess: (String) -> Unit = {},
     ) {
         val mode = uiState.value.mode as? SessionMode.Authorized ?: return
@@ -46,7 +49,7 @@ internal class SessionMemberActions(
         }
 
         val draft = uiState.value.memberDraft
-        if (draft.displayName.isBlank() || draft.email.isBlank()) {
+        if (!draft.hasNameAndEmail) {
             emitMessage(R.string.feedback_display_name_email_required)
             return
         }
@@ -56,7 +59,7 @@ internal class SessionMemberActions(
             it.normalizedEmail == normalizedEmail && it.id != editingMemberId
         }
         if (duplicateEmail) {
-            emitMessage(R.string.feedback_member_exists)
+            reportDuplicateEmail(onDuplicateEmail)
             return
         }
 
@@ -65,7 +68,7 @@ internal class SessionMemberActions(
             emitMessage(R.string.feedback_select_role)
             return
         }
-        if (roles.contains(MemberRole.PRODUCER) && draft.companyName.isBlank()) {
+        if (!draft.hasRequiredCompanyName) {
             emitMessage(R.string.feedback_producer_company_required)
             return
         }
@@ -73,7 +76,7 @@ internal class SessionMemberActions(
         val member = if (editingMemberId == null) {
             val memberId = buildSecureMemberId(normalizedEmail)
             if (mode.members.any { it.id == memberId }) {
-                emitMessage(R.string.feedback_member_exists)
+                reportDuplicateEmail(onDuplicateEmail)
                 return
             }
             Member(
@@ -107,8 +110,17 @@ internal class SessionMemberActions(
             onSuccessState = {
                 it.copy(memberDraft = MemberDraft())
             },
+            onSaveFailure = onSaveFailure,
             onSuccess = onSuccess,
         )
+    }
+
+    private fun reportDuplicateEmail(onDuplicateEmail: (() -> Unit)?) {
+        if (onDuplicateEmail == null) {
+            emitMessage(R.string.feedback_member_exists)
+        } else {
+            onDuplicateEmail()
+        }
     }
 
     fun toggleAdmin(memberId: String) {
@@ -134,7 +146,11 @@ internal class SessionMemberActions(
         updateMember(mode, updated)
     }
 
-    fun toggleActive(memberId: String) {
+    fun toggleActive(
+        memberId: String,
+        onSaveFailure: (() -> Unit)? = null,
+        onSuccess: (String) -> Unit = {},
+    ) {
         val mode = uiState.value.mode as? SessionMode.Authorized ?: return
         if (!mode.member.canManageMembers) {
             emitMessage(R.string.feedback_only_admin_toggle_active)
@@ -143,13 +159,14 @@ internal class SessionMemberActions(
 
         val target = mode.members.firstOrNull { it.id == memberId } ?: return
         val updated = target.copy(isActive = !target.isActive)
-        updateMember(mode, updated)
+        updateMember(mode, updated, onSaveFailure = onSaveFailure, onSuccess = onSuccess)
     }
 
-    fun refreshMembers() {
+    fun refreshMembers(onListFailure: (() -> Unit)? = null) {
         val initialState = uiState.value
         val mode = initialState.mode as? SessionMode.Authorized ?: return
         val context = MemberSessionContext.from(initialState, mode)
+        val refreshSequence = ++memberRefreshSequence
         scope.launch {
             try {
                 val allMembers = memberRepository.getMembersVisibleTo(mode.member)
@@ -175,8 +192,11 @@ internal class SessionMemberActions(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
-                if (isCurrent(context)) {
-                    emitMessage(R.string.feedback_unable_load_data)
+                currentCoroutineContext().ensureActive()
+                if (!isCurrent(context)) return@launch
+                when {
+                    onListFailure == null -> emitMessage(R.string.feedback_unable_load_data)
+                    memberRefreshSequence == refreshSequence -> onListFailure()
                 }
             }
         }
@@ -186,6 +206,7 @@ internal class SessionMemberActions(
         mode: SessionMode.Authorized,
         target: Member,
         onSuccessState: (SessionUiState) -> SessionUiState = { it },
+        onSaveFailure: (() -> Unit)? = null,
         onSuccess: (String) -> Unit = {},
     ) {
         val context = MemberSessionContext.from(uiState.value, mode)
@@ -217,14 +238,18 @@ internal class SessionMemberActions(
                 return@launch
             } catch (_: Exception) {
                 if (isCurrentMemberMutation(context, token)) {
-                    emitMessage(R.string.feedback_unable_save_changes)
+                    if (onSaveFailure == null) {
+                        emitMessage(R.string.feedback_unable_save_changes)
+                    } else {
+                        onSaveFailure()
+                    }
                 }
                 finishMemberMutation(context, token)
                 return@launch
             }
             if (!isCurrentMemberMutation(context, token)) return@launch
             var requiresDirectoryRefresh = false
-            updateIfCurrent(context) { state ->
+            val applied = updateIfCurrent(context) { state ->
                 val currentMode = state.mode as SessionMode.Authorized
                 val locallyUpdatedMembers = buildList {
                     addAll(currentMode.members.map { member ->
@@ -254,6 +279,7 @@ internal class SessionMemberActions(
                 )
             }
             finishMemberMutation(context, token)
+            if (!applied) return@launch
             if (requiresDirectoryRefresh) refreshMembers()
             onSuccess(updatedMember.id)
         }
@@ -282,8 +308,8 @@ internal class SessionMemberActions(
         if (!isCurrent(context)) return false
         var didUpdate = false
         uiState.update { state ->
-            if (isCurrent(context, state)) {
-                didUpdate = true
+            didUpdate = isCurrent(context, state)
+            if (didUpdate) {
                 transform(state)
             } else {
                 state

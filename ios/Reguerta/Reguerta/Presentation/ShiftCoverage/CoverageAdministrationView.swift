@@ -2,9 +2,11 @@ import SwiftUI
 
 struct CoverageAdministrationView: View {
     @Environment(\.reguertaTokens) private var tokens
+    @Environment(\.reguertaCoverageViewportWidth) private var viewportWidth
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverEnabled
     @AccessibilityFocusState(for: .voiceOver) private var focusedAction: ActionFocus?
     @State private var returnFocus: (target: ActionFocus, session: ShiftCoverageSession)?
+    @State private var measuredViewportWidth: CGFloat?
     @ScaledMetric(relativeTo: .body) private var contentSpacing: CGFloat = 12
     @Bindable var model: CoverageRouteViewModel
 
@@ -16,27 +18,53 @@ struct CoverageAdministrationView: View {
 
     var body: some View {
         List {
-            Section {
-                if model.hasCurrentSession, model.coverage.snapshot?.isAdmin == true,
-                   let snapshot = model.coverage.administration {
-                    introduction(isReadOnly: !snapshot.membershipWritable)
-                        .listRowBackground(tokens.colors.surfaceSecondary)
-                } else {
-                    Text(CoverageCopy.text("admin_note"))
+            if model.coverage.pendingAdministrationCommand == nil,
+               !model.coverage.canReloadAdministrationAfterFailure {
+                Section {
+                    introduction
                 }
-                Button(CoverageCopy.text("refresh")) { Task { await model.coverage.refreshAdministration() } }
-                    .disabled(model.coverage.isBusy)
-                    .accessibilityIdentifier("coverage.admin.refresh")
+                .listRowBackground(tokens.colors.surfaceSecondary)
             }
-            CoverageFeedbackSection(model: model.coverage)
+            CoverageFeedbackSection(
+                model: model.coverage,
+                retryRead: .administration { Task { await model.reloadAdministrationAfterFailure() } },
+                canRetryRead: model.showsAdministration && model.hasCurrentSession,
+                readRetryWidth: (viewportWidth ?? measuredViewportWidth).map { $0 / 2 }
+            )
             if model.hasCurrentSession, let snapshot = model.coverage.administration,
                model.coverage.snapshot?.isAdmin == true {
                 membersSection(snapshot)
                 spacingSection(snapshot)
             }
         }
-        .navigationTitle(CoverageCopy.text("admin_title"))
+        .font(tokens.typography.body)
+        .foregroundStyle(tokens.colors.textPrimary)
+        .reguertaCoverageScrollSurface(tokens: tokens)
+        .onGeometryChange(
+            for: CGFloat.self,
+            of: { $0.size.width },
+            action: { width in
+                if viewportWidth == nil {
+                    measuredViewportWidth = width > 0 ? width : nil
+                }
+            }
+        )
+        .safeAreaInset(edge: .top, spacing: tokens.spacing.sm) {
+            coverageScreenHeading(tokens: tokens, titleKey: "coverage.admin_title")
+        }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    Task { await model.coverage.refreshAdministration() }
+                } label: {
+                    Label("coverage.refresh", systemImage: "arrow.clockwise")
+                        .labelStyle(.iconOnly)
+                }
+                .disabled(model.coverage.isBusy)
+                .accessibilityIdentifier("coverage.admin.refresh")
+            }
+        }
         .task { await model.coverage.refreshAdministration() }
         .sheet(item: $model.administrationDraft, onDismiss: restoreActionFocus) { draft in
             CoverageAdministrationCommandSheet(model: model, draft: draft)
@@ -47,10 +75,11 @@ struct CoverageAdministrationView: View {
         }
     }
 
-    private func introduction(isReadOnly: Bool) -> some View {
+    private var introduction: some View {
         VStack(alignment: .leading, spacing: tokens.spacing.sm) {
-            Text(CoverageCopy.text("admin_list_note"))
-            if isReadOnly {
+            Text(CoverageCopy.text("admin_note"))
+            if model.hasCurrentSession, model.coverage.snapshot?.isAdmin == true,
+               model.coverage.administration?.membershipWritable == false {
                 Divider()
                     .overlay(tokens.colors.borderSubtle.opacity(0.55))
                     .accessibilityHidden(true)
@@ -79,8 +108,6 @@ struct CoverageAdministrationView: View {
             sectionHeading("admin_members")
         }
         .listRowBackground(tokens.colors.surfaceSecondary)
-        .font(tokens.typography.body)
-        .foregroundStyle(tokens.colors.textPrimary)
     }
 
     private func spacingSection(_ snapshot: ShiftCoverageAdministrationSnapshot) -> some View {
@@ -116,8 +143,6 @@ struct CoverageAdministrationView: View {
             sectionHeading("admin_spacing_heading")
         }
         .listRowBackground(tokens.colors.surfaceSecondary)
-        .font(tokens.typography.body)
-        .foregroundStyle(tokens.colors.textPrimary)
     }
 
     private func sectionHeading(_ key: String) -> some View {

@@ -20,19 +20,19 @@ final class CoverageRehearsalUITests: XCTestCase {
         let password = app.secureTextFields["coverage.password"]
         password.tap()
         password.typeText("local-fixture-password")
-        app.buttons["coverage.signIn"].tap()
+        let signIn = app.buttons["coverage.signIn"]
+        signIn.tap()
+        XCTAssertTrue(signIn.waitForNonExistence(timeout: 15), app.debugDescription)
         let row = app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH %@",
             "coverage.notification."
         )).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 15), app.debugDescription)
+        revealFromOverview(row, in: app)
         row.tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let remaining = app.buttons["coverage.case.native-next-delivery"]
-        XCTAssertTrue(remaining.waitForExistence(timeout: 10), app.debugDescription)
-        for _ in 0..<6 where !row.isHittable {
-            app.swipeDown()
-        }
+        revealFromOverview(remaining, in: app)
+        revealFromOverview(row, in: app)
         row.tap()
         let accept = app.buttons["coverage.action.accept"]
         for _ in 0..<6 where !accept.isHittable {
@@ -47,11 +47,7 @@ final class CoverageRehearsalUITests: XCTestCase {
         XCTAssertFalse(app.buttons["coverage.action.accept"].exists)
         XCTAssertFalse(app.staticTexts["coverage.failure"].exists)
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        let other = app.buttons["coverage.case.native-next-delivery"]
-        for _ in 0..<6 where !other.isHittable {
-            app.swipeUp()
-        }
-        XCTAssertTrue(other.waitForExistence(timeout: 10), app.debugDescription)
+        revealFromOverview(remaining, in: app)
     }
 
     @MainActor func testLocalEarnedCreditAtAccessibilitySize() throws {
@@ -78,7 +74,7 @@ final class CoverageRehearsalUITests: XCTestCase {
             app.swipeUp()
         }
         signIn.tap()
-        XCTAssertTrue(app.buttons["coverage.signOut"].waitForExistence(timeout: 15))
+        XCTAssertTrue(signIn.waitForNonExistence(timeout: 15), app.debugDescription)
         let credit = app.staticTexts["Pending credit"]
         for _ in 0..<8 where !credit.isHittable {
             app.swipeUp()
@@ -88,6 +84,22 @@ final class CoverageRehearsalUITests: XCTestCase {
         attachment.name = "HU084 local earned credit AX5"
         attachment.lifetime = .keepAlways
         add(attachment)
+
+        let back = app.navigationBars.buttons["coverage.signOut"]
+        XCTAssertTrue(back.isHittable, app.debugDescription)
+        XCTAssertEqual(back.label, "Back to rehearsal sign-in")
+        back.tap()
+        XCTAssertTrue(email.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertFalse(credit.exists)
     }
 
+    @MainActor private func revealFromOverview(_ element: XCUIElement, in app: XCUIApplication) {
+        for _ in 0..<6 where !element.isHittable {
+            app.swipeDown()
+        }
+        for _ in 0..<6 where !element.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(element.isHittable, app.debugDescription)
+    }
 }

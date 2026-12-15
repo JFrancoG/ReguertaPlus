@@ -27,6 +27,7 @@ import com.reguerta.user.domain.calendar.DeliveryWeekday
 import com.reguerta.user.domain.products.Product
 import com.reguerta.user.domain.products.ProductStockMode
 import com.reguerta.user.presentation.home.HomeShellTopBar
+import com.reguerta.user.presentation.home.MyOrderEditToolbarButton
 import com.reguerta.user.ui.theme.ReguertaTheme
 import java.time.Instant
 import org.junit.After
@@ -64,13 +65,13 @@ class MyOrderEditBackTest {
 
         editOrder()
         toolbarBack()
-        composeRule.onNodeWithText(label(R.string.my_order_edit_confirmed_action)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(label(R.string.my_order_edit_confirmed_action)).assertIsDisplayed()
 
         editOrder()
         composeRule.onNodeWithContentDescription(label(R.string.my_order_view_cart_action)).performClick()
         composeRule.onNodeWithText(label(R.string.my_order_finalize_action)).assertIsNotEnabled()
         pressBack()
-        composeRule.onNodeWithText(label(R.string.my_order_edit_confirmed_action)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(label(R.string.my_order_edit_confirmed_action)).assertIsDisplayed()
 
         toolbarBack()
         composeRule.onNodeWithText("Open order").assertIsDisplayed()
@@ -97,7 +98,7 @@ class MyOrderEditBackTest {
 
         add.performClick()
         toolbarBack()
-        composeRule.onNodeWithText(label(R.string.my_order_edit_confirmed_action)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(label(R.string.my_order_edit_confirmed_action)).assertIsDisplayed()
         assertEquals(SavedSelection, preferences.getString(ConfirmedQuantities, null))
     }
 
@@ -109,6 +110,7 @@ class MyOrderEditBackTest {
                     var cartUnits by remember { mutableIntStateOf(0) }
                     var cartOpenRequests by remember { mutableIntStateOf(0) }
                     var isReadOnly by remember { mutableStateOf(false) }
+                    var editAction by remember { mutableStateOf<(() -> Unit)?>(null) }
                     var returnAction by remember { mutableStateOf<(() -> Boolean)?>(null) }
                     Column {
                         HomeShellTopBar(
@@ -122,6 +124,7 @@ class MyOrderEditBackTest {
                             onOpenMenu = {},
                             onOpenNotifications = {},
                             onOpenCart = { cartOpenRequests++ },
+                            trailingContent = editAction?.let { action -> { MyOrderEditToolbarButton(onClick = action) } },
                         )
                         MyOrderRoute(
                             currentMember = null,
@@ -138,6 +141,7 @@ class MyOrderEditBackTest {
                             onRefresh = {},
                             onCartUnitsChange = { cartUnits = it },
                             onReadOnlyModeChange = { isReadOnly = it },
+                            onEditConfirmedOrderActionChange = { editAction = it },
                             onReturnToConfirmedOrderActionChange = { returnAction = it },
                             onCheckoutSuccessAcknowledge = { error("The edit must not submit an order") },
                         )
@@ -150,7 +154,7 @@ class MyOrderEditBackTest {
     }
 
     private fun editOrder() =
-        composeRule.onNodeWithText(label(R.string.my_order_edit_confirmed_action)).performClick()
+        composeRule.onNodeWithContentDescription(label(R.string.my_order_edit_confirmed_action)).performClick()
 
     private fun toolbarBack() =
         composeRule.onNodeWithContentDescription(label(R.string.common_action_back)).performClick()

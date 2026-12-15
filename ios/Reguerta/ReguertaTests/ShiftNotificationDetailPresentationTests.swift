@@ -29,13 +29,125 @@ struct ShiftNotificationDetailPresentationTests {
         #expect(fixture.viewModel.loadingNotificationDetailEventID == nil)
     }
 
+    @Test func foldingNotificationIgnoresAnInFlightDetailResponse() async throws {
+        let repository = SuspendedShiftNotificationDetailRepository(detail: detail)
+        let fixture = makeFixture(repository: repository)
+        let model = fixture.viewModel
+        let opening = Task { await model.toggleNotificationDetail(eventID: "event_1") }
+        try await repository.waitUntilRequestStarts()
+        #expect(model.loadingNotificationDetailEventID == "event_1")
+
+        await model.toggleNotificationDetail(eventID: "event_1")
+        #expect(model.loadingNotificationDetailEventID == nil)
+        repository.completeRequest()
+        await opening.value
+
+        #expect(model.notificationShiftDetail == nil)
+        #expect(model.loadingNotificationDetailEventID == nil)
+    }
+
+    @Test func reopeningNotificationReadsTheCurrentDetailAgain() async {
+        let repository = ImmediateShiftNotificationDetailRepository(detail: detail)
+        let model = makeFixture(repository: repository).viewModel
+
+        await model.toggleNotificationDetail(eventID: "event_1")
+        #expect(model.notificationShiftDetail == detail)
+        await model.toggleNotificationDetail(eventID: "event_1")
+        #expect(model.notificationShiftDetail == nil)
+        #expect(repository.requestedEventIds == ["event_1"])
+
+        let updatedDetail = ShiftNotificationDetail(
+            eventID: "event_1",
+            assignmentRevision: 4,
+            documentRevision: 6,
+            shift: detail.shift
+        )
+        repository.detail = updatedDetail
+        await model.toggleNotificationDetail(eventID: "event_1")
+        #expect(model.notificationShiftDetail == updatedDetail)
+        #expect(repository.requestedEventIds == ["event_1", "event_1"])
+    }
+
     @Test func routeExitClearsEphemeralDetail() async {
-        let fixture = makeFixture(repository: ImmediateShiftNotificationDetailRepository(detail: detail))
-        await fixture.viewModel.openNotificationDetail(eventID: "event_1")
+        let model = makeFixture(repository: ImmediateShiftNotificationDetailRepository(detail: detail)).viewModel
+        await model.openNotificationDetail(eventID: "event_1")
 
-        await fixture.viewModel.markVisibleNotificationsReadOnExit()
+        model.leaveNotificationsRoute()
 
-        #expect(fixture.viewModel.notificationShiftDetail == nil)
+        #expect(model.notificationShiftDetail == nil)
+    }
+
+    @Test func acknowledgingProtectedDetailFailureLeavesNoticeFoldedWithoutReadingAgain() async throws {
+        let repository = FailingShiftNotificationDetailRepository()
+        let model = makeFixture(repository: repository).viewModel
+
+        await model.toggleNotificationDetail(eventID: "event_1")
+        let dialogID = try #require(model.visibleNotificationDetailFailureID)
+        #expect(model.notificationShiftDetail == nil)
+        #expect(model.loadingNotificationDetailEventID == nil)
+        #expect(model.feedbackCenter.messageKey == nil)
+
+        model.dismissNotificationDetailFailure(id: dialogID)
+        #expect(model.visibleNotificationDetailFailureID == nil)
+        #expect(repository.requestedEventIds == ["event_1"])
+
+        await model.toggleNotificationDetail(eventID: "event_1")
+        let retryDialogID = try #require(model.visibleNotificationDetailFailureID)
+        model.dismissNotificationDetailFailure(id: dialogID)
+        #expect(model.visibleNotificationDetailFailureID == retryDialogID)
+        #expect(repository.requestedEventIds == ["event_1", "event_1"])
+    }
+
+    @Test(arguments: InterruptedDetailRead.allCases)
+    func anInterruptedReadCannotPresentAFailure(interruption: InterruptedDetailRead) async throws {
+        let repository = FailingShiftNotificationDetailRepository(suspends: true)
+        let fixture = makeFixture(repository: repository)
+        let model = fixture.viewModel
+        let opening = Task { await model.toggleNotificationDetail(eventID: "event_1") }
+        try await repository.waitUntilRequestStarts()
+
+        switch interruption {
+        case .fold:
+            await model.toggleNotificationDetail(eventID: "event_1")
+        case .leaveRoute:
+            model.leaveNotificationsRoute()
+        case .replaceSession:
+            fixture.sessionViewModel.mode = .signedOut
+            model.handleSessionModeChange(.signedOut)
+        }
+        repository.completeRequest()
+        await opening.value
+
+        #expect(model.visibleNotificationDetailFailureID == nil)
+        #expect(model.feedbackCenter.messageKey == nil)
+        #expect(model.loadingNotificationDetailEventID == nil)
+        #expect(repository.requestedEventIds == ["event_1"])
+    }
+
+    @Test func authorizedDeepLinkFailureWaitsUntilPermissionDialogIsClosed() async {
+        let repository = FailingShiftNotificationDetailRepository()
+        let model = makeFixture(
+            repository: repository,
+            notificationRepository: InMemoryNotificationRepository(items: [genericShiftNotification]),
+            pushPermissionIsActive: false
+        ).viewModel
+        model.notificationsFeed = []
+
+        let visitID = model.beginNotificationsInboxVisit()
+        await model.prepareNotificationsRoute(inboxVisitID: visitID, openingEventID: "event_1")
+
+        #expect(model.showsPushNotificationPermissionDialog)
+        #expect(model.visibleNotificationDetailFailureID == nil)
+        #expect(repository.requestedEventIds == ["event_1"])
+        model.dismissPushNotificationPermissionDialog()
+        #expect(model.visibleNotificationDetailFailureID != nil)
+        #expect(model.feedbackCenter.messageKey == nil)
+    }
+
+    enum InterruptedDetailRead: CaseIterable {
+        case fold
+        case leaveRoute
+        case replaceSession
     }
 
     @Test func failedInboxRefreshPurgesRichDetailButPreservesGenericRow() async {
@@ -61,10 +173,42 @@ struct ShiftNotificationDetailPresentationTests {
         )
         fixture.viewModel.notificationsFeed = []
 
-        await fixture.viewModel.prepareNotificationsRoute(openingEventID: "event_1")
+        let visitID = fixture.viewModel.beginNotificationsInboxVisit()
+        await fixture.viewModel.prepareNotificationsRoute(inboxVisitID: visitID, openingEventID: "event_1")
 
         #expect(fixture.viewModel.notificationShiftDetail == detail)
         #expect(fixture.viewModel.notificationsFeed.map(\.id) == ["event_1"])
+    }
+
+    @Test func retryCanOpenThePushNoticeMissingFromTheFailedInboxRead() async {
+        let notificationRepository = ReviewControlledNotificationRepository()
+        let detailRepository = ImmediateShiftNotificationDetailRepository(detail: detail)
+        let model = makeFixture(repository: detailRepository, notificationRepository: notificationRepository).viewModel
+        model.notificationsFeed = []
+        let visitID = model.beginNotificationsInboxVisit()
+        let opening = Task { await model.prepareNotificationsRoute(inboxVisitID: visitID, openingEventID: "event_1") }
+        await notificationRepository.waitForNotificationCount(1)
+        await notificationRepository.waitForReadIDCount(1)
+        await notificationRepository.completeReadIDs(0, with: .success([]))
+        let failure = RepositoryError.unavailable(resource: "notificationEvents")
+        await notificationRepository.completeNotification(0, with: .failure(failure))
+        await opening.value
+        guard case let .failed(failedOperationID) = model.notificationsInboxState else {
+            Issue.record("Expected an inbox load error before opening the push detail.")
+            return
+        }
+        #expect(detailRepository.requestedEventIds.isEmpty)
+
+        let retry = Task { await model.retryNotificationsInboxLoad(failedOperationID: failedOperationID) }
+        await notificationRepository.waitForNotificationCount(2)
+        await notificationRepository.waitForReadIDCount(2)
+        await notificationRepository.completeReadIDs(1, with: .success([]))
+        await notificationRepository.completeNotification(1, with: .success([genericShiftNotification]))
+        await retry.value
+
+        #expect(model.notificationsInboxState == .loaded)
+        #expect(detailRepository.requestedEventIds == ["event_1"])
+        #expect(model.notificationShiftDetail == detail)
     }
 
     private var detail: ShiftNotificationDetail {
@@ -88,7 +232,8 @@ struct ShiftNotificationDetailPresentationTests {
 
     private func makeFixture(
         repository: any ShiftNotificationDetailRepository,
-        notificationRepository: any NotificationRepository = InMemoryNotificationRepository()
+        notificationRepository: any NotificationRepository = InMemoryNotificationRepository(),
+        pushPermissionIsActive: Bool = true
     ) -> (viewModel: NewsNotificationsFeatureViewModel, sessionViewModel: SessionViewModel) {
         let member = Member(
             id: "member_1",
@@ -117,11 +262,13 @@ struct ShiftNotificationDetailPresentationTests {
         )
         let sessionViewModel = SessionViewModel(dependencies: .preview())
         sessionViewModel.mode = .authorized(session)
+        let permissionProvider = FixedPushNotificationPermissionProvider(isActive: pushPermissionIsActive)
         let viewModel = NewsNotificationsFeatureViewModel(
             sessionViewModel: sessionViewModel,
             newsRepository: InMemoryNewsRepository(),
             notificationRepository: notificationRepository,
             shiftNotificationDetailRepository: repository,
+            pushNotificationPermissionProvider: permissionProvider,
             imagePipelineManager: NoOpImagePipelineManager(),
             nowMillisProvider: { 0 }
         )
@@ -151,15 +298,21 @@ struct ShiftNotificationDetailPresentationTests {
 }
 
 @MainActor
-private struct ImmediateShiftNotificationDetailRepository: ShiftNotificationDetailRepository {
-    let detail: ShiftNotificationDetail
+private final class ImmediateShiftNotificationDetailRepository: ShiftNotificationDetailRepository {
+    var detail: ShiftNotificationDetail
+    private(set) var requestedEventIds: [String] = []
+
+    init(detail: ShiftNotificationDetail) {
+        self.detail = detail
+    }
 
     func currentDetail(
-        eventID _: String,
+        eventID: String,
         memberID _: String,
         environment _: SessionEnvironment
     ) async -> ShiftNotificationDetail {
-        detail
+        requestedEventIds.append(eventID)
+        return detail
     }
 }
 
@@ -179,6 +332,32 @@ private final class SuspendedShiftNotificationDetailRepository: ShiftNotificatio
     ) async throws -> ShiftNotificationDetail {
         try await operation.suspend()
         return detail
+    }
+
+    func waitUntilRequestStarts() async throws { try await operation.waitUntilStarted() }
+    func completeRequest() { operation.complete() }
+}
+
+@MainActor
+private final class FailingShiftNotificationDetailRepository: ShiftNotificationDetailRepository {
+    private let operation = SessionRevisionOperation()
+    private let suspends: Bool
+    private(set) var requestedEventIds: [String] = []
+
+    init(suspends: Bool = false) {
+        self.suspends = suspends
+    }
+
+    func currentDetail(
+        eventID: String,
+        memberID _: String,
+        environment _: SessionEnvironment
+    ) async throws -> ShiftNotificationDetail {
+        requestedEventIds.append(eventID)
+        if suspends {
+            try await operation.suspend()
+        }
+        throw RepositoryError.unavailable(resource: "notifications.shiftDetail")
     }
 
     func waitUntilRequestStarts() async throws { try await operation.waitUntilStarted() }

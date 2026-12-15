@@ -44,10 +44,9 @@ extension SettingsRouteView {
     @ViewBuilder
     var settingsEcocestaPriceSection: some View {
         if productsViewModel.canManageEcocestaPrices {
-            @Bindable var pricingViewModel = productsViewModel
             EcocestaPricingSettingsSectionView(
                 tokens: tokens,
-                settings: $pricingViewModel.ecocestaPriceSettings,
+                settings: $productsViewModel.ecocestaPriceSettings,
                 onLoad: productsViewModel.loadEcocestaPriceSettings,
                 onSave: productsViewModel.scheduleEcocestaPrice,
                 onDismissNotice: productsViewModel.dismissEcocestaPriceNotice

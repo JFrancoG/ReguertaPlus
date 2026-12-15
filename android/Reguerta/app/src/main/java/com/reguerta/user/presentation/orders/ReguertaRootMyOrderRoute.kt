@@ -111,7 +111,6 @@ import com.reguerta.user.R
 import com.reguerta.user.data.firestore.ReguertaFirestoreCollection
 import com.reguerta.user.data.firestore.ReguertaFirestoreEnvironment
 import com.reguerta.user.data.firestore.ReguertaFirestorePath
-import com.reguerta.user.data.orders.readUnscopedProducerStatus
 import com.reguerta.user.data.orders.skipsEcoBasketPickupAtOrder
 import com.reguerta.user.data.products.decodeProductDocument
 import com.reguerta.user.data.products.ecoBasketPriceSchedule
@@ -166,21 +165,6 @@ private const val MyOrderConfirmedOptionsSuffix = ".confirmed_eco_options"
 private val CatalogWhitespaceRegex = "[\\p{Z}\\s]+".toRegex()
 private val DiacriticMarksRegex = "\\p{Mn}+".toRegex()
 private val MyOrderOwnerFieldNames = listOf("userId", "memberId")
-
-private enum class MyOrderProducerStatus(val wireValue: String) {
-    UNREAD("unread"),
-    READ("read"),
-    PREPARED("prepared"),
-    DELIVERED("delivered"),
-    ;
-
-    companion object {
-        fun fromWireValue(rawValue: String?): MyOrderProducerStatus {
-            val normalized = rawValue?.trim()?.lowercase(Locale.ROOT)
-            return entries.firstOrNull { status -> status.wireValue == normalized } ?: UNREAD
-        }
-    }
-}
 
 private data class MyOrderProducerGroup(
     val vendorId: String,
@@ -239,14 +223,8 @@ private data class MyOrderConfirmedLine(
 private data class MyOrderConfirmedGroup(
     val vendorId: String,
     val companyName: String,
-    val producerStatus: MyOrderProducerStatus,
     val lines: List<MyOrderConfirmedLine>,
     val subtotal: Double,
-)
-
-private data class MyOrderProducerStatusSnapshot(
-    val byVendor: Map<String, MyOrderProducerStatus>,
-    val legacyStatus: MyOrderProducerStatus,
 )
 
 private data class MyOrderPreviousOrderLine(
@@ -309,6 +287,7 @@ internal fun MyOrderRoute(
     onCartUnitsChange: (Int) -> Unit,
     onReadOnlyModeChange: (Boolean) -> Unit = {},
     onCartVisibilityChange: (Boolean) -> Unit = {},
+    onEditConfirmedOrderActionChange: ((() -> Unit)?) -> Unit = {},
     onReturnToConfirmedOrderActionChange: ((() -> Boolean)?) -> Unit = {},
     onCheckoutSuccessAcknowledge: () -> Unit,
 ) {
@@ -326,8 +305,6 @@ internal fun MyOrderRoute(
     var previousOrderState by remember(currentMember?.id) {
         mutableStateOf<MyOrderPreviousOrderState>(MyOrderPreviousOrderState.Loading)
     }
-    var confirmedProducerStatusesByVendor by remember { mutableStateOf<Map<String, MyOrderProducerStatus>>(emptyMap()) }
-    var confirmedLegacyProducerStatus by remember { mutableStateOf(MyOrderProducerStatus.UNREAD) }
     val effectiveNowMillis = remember(nowOverrideMillis) { nowOverrideMillis ?: System.currentTimeMillis() }
     val currentWeekKey = remember(effectiveNowMillis) { effectiveNowMillis.toWeekKey(DeliveryCalendarZoneId) }
     val consultaWindow = remember(defaultDeliveryDayOfWeek, deliveryCalendarOverrides, effectiveNowMillis) {
@@ -380,19 +357,11 @@ internal fun MyOrderRoute(
     val selectedProducts = remember(products, selectedQuantities) {
         products.filter { product -> selectedQuantities[product.id].orZero > 0 }
     }
-    val confirmedOrderGroups = remember(
-        selectedProducts,
-        selectedQuantities,
-        confirmedEcoBasketOptions,
-        confirmedProducerStatusesByVendor,
-        confirmedLegacyProducerStatus,
-    ) {
+    val confirmedOrderGroups = remember(selectedProducts, selectedQuantities, confirmedEcoBasketOptions) {
         buildMyOrderConfirmedGroups(
             selectedProducts = selectedProducts,
             selectedQuantities = selectedQuantities,
             confirmedEcoBasketOptions = confirmedEcoBasketOptions,
-            producerStatusesByVendor = confirmedProducerStatusesByVendor,
-            fallbackStatus = confirmedLegacyProducerStatus,
         )
     }
     val selectedUnits = remember(selectedQuantities) {
@@ -426,6 +395,18 @@ internal fun MyOrderRoute(
     val shouldShowDatabaseOrderSummary = isConsultaPhase ||
         (!hasConfirmedOrder && previousOrderState is MyOrderPreviousOrderState.Loaded)
     val isReadOnlyMode = isReadOnlyConfirmedView || shouldShowDatabaseOrderSummary
+    val canEditConfirmedOrder = isReadOnlyConfirmedView && !shouldShowDatabaseOrderSummary
+    val editConfirmedOrderIsCurrent by rememberUpdatedState(canEditConfirmedOrder)
+    val publishEditConfirmedOrderAction by rememberUpdatedState(onEditConfirmedOrderActionChange)
+    DisposableEffect(canEditConfirmedOrder, cartStorageKey, sessionEpoch) {
+        val editAction: (() -> Unit)? = if (canEditConfirmedOrder) {
+            { if (editConfirmedOrderIsCurrent) isViewingConfirmedOrder = false }
+        } else {
+            null
+        }
+        publishEditConfirmedOrderAction(editAction)
+        onDispose { publishEditConfirmedOrderAction(null) }
+    }
     val navigationContext = cartStorageKey to sessionEpoch
     val currentNavigationContext by rememberUpdatedState(navigationContext)
     val isOrderConsultation by rememberUpdatedState(isConsultaPhase)
@@ -520,25 +501,7 @@ internal fun MyOrderRoute(
         } else if (isViewingConfirmedOrder) {
             isCartVisible = false
         }
-        if (confirmedSnapshot.selectedQuantities.isEmpty()) {
-            confirmedProducerStatusesByVendor = emptyMap()
-            confirmedLegacyProducerStatus = MyOrderProducerStatus.UNREAD
-        }
         hasRestoredCartState = true
-    }
-    LaunchedEffect(currentMember?.id, currentWeekKey, hasConfirmedOrder, isConsultaPhase) {
-        val memberId = currentMember?.id?.takeIf(String::isNotBlank)
-        if (isConsultaPhase || !hasConfirmedOrder || memberId == null) {
-            confirmedProducerStatusesByVendor = emptyMap()
-            confirmedLegacyProducerStatus = MyOrderProducerStatus.UNREAD
-            return@LaunchedEffect
-        }
-        val statusSnapshot = loadMyOrderProducerStatuses(
-            memberId = memberId,
-            weekKey = currentWeekKey,
-        )
-        confirmedProducerStatusesByVendor = statusSnapshot.byVendor
-        confirmedLegacyProducerStatus = statusSnapshot.legacyStatus
     }
     LaunchedEffect(
         cartStorageKey,
@@ -648,7 +611,6 @@ internal fun MyOrderRoute(
                     MyOrderConfirmedSummary(
                         groups = confirmedOrderGroups,
                         total = cartTotal,
-                        onEdit = { isViewingConfirmedOrder = false },
                     )
                 }
             } else if (isLoading) {
@@ -1071,29 +1033,17 @@ private fun MyOrderHeader() {
 private fun MyOrderConfirmedSummary(
     groups: List<MyOrderConfirmedGroup>,
     total: Double,
-    onEdit: () -> Unit,
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                ReguertaButton(
-                    label = stringResource(R.string.my_order_edit_confirmed_action),
-                    onClick = onEdit,
-                    fullWidth = false,
-                )
-                Text(
-                    text = stringResource(R.string.my_order_editable_until_sunday_note),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(
+                text = stringResource(R.string.my_order_editable_until_sunday_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             if (groups.isEmpty()) {
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -1136,7 +1086,6 @@ private fun MyOrderConfirmedProducerCard(group: MyOrderConfirmedGroup) {
     val noPickupNote = stringResource(R.string.my_order_no_eco_basket_pickup_note)
     PersonalOrderSummaryProducerCard(
         companyName = group.companyName,
-        statusLabel = group.producerStatus.statusLabel(),
         lines = group.lines.map { line ->
             PersonalOrderSummaryLineUi(
                 productName = line.product.name,
@@ -1349,10 +1298,6 @@ private fun ProducerGroupHeader(group: MyOrderProducerGroup) {
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary,
         )
-        if (group.isCommittedEcoBasketProducer) {
-            Spacer(modifier = Modifier.width(8.dp))
-            BadgeChip(title = stringResource(R.string.my_order_products_badge_committed_eco_producer))
-        }
         if (group.isCommonPurchasesGroup) {
             Spacer(modifier = Modifier.width(8.dp))
             BadgeChip(title = stringResource(R.string.my_order_products_badge_common_purchase))
@@ -1851,8 +1796,6 @@ private fun buildMyOrderConfirmedGroups(
     selectedProducts: List<Product>,
     selectedQuantities: Map<String, Int>,
     confirmedEcoBasketOptions: Map<String, String>,
-    producerStatusesByVendor: Map<String, MyOrderProducerStatus>,
-    fallbackStatus: MyOrderProducerStatus,
 ): List<MyOrderConfirmedGroup> {
     val lines = selectedProducts.mapNotNull { product ->
         val unitsSelected = selectedQuantities[product.id].orZero
@@ -1879,7 +1822,6 @@ private fun buildMyOrderConfirmedGroups(
             MyOrderConfirmedGroup(
                 vendorId = groupKey.first,
                 companyName = groupKey.second,
-                producerStatus = producerStatusesByVendor[groupKey.first] ?: fallbackStatus,
                 lines = sortedLines,
                 subtotal = sortedLines.sumOf(MyOrderConfirmedLine::subtotal),
             )
@@ -2044,15 +1986,6 @@ private fun confirmedLineQuantityLabel(line: MyOrderConfirmedLine): String =
         stringResource(R.string.my_order_quantity_plural_format, line.unitsSelected)
     }
 
-@Composable
-private fun MyOrderProducerStatus.statusLabel(): String =
-    when (this) {
-        MyOrderProducerStatus.UNREAD -> stringResource(R.string.received_orders_status_pending)
-        MyOrderProducerStatus.READ -> stringResource(R.string.received_orders_status_pending)
-        MyOrderProducerStatus.PREPARED -> stringResource(R.string.received_orders_status_prepared)
-        MyOrderProducerStatus.DELIVERED -> stringResource(R.string.received_orders_status_delivered)
-    }
-
 private fun String.searchNormalized(): String =
     Normalizer.normalize(trim(), Normalizer.Form.NFD)
         .replace(DiacriticMarksRegex, "")
@@ -2107,42 +2040,6 @@ private suspend fun loadMyOrderPreviousOrderState(
     },
     onFailure = { MyOrderPreviousOrderState.Error },
 )
-
-private suspend fun loadMyOrderProducerStatuses(
-    memberId: String,
-    weekKey: String,
-    firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
-    environment: ReguertaFirestoreEnvironment = ReguertaRuntimeEnvironment.currentFirestoreEnvironment(),
-): MyOrderProducerStatusSnapshot = withContext(Dispatchers.IO) {
-    val path = ReguertaFirestorePath(environment = environment)
-    val ordersPath = path.collectionPath(ReguertaFirestoreCollection.ORDERS)
-    val unreadStatus = MyOrderProducerStatusSnapshot(
-        byVendor = emptyMap(),
-        legacyStatus = MyOrderProducerStatus.UNREAD,
-    )
-
-    runCatching {
-        val orderDocuments = linkedMapOf<String, com.google.firebase.firestore.DocumentSnapshot>()
-        MyOrderOwnerFieldNames.forEach { ownerFieldName ->
-            Tasks.await(
-                firestore.collection(ordersPath)
-                    .whereEqualTo(ownerFieldName, memberId)
-                    .whereEqualTo("weekKey", weekKey)
-                    .limit(2)
-                    .get(),
-            ).documents.forEach { document ->
-                orderDocuments[document.id] = document
-            }
-        }
-        val orderId = resolveUniqueExistingMyOrderId(orderDocuments.keys)
-            ?: return@runCatching unreadStatus
-        val payload = orderDocuments.getValue(orderId).data.orEmpty()
-        MyOrderProducerStatusSnapshot(
-            byVendor = payload.readProducerStatusesByVendor(),
-            legacyStatus = MyOrderProducerStatus.fromWireValue(payload.readUnscopedProducerStatus()),
-        )
-    }.getOrDefault(unreadStatus)
-}
 
 internal fun resolveMyOrderConsultaWindow(
     defaultDeliveryDayOfWeek: DeliveryWeekday?,
@@ -2319,18 +2216,6 @@ private fun Map<String, Any>.toMyOrderPreviousLine(): MyOrderPreviousOrderLine {
         savedPrice = savedOrderUnitPrice(),
         skipsEcoBasketPickup = skipsEcoBasketPickupAtOrder(),
     )
-}
-
-private fun Map<String, Any>.readProducerStatusesByVendor(): Map<String, MyOrderProducerStatus> {
-    val rawMap = this["producerStatusesByVendor"] as? Map<*, *> ?: return emptyMap()
-    return rawMap.entries.mapNotNull { (key, value) ->
-        val vendorId = (key as? String)?.trim().orEmpty()
-        if (vendorId.isBlank()) {
-            null
-        } else {
-            vendorId to MyOrderProducerStatus.fromWireValue(value as? String)
-        }
-    }.toMap()
 }
 
 private fun packagingLineFromOrderLinePayload(payload: Map<String, Any>): String {
@@ -2563,14 +2448,6 @@ private data class MyOrderCheckoutLineSnapshot(
     val subtotal: Double,
     val ecoBasketOption: String?,
 )
-
-@VisibleForTesting
-internal fun resolveUniqueExistingMyOrderId(existingOrderIds: Collection<String>): String? =
-    existingOrderIds
-        .map(String::trim)
-        .filter(String::isNotBlank)
-        .distinct()
-        .singleOrNull()
 
 @VisibleForTesting
 internal fun resolveMyOrderCheckoutOrderId(

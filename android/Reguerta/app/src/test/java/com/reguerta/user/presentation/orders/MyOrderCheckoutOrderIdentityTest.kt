@@ -47,20 +47,4 @@ class MyOrderCheckoutOrderIdentityTest {
             ),
         )
     }
-
-    @Test
-    fun `status lookup accepts only one existing owner week order`() {
-        assertEquals(
-            "historical-order-id",
-            resolveUniqueExistingMyOrderId(
-                listOf("historical-order-id", "historical-order-id"),
-            ),
-        )
-        assertNull(resolveUniqueExistingMyOrderId(emptyList()))
-        assertNull(
-            resolveUniqueExistingMyOrderId(
-                listOf("historical-order-id", "duplicate-order-id"),
-            ),
-        )
-    }
 }

@@ -29,11 +29,12 @@ struct NewsListRouteView: View {
                                     article: article,
                                     index: index,
                                     isAdmin: viewModel.canPublishNews,
-                                    actionsEnabled: !viewModel.isLoadingNews,
+                                    canManageSavedNews: viewModel.canManageSavedNews && !viewModel.isLoadingNews,
                                     isHighlighted: viewModel.highlightedNewsId == article.id,
                                     loadNewsImageData: loadNewsImageData,
                                     newsMetaText: newsMetaText,
                                     onEditNews: editNews,
+                                    onChangeNewsPublication: requestNewsPublicationChange,
                                     onDeleteNews: requestNewsDeletion
                                 )
                                 .id(article.id)
@@ -82,18 +83,27 @@ struct NewsListRouteView: View {
     private func requestNewsDeletion(_ newsId: String) {
         viewModel.requestNewsDeletion(newsId: newsId)
     }
+
+    private func requestNewsPublicationChange(_ newsId: String) {
+        viewModel.requestNewsPublicationChange(newsId: newsId)
+    }
 }
 
 private struct NewsArticleCardView: View {
+    private enum Layout {
+        static let imageSize: CGFloat = 112
+    }
+
     let tokens: ReguertaDesignTokens
     let article: NewsArticle
     let index: Int
     let isAdmin: Bool
-    let actionsEnabled: Bool
+    let canManageSavedNews: Bool
     let isHighlighted: Bool
     let loadNewsImageData: @Sendable (URL) async throws -> Data
     let newsMetaText: (NewsArticle) -> String
     let onEditNews: (String) -> Void
+    let onChangeNewsPublication: (String) -> Void
     let onDeleteNews: (String) -> Void
 
     var body: some View {
@@ -110,6 +120,7 @@ private struct NewsArticleCardView: View {
                         titleAccessibilityIdentifierPrefix: "news.list.article",
                         cardAccessibilityIdentifierPrefix: "news.list.articleCard"
                     ),
+                    imageSize: Layout.imageSize,
                     loadNewsImageData: loadNewsImageData
                 )
 
@@ -121,8 +132,23 @@ private struct NewsArticleCardView: View {
                             accessibilityLabel: l10n(AccessL10nKey.newsEditAction),
                             backgroundColor: tokens.colors.actionPrimary,
                             foregroundColor: tokens.colors.actionOnPrimary,
-                            isEnabled: actionsEnabled,
+                            isEnabled: canManageSavedNews,
                             action: { onEditNews(article.id) }
+                        )
+
+                        ReguertaListActionIconButton(
+                            systemImageName: article.active ? "archivebox" : "arrow.uturn.backward",
+                            accessibilityLabel: l10n(
+                                article.active ? AccessL10nKey.newsArchiveTitle : AccessL10nKey.newsRestoreTitle
+                            ),
+                            backgroundColor: article.active
+                                ? tokens.colors.archiveActionBackground
+                                : tokens.colors.feedbackWarning,
+                            foregroundColor: article.active
+                                ? tokens.colors.archiveActionForeground
+                                : tokens.colors.surfacePrimary,
+                            isEnabled: canManageSavedNews,
+                            action: { onChangeNewsPublication(article.id) }
                         )
 
                         ReguertaListActionIconButton(
@@ -130,7 +156,7 @@ private struct NewsArticleCardView: View {
                             accessibilityLabel: l10n(AccessL10nKey.newsDeleteAction),
                             backgroundColor: tokens.colors.feedbackError,
                             foregroundColor: tokens.colors.feedbackOnError,
-                            isEnabled: actionsEnabled,
+                            isEnabled: canManageSavedNews,
                             action: { onDeleteNews(article.id) }
                         )
                         Spacer().frame(width: tokens.spacing.md)
@@ -145,7 +171,6 @@ private struct NewsArticleCardView: View {
 struct NewsEditorRouteView: View {
     let tokens: ReguertaDesignTokens
     let viewModel: NewsNotificationsFeatureViewModel
-    let onSaveSuccess: () -> Void
 
     private var multilineEditorMinimumHeight: CGFloat { tokens.layout.minimumTouchTarget * 4 }
 
@@ -156,6 +181,13 @@ struct NewsEditorRouteView: View {
         return viewModel.editingNewsId == nil
             ? AccessL10nKey.newsSaveActionCreate
             : AccessL10nKey.newsSaveActionUpdate
+    }
+
+    private var isSaveActionEnabled: Bool {
+        guard viewModel.activeNewsMutationOperationId == nil, !viewModel.isUploadingNewsImage else { return false }
+        guard viewModel.editingNewsId == nil else { return true }
+        let draft = viewModel.newsDraft.normalized
+        return !draft.title.isEmpty && !draft.body.isEmpty
     }
 
     private var newsTitle: Binding<String> {
@@ -180,42 +212,39 @@ struct NewsEditorRouteView: View {
         )
     }
 
-    private var newsArchived: Binding<Bool> {
-        Binding(
-            get: { !viewModel.newsDraft.active },
-            set: { value in
-                viewModel.updateNewsDraft { draft in
-                    draft.active = !value
-                }
-            }
-        )
-    }
-
     var body: some View {
+        let editor = viewModel.captureNewsMutationEditorOwnership()
+        let routeRevision = viewModel.newsFeedbackRouteRevision
         ZStack(alignment: .bottom) {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: tokens.spacing.md) {
-                    Text(LocalizedStringKey(AccessL10nKey.newsFieldTitle))
-                        .font(tokens.typography.label)
-                        .foregroundStyle(tokens.colors.textSecondary)
-
-                    TextField(
-                        "",
-                        text: newsTitle
+                    reguertaInputField(
+                        LocalizedStringKey(AccessL10nKey.newsFieldTitle),
+                        text: newsTitle,
+                        isEnabled: !viewModel.isSavingNews,
+                        showsClearAction: true,
+                        textInputAutocapitalization: .sentences,
+                        autocorrectionDisabled: false
                     )
-                    .textFieldStyle(.roundedBorder)
-                    .frame(minHeight: tokens.layout.minimumTouchTarget)
-                    .accessibilityLabel(Text(LocalizedStringKey(AccessL10nKey.newsFieldTitle)))
 
                     Text(LocalizedStringKey(AccessL10nKey.newsFieldBody))
                         .font(tokens.typography.label)
                         .foregroundStyle(tokens.colors.textSecondary)
+                        .padding(.top, tokens.spacing.sm)
                     TextEditor(text: newsBody)
+                        .disabled(viewModel.isSavingNews)
+                        .font(tokens.typography.body)
+                        .foregroundStyle(viewModel.isSavingNews ? tokens.colors.textSecondary : Color.primary)
                         .frame(minHeight: multilineEditorMinimumHeight)
                         .padding(tokens.spacing.sm)
                         .background(tokens.colors.surfaceSecondary)
                         .clipShape(RoundedRectangle(cornerRadius: tokens.radius.sm))
                         .accessibilityLabel(Text(LocalizedStringKey(AccessL10nKey.newsFieldBody)))
+
+                    Text(LocalizedStringKey(AccessL10nKey.newsFieldImageHint))
+                        .font(tokens.typography.bodySecondary)
+                        .foregroundStyle(tokens.colors.textSecondary)
+                        .padding(.top, tokens.spacing.sm)
 
                     ReguertaImagePickerField(
                         tokens: tokens,
@@ -223,16 +252,19 @@ struct NewsEditorRouteView: View {
                         isUploading: viewModel.isUploadingNewsImage,
                         placeholderSystemImage: "photo",
                         subtitleKey: nil,
-                        onPickImageData: uploadNewsImage,
+                        onPickImageData: { uploadNewsImage($0, editor: editor, routeRevision: routeRevision) },
                         onClearImage: viewModel.clearNewsImage,
                         onImageSelectionFailed: viewModel.reportImageSelectionFailed,
                         onCameraPermissionDenied: viewModel.reportCameraPermissionDenied,
                         onCameraUnavailable: viewModel.reportCameraUnavailable,
-                        placesActionsBesideImage: true
+                        usesIconControls: true,
+                        overlaysControlsOnImage: true,
+                        centersOverlayActions: true,
+                        previewSize: 144,
+                        usesFitPreview: true,
+                        selectsImageOnPreviewTap: true
                     )
 
-                    Toggle(LocalizedStringKey(AccessL10nKey.newsFieldActive), isOn: newsArchived)
-                        .tint(tokens.colors.controlAccent)
                 }
                 .padding(.bottom, tokens.spacing.sm)
             }
@@ -240,36 +272,24 @@ struct NewsEditorRouteView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             reguertaFloatingActionButton(
                 LocalizedStringKey(saveActionKey),
-                isEnabled: !viewModel.isSavingNews && !viewModel.isUploadingNewsImage,
+                isEnabled: isSaveActionEnabled,
+                isLoading: viewModel.isSavingNews,
                 action: saveNews
             )
-        }
-        .overlay {
-            if let confirmation = viewModel.pendingNewsSaveConfirmation {
-                reguertaDialog(
-                    type: .info,
-                    title: l10n(
-                        confirmation.isNew
-                            ? AccessL10nKey.newsSaveCreatedDialogTitle
-                            : AccessL10nKey.newsSaveUpdatedDialogTitle
-                    ),
-                    message: l10n(
-                        confirmation.isNew
-                            ? AccessL10nKey.newsSaveCreatedDialogMessage
-                            : AccessL10nKey.newsSaveUpdatedDialogMessage
-                    ),
-                    primaryAction: ReguertaDialogAction(
-                        title: AccessL10nKey.commonActionClose,
-                        action: closeNewsSaveDialog
-                    )
-                )
-            }
         }
         .scrollDismissesKeyboard(.interactively)
     }
 
-    private func uploadNewsImage(_ imageData: Data) {
-        Task { await viewModel.uploadNewsImage(imageData) }
+    private func uploadNewsImage(
+        _ imageData: Data,
+        editor: NewsNotificationsFeatureViewModel.NewsMutationEditorOwnership,
+        routeRevision: UInt64
+    ) {
+        Task {
+            guard viewModel.captureAuthorizedSessionContext() != nil, viewModel.ownsNewsEditor(editor),
+                  viewModel.newsFeedbackRouteRevision == routeRevision else { return }
+            await viewModel.uploadNewsImage(imageData)
+        }
     }
 
     private func saveNews() {
@@ -277,17 +297,11 @@ struct NewsEditorRouteView: View {
             _ = await viewModel.saveNews()
         }
     }
-
-    private func closeNewsSaveDialog() {
-        guard viewModel.closeNewsSaveConfirmation() != nil else { return }
-        onSaveSuccess()
-    }
 }
 
 struct NotificationEditorRouteView: View {
     let tokens: ReguertaDesignTokens
     let viewModel: NewsNotificationsFeatureViewModel
-    let onSendSuccess: () -> Void
 
     private var multilineEditorMinimumHeight: CGFloat { tokens.layout.minimumTouchTarget * 4 }
 
@@ -334,41 +348,28 @@ struct NotificationEditorRouteView: View {
         ZStack(alignment: .bottom) {
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: tokens.spacing.md) {
-                    Text(LocalizedStringKey(AccessL10nKey.notificationsFieldTitle))
-                        .font(tokens.typography.label)
-                        .foregroundStyle(tokens.colors.textSecondary)
-
-                    TextField(
-                        "",
-                        text: notificationTitle
+                    reguertaInputField(
+                        LocalizedStringKey(AccessL10nKey.notificationsFieldTitle),
+                        text: notificationTitle,
+                        showsClearAction: true,
+                        textInputAutocapitalization: .sentences,
+                        autocorrectionDisabled: false
                     )
-                    .textFieldStyle(.roundedBorder)
-                    .frame(minHeight: tokens.layout.minimumTouchTarget)
-                    .accessibilityLabel(Text(LocalizedStringKey(AccessL10nKey.notificationsFieldTitle)))
 
                     Text(LocalizedStringKey(AccessL10nKey.notificationsFieldBody))
                         .font(tokens.typography.label)
                         .foregroundStyle(tokens.colors.textSecondary)
+                        .padding(.top, tokens.spacing.sm)
                     TextEditor(text: notificationBody)
+                        .font(tokens.typography.body)
                         .frame(minHeight: multilineEditorMinimumHeight)
                         .padding(tokens.spacing.sm)
                         .background(tokens.colors.surfaceSecondary)
                         .clipShape(RoundedRectangle(cornerRadius: tokens.radius.sm))
                         .accessibilityLabel(Text(LocalizedStringKey(AccessL10nKey.notificationsFieldBody)))
 
-                    Text(LocalizedStringKey(AccessL10nKey.notificationsFieldAudience))
-                        .font(tokens.typography.label)
-                        .foregroundStyle(tokens.colors.textSecondary)
-                    Picker(
-                        "",
-                        selection: notificationAudience
-                    ) {
-                        ForEach(NotificationAudience.allCases, id: \.self) { audience in
-                            Text(LocalizedStringKey(audience.titleKey)).tag(audience)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .accessibilityLabel(Text(LocalizedStringKey(AccessL10nKey.notificationsFieldAudience)))
+                    NotificationAudiencePicker(tokens: tokens, selection: notificationAudience)
+                        .padding(.top, tokens.spacing.sm)
                 }
                 .padding(.bottom, tokens.spacing.sm)
             }
@@ -376,22 +377,9 @@ struct NotificationEditorRouteView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             reguertaFloatingActionButton(
                 LocalizedStringKey(sendActionKey),
-                isEnabled: !viewModel.isSendingNotification,
+                isEnabled: viewModel.isNotificationSendEnabled,
                 action: sendNotification
             )
-        }
-        .overlay {
-            if viewModel.isNotificationSendConfirmationPresented {
-                reguertaDialog(
-                    type: .info,
-                    title: l10n(AccessL10nKey.notificationsSendSuccessDialogTitle),
-                    message: l10n(AccessL10nKey.notificationsSendSuccessDialogMessage),
-                    primaryAction: ReguertaDialogAction(
-                        title: AccessL10nKey.commonActionClose,
-                        action: closeNotificationSendDialog
-                    )
-                )
-            }
         }
         .scrollDismissesKeyboard(.interactively)
     }
@@ -400,10 +388,5 @@ struct NotificationEditorRouteView: View {
         Task {
             _ = await viewModel.sendNotification()
         }
-    }
-
-    private func closeNotificationSendDialog() {
-        viewModel.closeNotificationSendConfirmation()
-        onSendSuccess()
     }
 }

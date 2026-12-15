@@ -59,7 +59,7 @@ struct AdaptiveCommunityRoutesPreviewTests {
         #expect(source.contains("isVoiceOverEnabled: true"))
     }
 
-    @MainActor @Test func productsFailureUsesItsRealRouteAndDeterministicGlobalFeedback() throws {
+    @MainActor @Test func productsFailureUsesItsRealRouteAndCatalogFeedback() throws {
         let source = try previewSource()
         let failureScenario = try #require(
             AdaptiveCommunityPreviewScenario.allCases.first {
@@ -68,9 +68,6 @@ struct AdaptiveCommunityRoutesPreviewTests {
         )
 
         #expect(source.contains("AdaptiveCommunityRoutesPreview(scenario: .productsFailure)"))
-        #expect(source.contains("messageKey: fixture.environment.feedbackCenter.messageKey"))
-        #expect(source.contains("fixture.environment.feedbackCenter.clear()"))
-        #expect(source.contains("environment.feedbackCenter.show(AccessL10nKey.feedbackUnableLoadData)"))
         guard case .products = failureScenario.route else {
             Issue.record("Products failure must render ProductsRouteView")
             return
@@ -78,7 +75,8 @@ struct AdaptiveCommunityRoutesPreviewTests {
 
         let fixture = AdaptiveCommunityPreviewFixture.make(for: failureScenario)
         #expect(fixture.rootViewModel.productsViewModel.isLoadingCatalog == false)
-        #expect(fixture.environment.feedbackCenter.messageKey == AccessL10nKey.feedbackUnableLoadData)
+        #expect(fixture.rootViewModel.productsViewModel.catalogLoadFailureID != nil)
+        #expect(fixture.environment.feedbackCenter.messageKey == nil)
     }
 
     @MainActor @Test func galleryDeclaresTheRequiredGeometryTypeLocaleAppearanceAndMotionMatrix() throws {

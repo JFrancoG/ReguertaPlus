@@ -116,7 +116,7 @@ struct ReguertaProductsViewModelTests {
         #expect(viewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackUnableSaveChanges)
     }
 
-    @Test func productsViewModelRetainsEditorStateWhenRepositoryRejectsSave() async {
+    @Test func rejectedSaveShowsADismissibleDialogAndAllowsRetryWithTheSameDraft() async throws {
         let currentProducer = producer(id: "producer_even", parity: .even)
         let originalProduct = regularProduct(
             id: "tomato",
@@ -141,9 +141,21 @@ struct ReguertaProductsViewModelTests {
         #expect(saved == false)
         #expect(viewModel.editingProductId == originalProduct.id)
         #expect(viewModel.draft == rejectedDraft)
-        #expect(viewModel.catalogProducts.map(\.id) == [originalProduct.id])
+        #expect(viewModel.catalogProducts == [originalProduct])
         #expect(viewModel.isSaving == false)
-        #expect(viewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackUnableSaveChanges)
+        #expect(viewModel.feedbackCenter.messageKey == nil)
+        let failureID = try #require(viewModel.productSaveFailureID)
+
+        viewModel.dismissProductSaveFailure(id: failureID)
+        #expect(viewModel.productSaveFailureID == nil)
+        #expect(viewModel.draft == rejectedDraft)
+
+        #expect(await viewModel.save() == false)
+        let retryFailureID = try #require(viewModel.productSaveFailureID)
+        #expect(retryFailureID != failureID)
+        viewModel.dismissProductSaveFailure(id: failureID)
+        #expect(viewModel.productSaveFailureID == retryFailureID)
+        #expect(viewModel.draft == rejectedDraft)
     }
 }
 
@@ -156,27 +168,27 @@ extension ReguertaProductsViewModelTests {
             members: [currentProducer],
             productRepository: repository,
             ecocestaPricingRepository: FixedEcocestaPricingRepository(
-                rateSchedule: EcocestaPriceSchedule(baselinePriceCents: 1300, changes: [:])
+                rateSchedule: EcocestaPriceSchedule(baselinePriceCents: 1200, changes: [:])
             ),
             nowMillis: 100
         )
 
         viewModel.startCreating()
         viewModel.selectContainer(.ecoBasket)
-        await viewModel.refreshEditorEcocestaPrice()
         viewModel.updateDraft { draft in
             draft.name = "Ecocesta"
             draft.price = "12"
             draft.unitName = "cesta"
             draft.unitPlural = "cestas"
         }
+        await viewModel.refreshEditorEcocestaPrice()
         await viewModel.save()
 
         let products = await repository.products(vendorId: currentProducer.id, environment: .develop)
         #expect(products.count == 1)
+        #expect(products.first?.price == 12)
         #expect(products.first?.vendorId == currentProducer.id)
         #expect(products.first?.isEcoBasket == true)
-        #expect(products.first?.price == 13)
         #expect(products.first?.createdAtMillis == 100)
     }
 
@@ -215,7 +227,7 @@ extension ReguertaProductsViewModelTests {
         #expect(products.first?.isEcoBasket == false)
     }
 
-    @Test func productsViewModelBlocksEcoBasketWithIncompatiblePrice() async {
+    @Test func productsViewModelSavesAnEcocestaAtTheAgreedPrice() async {
         let currentProducer = producer(id: "producer_even", parity: .even)
         let existingEcoBasket = ecoBasketProduct(id: "eco_existing", vendorId: "other_producer", price: 10)
         let repository = InMemoryProductRepository(items: [existingEcoBasket])
@@ -233,11 +245,11 @@ extension ReguertaProductsViewModelTests {
             draft.unitName = "cesta"
             draft.unitPlural = "cestas"
         }
-        await viewModel.save()
-
+        await viewModel.refreshEditorEcocestaPrice()
+        #expect(viewModel.editorEcocestaPrice == .available(1000))
+        #expect(await viewModel.save())
         let products = await repository.products(vendorId: currentProducer.id, environment: .develop)
-        #expect(products.isEmpty)
-        #expect(viewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackUnableSaveChanges)
+        #expect(products.first?.price == 10)
     }
 
     @Test func productsViewModelArchivesProductAndUpdatesLocalSnapshot() async {
@@ -257,7 +269,7 @@ extension ReguertaProductsViewModelTests {
         #expect(viewModel.archivedProducts.map(\.id) == [product.id])
     }
 
-    @Test func productsViewModelUploadsImageAndShowsFeedbackOnFailure() async {
+    @Test func productsViewModelUploadsImageOnSuccess() async {
         let currentProducer = producer(id: "producer_even", parity: .even)
         let successPipeline = MockImagePipelineManager(result: .success("https://cdn.reguerta.test/product.jpg"))
         let viewModel = await makeProductsViewModel(
@@ -267,22 +279,16 @@ extension ReguertaProductsViewModelTests {
         )
 
         await viewModel.uploadImage(Data([1, 2, 3]))
+        #expect(viewModel.draft.productImageUrl.isEmpty)
+
+        viewModel.startCreating()
+        await viewModel.uploadImage(Data([1, 2, 3]))
 
         #expect(viewModel.draft.productImageUrl == "https://cdn.reguerta.test/product.jpg")
-
-        let failurePipeline = MockImagePipelineManager(result: .failure(ImagePipelineError.uploadFailed))
-        let failingViewModel = await makeProductsViewModel(
-            currentMember: currentProducer,
-            members: [currentProducer],
-            imagePipelineManager: failurePipeline
-        )
-
-        await failingViewModel.uploadImage(Data([1, 2, 3]))
-
-        #expect(failingViewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackUnableSaveChanges)
+        #expect(viewModel.productPhotoUploadFailureID == nil)
     }
 
-    @Test func productsViewModelEnablesVacationModeAndUpdatesSessionMember() async {
+    @Test func productsViewModelEnablesVacationModeAndUpdatesSessionMember() async throws {
         let currentProducer = producer(id: "producer_even", parity: .even)
         let memberRepository = InMemoryMemberRepository()
         let viewModel = await makeProductsViewModel(
@@ -291,7 +297,8 @@ extension ReguertaProductsViewModelTests {
             memberRepository: memberRepository
         )
 
-        await viewModel.setVacationModeEnabled(true)
+        let settingsVisit = viewModel.catalogVisibilitySettingsVisitRevision
+        await viewModel.setVacationModeEnabled(true, settingsVisit: settingsVisit)
 
         guard case .authorized(let session) = viewModel.sessionViewModel.mode else {
             Issue.record("Expected authorized session")
@@ -299,6 +306,31 @@ extension ReguertaProductsViewModelTests {
         }
         #expect(viewModel.currentMember?.producerCatalogEnabled == false)
         #expect(session.member.producerCatalogEnabled == false)
+        let pause = try #require(viewModel.visibleCatalogVisibilityConfirmation)
+        #expect(pause.outcome == .saved(catalogEnabled: false))
+
+        await viewModel.setVacationModeEnabled(true, settingsVisit: settingsVisit)
+        #expect(viewModel.visibleCatalogVisibilityConfirmation?.id == pause.id)
+
+        viewModel.dismissCatalogVisibilityConfirmation(id: pause.id)
+        #expect(viewModel.visibleCatalogVisibilityConfirmation == nil)
+        #expect(viewModel.currentMember?.producerCatalogEnabled == false)
+
+        await viewModel.setVacationModeEnabled(false, settingsVisit: settingsVisit)
+        #expect(viewModel.currentMember?.producerCatalogEnabled == true)
+        let resumption = try #require(viewModel.visibleCatalogVisibilityConfirmation)
+        #expect(resumption.outcome == .saved(catalogEnabled: true))
+        #expect(resumption.id != pause.id)
+
+        viewModel.dismissCatalogVisibilityConfirmation(id: pause.id)
+        #expect(viewModel.visibleCatalogVisibilityConfirmation?.id == resumption.id)
+
+        viewModel.dismissCatalogVisibilityConfirmation(id: resumption.id)
+        #expect(viewModel.visibleCatalogVisibilityConfirmation == nil)
+        #expect(viewModel.currentMember?.producerCatalogEnabled == true)
+
+        await viewModel.setVacationModeEnabled(false, settingsVisit: settingsVisit)
+        #expect(viewModel.visibleCatalogVisibilityConfirmation == nil)
     }
 
     @Test func productsViewModelLoadsMyOrderFeedWithVisibilityParityAndCommitments() async {

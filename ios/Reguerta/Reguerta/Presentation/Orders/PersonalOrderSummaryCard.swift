@@ -25,9 +25,10 @@ struct PersonalOrderSummaryProducerCard: View {
     let statusText: String?
     let lines: [PersonalOrderSummaryLineContent]
     let totalText: String
+    var cardConfiguration: ReguertaCardConfiguration = .default
 
     var body: some View {
-        reguertaCard(configuration: .secondary) {
+        reguertaCard(configuration: cardConfiguration) {
             VStack(alignment: .leading, spacing: tokens.spacing.sm) {
                 HStack(spacing: tokens.spacing.sm) {
                     Text(companyName)
@@ -55,10 +56,14 @@ struct PersonalOrderSummaryProducerCard: View {
 
                 Text(totalText)
                     .font(tokens.typography.body.weight(.semibold))
-                    .foregroundStyle(tokens.colors.feedbackError)
+                    .foregroundStyle(subtotalColor)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
+    }
+
+    private var subtotalColor: Color {
+        cardConfiguration.usesSecondarySurface ? tokens.colors.feedbackError : Color(red: 0.78, green: 0.38, blue: 0.36)
     }
 
     private var summaryDivider: some View {

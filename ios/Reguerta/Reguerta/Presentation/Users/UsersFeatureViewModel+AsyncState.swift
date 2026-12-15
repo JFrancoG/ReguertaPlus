@@ -47,9 +47,42 @@ extension UsersFeatureViewModel {
         isTogglingMember = false
     }
 
+    func memberMutationFailureKey(_ error: any Error) -> String {
+        guard let managementError = error as? MemberManagementError else {
+            return AccessL10nKey.feedbackUnableSaveChanges
+        }
+        switch managementError {
+        case .accessDenied:
+            return AccessL10nKey.feedbackOnlyAdminManageMembers
+        case .lastAdminRemoval:
+            return AccessL10nKey.feedbackCannotRemoveLastAdmin
+        case .conflict:
+            return AccessL10nKey.feedbackUnableSaveChanges
+        }
+    }
+
+    func beginUsersListVisit() -> UUID? {
+        guard authorizedSessionContext != nil, !isEditorOpen else { return nil }
+        let visitID = UUID()
+        usersListVisitID = visitID
+        pendingUsersLoadFailureID = nil
+        return visitID
+    }
+
+    func leaveUsersListVisit() {
+        usersListVisitID = nil
+        pendingUsersLoadFailureID = nil
+    }
+
+    func dismissUsersLoadFailure(id: UInt64) {
+        guard pendingUsersLoadFailureID == id else { return }
+        pendingUsersLoadFailureID = nil
+    }
+
     func beginRefreshOperation() -> UInt64 {
         nextRefreshOperationId += 1
         activeRefreshOperationId = nextRefreshOperationId
+        pendingUsersLoadFailureID = nil
         isLoadingMembers = true
         return nextRefreshOperationId
     }
@@ -62,6 +95,24 @@ extension UsersFeatureViewModel {
         guard activeRefreshOperationId == operationId else { return }
         activeRefreshOperationId = nil
         isLoadingMembers = false
+    }
+
+    func applyMembers(_ members: [Member], basedOn session: AuthorizedSession) -> Bool {
+        let refreshedCurrent = members.first(where: { $0.id == session.member.id }) ?? session.member
+        let refreshedAuthenticated = members.first(where: { $0.id == session.authenticatedMember.id })
+            ?? session.authenticatedMember
+        let refreshedSession = AuthorizedSession(
+            principal: session.principal,
+            authenticatedMember: refreshedAuthenticated,
+            member: refreshedCurrent,
+            members: members,
+            environment: session.environment
+        )
+
+        return adoptAuthorizedSession(
+            refreshedSession,
+            sourceMayContainPrivateMembers: canExposePrivateMemberData(in: session)
+        )
     }
 
     @discardableResult
@@ -100,11 +151,29 @@ extension UsersFeatureViewModel {
     }
 
     func invalidateAsyncOperations() {
+        leaveUsersListVisit()
         activeRefreshOperationId = nil
         activeMutationOperationId = nil
         isLoadingMembers = false
         isSavingMember = false
         isTogglingMember = false
+    }
+
+    func highlightMember(_ memberId: String) {
+        memberHighlightTask?.cancel()
+        highlightedMemberId = memberId
+        let clock = memberHighlightClock
+        memberHighlightTask = Task { @MainActor [weak self, clock] in
+            do {
+                try await clock.sleep(.milliseconds(1_600))
+                try Task.checkCancellation()
+            } catch {
+                return
+            }
+            guard let self, highlightedMemberId == memberId else { return }
+            highlightedMemberId = nil
+            memberHighlightTask = nil
+        }
     }
 
     func cancelMemberHighlight() {

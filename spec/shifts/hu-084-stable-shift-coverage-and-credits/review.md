@@ -1,5 +1,13 @@
 # HU-084 provisional review
 
+## Integrated delivery on 15 December 2026
+
+The HU-084 review branch combines the pending Develop operator safeguards, mobile refinements and review evidence. The integrated checkout retains the transactional Ecocesta price and saved unit price. Producer delivery keeps its scoped actor and the legacy status fallback.
+
+Android API 35 passed lint, 757 unit tests and 56 connected tests, with five optional skips. iPhone 17 with iOS 26.5 passed SwiftLint, 1,152 unit tests with one skip and the four standard automated UI smoke tests. Functions passed lint, compilation, 146 focused unit tests and 169 local Firebase emulator tests.
+
+The maintainer deferred the physical visual comparison. Review and activation continue through the existing HU-084 acceptance process.
+
 ## Disabled add action in the weekly catalog
 
 Android uses the shared muted disabled surface for the catalog Add button, with the surface foreground for its text and icon. iOS draws a 0.75 pt adaptive gray border inside the rounded button and keeps the existing gray fill. Both use the same eligibility checks as before. Available products keep the primary action, and a sold-out product cannot be added.
@@ -158,9 +166,1664 @@ The Android clock now registers and unregisters its receiver with the applicatio
 
 The API 35 emulator passed 606 unit tests, lint and 43 instrumented tests with five optional skips. The four clock tests covered incoming and outgoing requests, the request action on the open Market board, and expiry while the form is open. On 14 December 2026, the corrected build passed all four cases on the Xiaomi 21081111RG with Android 14 and the native L scale of 1.17. The rehearsal ran each case separately after the maintainer allowed the MIUI background window permission for Regüerta QA. All four Activities closed without the receiver error. The two rehearsal APKs were removed, including their temporary permission, and the original package and L setting were verified. The case logs are `instrument-clock-fix-L-*.log` in the local Xiaomi rehearsal archive.
 
+## Side-by-side UI review started on 26 November
+
+The shared local rehearsal was opened with the existing HU-084 Debug builds on iPhone 17 (iOS 26.5) and Small Phone (Android API 35). Both used Spanish, light appearance and standard system text. The pending Market offer was for 4 September 2027, with member A absent, member D expected to respond and the same 3 September deadline at 12:00. The paired captures cover the list, the detail opened from the in-app notice and the acceptance confirmation. Selecting **Volver** left the offer pending in both apps. The captures are in the local `Reguerta-HU084-UI-2026-11-26` folder and show the existing UI.
+
+- iOS places the case summary first and gives **Aceptar cobertura** and **Rechazar oferta** the same visual treatment. The confirmation is a sheet with a large heading and an inline **Confirmar** action.
+- Android places generic actions above the case summary. On the compact emulator the lower **Rechazar oferta** action extends below the initial viewport. The rehearsal notice and sign-out row occupy some of this space, so retest the layout in the normal shell. Accept and decline both use filled buttons in the coverage detail. The Android dialog emphasizes **Confirmar** and keeps **Volver** secondary.
+- Compare the legibility and density of Android's existing Cabin Sketch type with the Home shift summary before choosing any typography changes. Review action hierarchy first and preserve the respective native sheet and dialog patterns where they work with enlarged text.
+
+Continue with the Delivery detail and reporting an absence, then check the normal entry from Shifts for the heading and initial viewport. [Review plan](plan.md#ui-and-ux-pass-for-shifts) · [Shared fixture](../../../docs/testing/hu084-native-rehearsal.md).
+
+## First Coberturas UI changes on 26 November
+
+Both clients use the existing Cabin Sketch type, colors and button variants for the offer journey. The list places **Comunicar ausencia** and **Administración** above the cases so they stay easy to reach with a long list or enlarged text. Both case rows show the type, date, status and absent member in the same order. The detail puts the case and response actions before general controls. The review uses the app's own back control, the native iOS sheet and the Android dialog. Android's normal shell owns the Coverage heading and returns from the detail to the list.
+
+**Aceptar cobertura** is a filled primary button and **Rechazar oferta** is an outlined secondary button. The confirmation heading names the action and both platforms use the existing primary button for **Confirmar**. On iOS the sending indicator and the unconfirmed-result message now appear in separate states.
+
+The same pending Market offer was captured in both apps at standard text size in the local rehearsal. Opening the confirmation and choosing **Volver** preserved the pending offer. In the manual Android API 35 check at 200%, both offer actions were visible within the initial detail view. The Android instrumented tests and the read-only iOS AX5 rehearsal verified that the confirmation can be reached and dismissed. The updated pairs are in the local `Reguerta-HU084-UI-2026-11-26` folder. The physical iPhone 11 and Xiaomi walkthrough with the rest of the Shifts scenarios remains open.
+
+Android Debug built and passed 545 unit and seven focused instrumented tests. Lint passed with 145 warnings and two hints. iOS Debug built with SwiftLint, `fast-unit` passed 941 tests with one skip, `ui-smoke` passed four, and the focused AX5 rehearsal passed on iPhone 17, iOS 26.5. The design-system color catalog agreed with both production sources.
+
+## Focused physical review on 14 December 2026
+
+The isolated Debug rehearsal of `01b1b881` passed the following checks on an iPhone 11 with iOS 27.3. The app ran with local authentication and in-memory records. The test runner and rehearsal app were removed after the checks.
+
+- **Turnos**, size L and AX5. The view opened from Inicio, Mercado and Reparto remained reachable and selectable, and Volver returned to Inicio. The captures show the enlarged title and the explanatory text wrapping onto three lines.
+- **Coberturas**, size L and AX5. **Actualizar** was visible and both **Aceptar cobertura** and **Rechazar oferta** remained reachable by scrolling. In the separate recoverable read failure test, the dialog preserved the detail. After **Cerrar**, the offer action stayed disabled until the next successful **Actualizar**. The test stopped before accepting the offer.
+- **Notificaciones**. The iPhone opened app-specific Settings after the real permission was denied. [Physical iPhone notification settings check](#physical-iphone-notification-settings-check).
+
+The size categories were applied to the rehearsal process. The system-wide text setting and VoiceOver were untouched. The iOS result bundles are `physical-notification-20261214-112413.xcresult`, `physical-layout-20261214-112703.xcresult` and `physical-layout-20261214-113041.xcresult` in the local test archives.
+
+### Xiaomi native text scales
+
+On 14 December 2026, the Xiaomi 21081111RG on Android 14 ran the isolated instrumentation APKs based on `01b1b881`. The handset reported L (1.17) and XXL (1.50). MIUI interrupted the first batches when a test Activity tried to open from the background. Launching the isolated fixture in the foreground and running each case separately allowed the UI checks to execute.
+
+- **Coberturas** passed at L and XXL. The simulated read error preserved the case. **Cerrar** left the offer actions disabled and **Actualizar** retried the read without issuing a command.
+- **Turnos** passed the confirmation of the correct cancellation at XXL. The large-text board and request form test also passed with the fixture's internal 2.0 font scale on the Xiaomi. It could reach the Market tab, the request form and its enabled action.
+- The three deadline cases run individually at L, and the outgoing deadline case repeated at XXL, finished with `Receiver not registered` while disposing the [shift request clock](../../../android/Reguerta/app/src/main/java/com/reguerta/user/presentation/shifts/ShiftRequestClock.kt#L70). The stack trace is from test Activity teardown. This leaves the clock cases and the spoken TalkBack checks open.
+
+
+## Coverage header and compact actions on 26 November
+
+The detail shows **Coberturas de turnos** beneath the native back control and presents **Actualizar** as a labeled icon at the top right. The normal app keeps the shared shell where it owns navigation. The standalone Android rehearsal uses the same header component with its back control. **Salir** ends only the rehearsal session and is available from its list. Updating the pending offer kept its status and the back arrow returned to the list in the Android rehearsal.
+
+The Android primary action in the compact emulator at standard system text measured 48 dp after the change, down from 53 dp. The feature uses the shared Material touch target and label typography without changing the app-wide button style. Controls can grow with larger system text. The revised list and detail captures are stored in the original local comparison folder as `mercado-cabecera-lista.png` and `mercado-cabecera-detalle.png`.
+
+The local offer remained pending after updating in both emulators. At 200% on Android the header title wrapped and both offer actions were reachable by scrolling. Android Debug, lint, 545 unit tests and seven focused instrumented tests passed. iOS Debug, 941 unit tests with one skip, four UI smoke tests and the AX5 rehearsal passed. The AX5 test used the toolbar refresh and then verified that the offer actions and back navigation remained reachable.
+
+## Coverage spacing and semantic surfaces on 26 November
+
+iOS uses the shared Reguerta title directly below the native toolbar, outside the grouped list. On the same iPhone 17 simulator at standard text, the distance from the arrow glyph to the first title line fell from 80 to 32 pt. iOS now draws the list, detail and offer confirmation on the primary semantic surface. The grouped iOS content and Android case and notice cards use the secondary semantic surface. Pixel samples confirmed the two detail canvases match in light (`#F2F8E1`) and dark (`#0F1D0D`), and both light lists use `#DDE5C0` for their cards. The local captures have the `mercado-superficies` prefix in the review folder.
+
+Android Coverage actions use the existing `titleMedium` role (nominal 18 sp, previously 14 sp), with tokenized smaller vertical and horizontal padding. The filled **Aceptar cobertura** button still measures 48 dp with standard text in the compact emulator. The shared button retains its previous defaults for the rest of the app. The computed contrast for text and links on the secondary surface exceeds 4.5:1 in the configured appearances.
+
+The local captures confirmed the updated list, detail and offer confirmation in light appearance and a matching detail pair in dark appearance. Android API 35 kept both labels entirely visible and reachable by scrolling at 200% system text. Android compiled and passed lint, 545 unit tests and seven instrumented tests. iOS compiled and passed 941 unit tests with one skip, four UI smoke tests and the focused AX5 rehearsal. The semantic catalog still matches both themes.
+
+## Reporting an absence baseline on 26 November
+
+The maintainer was satisfied with the current coverage offer screens and moved on to **Comunicar ausencia**. The local comparison used member A and the same Mercado assignment of 4 September 2027 in Spanish, light mode and standard system text. Both clients showed the initial form and the entered sample reason with the keyboard open. Returning from the form discarded the sample, and the next opening showed a new draft. The form was only opened and cancelled. The paired captures are `ausencia-inicial.png` and `ausencia-teclado.png` in the local review folder.
+
+iOS uses the system form background, type and inline confirmation button here. Android already shows the Reguerta surface, font and button, and puts the shift and member options directly into the dialog. Both clients ask a member to select the only available person, and both show the generic confirmation note. With the keyboard open at the initial input position, Android moves the final actions below the visible part of the dialog. Review the required reason, the wording for the absent member, and action reachability with the keyboard and enlarged text. Review submission feedback separately with an available fixture slot. The current comparison is visual and leaves the mobile code unchanged.
+
+## Absence form styling on 26 November
+
+iOS uses the Coverage surfaces, Cabin Sketch typography and the shared filled **Confirmar** button. The turn and member fields use native menus with their selected values styled to match. The turn options remain inline at accessibility text sizes. iOS keeps the native **Volver** control. Android places a **Cerrar** icon next to the dialog heading so it remains available while the form scrolls with the keyboard open.
+
+The local comparison repeated the same Market shift before input and after entering a sample reason. Both clients reopened with a blank draft after dismissal. On iPhone 17 (iOS 26.5) at the largest accessibility size, scrolling reached the shift option, member, reason and confirmation. The Android API 35 instrumented check tapped **Cerrar** while the keyboard was open at 200% text and verified the snapshot and pending command state. The paired captures in the local review folder are `ausencia-pulida.png` and `ausencia-pulida-teclado.png`.
+
+iOS Debug and SwiftLint passed. The `fast-unit` lane passed 941 tests with one skip and `ui-smoke` passed four. Android Debug and lint passed, along with 545 unit tests and seven instrumented tests.
+
+## Close icon and disabled confirmation on 26 November
+
+The iOS absence sheet uses the native cancellation position with an X labeled **Cerrar**, matching the existing delivery calendar editor. On iPhone 17 (iOS 26.5) the X closed the sheet with the keyboard open. Reopening showed the empty member and reason fields. The local paired captures are `ausencia-cierre-ios-android.png` and `ausencia-cierre-ios-android-teclado.png`.
+
+The disabled **Confirmar** background measured `#DDE5C0` in both form captures. The shared filled button uses the theme's secondary surface when disabled (`#1A2B1B` in dark appearance). Selecting a member and entering a reason made **Confirmar** use the primary action color. Native buttons, including some Coverage administration actions, use their platform's styles.
+
+iOS Debug, SwiftLint and the four UI smoke tests passed.
+
+The iOS absence form now reserves two lines for **Motivo** and uses a separate native Form section for **Confirmar**, rounding the bottom of the field group. The measured gap grew from 15 to 23 pt on iPhone 17 (iOS 26.5). A tap in the second-line area focused the field, and scrolling kept the enabled confirmation reachable with the keyboard open. Debug compilation and SwiftLint passed. The before/after capture is `ausencia-motivo-ios.png`.
+
+### Choosing between Delivery and Market in the absence form
+
+`comunicar-ausencia-selector-turnos.html` compares **Comunicar ausencia** for Marta using two local assignments. Both apps initially select **Reparto · 8 sept 2027** and offer **Mercado · 11 sept 2027**. iOS opens a native menu with a checkmark on the selected shift. Android displays both radio options inside the dialog. After selecting Market, both forms retain an empty **Motivo** field and disabled **Confirmar**.
+
+The normal **Inicio → Turnos → Coberturas de turnos** walkthroughs used iPhone 17 with iOS 26.5 and Android API 35. Each made one local overview read and no writes. The focused connected Android check also verified dismissal via the close icon. The visual review changed no app code.
+
+### Confirming the Market absence as a member
+
+`comunicar-ausencia-confirmada.html` compares the result of confirming Marta's absence for **Mercado · 11 sept 2027**. Both apps dismiss the form and show a single **Turno sin cubrir** card in **Solicitudes de cobertura**, with **Marta Miembro** identified as the absent member. The new card is the visible feedback. Its detail offers **Cancelar solicitud**. iOS presents the action as a filled red button and Android presents it as red text.
+
+The normal iPhone 17 with iOS 26.5 walkthrough and focused connected Android API 35 check accepted exactly one local opening command and read back the same case at revision 1. The simulated case had no selection phase because the run stopped after opening. Both apps opened its detail and returned to the list. The visual review used in-memory repositories and changed no app code.
+
+#### Centered cancellation button in the member's open request
+
+`cobertura-cancelar-solicitud-boton.html` compares the updated Android **Cancelar solicitud** button with the iOS reference for Marta's open Market request. When cancellation is the member's only action, Android uses the filled Regüerta destructive variant. The button aligns with the card margins and the text is centered. It measured 296 × 48 dp at standard text size on Android API 35.
+
+Tapping **Cancelar solicitud** opens its confirmation form. Dismissing it with the X kept the same open request in both local walkthroughs, with zero cancellation writes. At 200% text size the button still spans the card width, grows to 49 dp and displays its label in full.
+
+Android passed 679 unit tests, `lintDebug`, and the two focused connected walkthroughs. The full connected suite passed on retry with 37 tests passed and five skipped after a timeout in the coverage administration check.
+
+#### Member detail after confirming a cancellation
+
+`cobertura-solicitud-cancelada-socia.html` compares the result for Marta's **Mercado · 11 sept 2027** request. Both clients close the form after **Confirmar cancelación** and keep the detail open with **Solicitud cancelada**. The detail shows the shift and absent member with navigation and refresh controls. Returning to the overview shows the same request with its cancelled status.
+
+The normal iPhone 17 with iOS 26.5 walkthrough and focused connected Android API 35 check each validated one in-memory cancellation of the same case, moving it from revision 1 to 2 with shift revision 1. The visual review changed no app code.
+
+## Delivery detail in open and accepted states on 26 November
+
+The maintainer approved **Comunicar ausencia** and moved to the Delivery detail. The paired local rehearsal uses member A on iPhone 17 (iOS 26.5) and Small Phone (Android API 35), both in Spanish, light appearance and standard system text. The 8 September 2027 vacancy shows member C as absent and offers this member the back and refresh controls. The 1 September accepted case identifies member A as absent and member E as covering. Navigation preserved both states.
+
+The baseline showed the details on a secondary surface card in iOS and directly on the primary screen surface in Android. Android now uses the same noninteractive case card styling as its Coverage list, with the case actions outside the card. The same detail also serves Market. iOS at its largest accessibility text size still exposed both member roles by scrolling. The baseline pairs are `reparto-vacante-detalle.png` and `reparto-aceptado-detalle.png` in the local review folder.
+
+The final pairs are `reparto-vacante-pulido.png` and `reparto-aceptado-pulido.png`. The two light-mode cards measured the same `#DDE5C0` background. Android Debug built, lint reported zero errors, and 545 unit tests and seven focused API 35 instrumented tests passed. At 200% text on the compact Android emulator, the accepted Delivery detail showed both member roles in full. The focused rehearsal reached the Market offer confirmation at 200%, and the standard-text Market viewport showed both **Aceptar cobertura** and **Rechazar oferta** together.
+
+## Volunteer signup and withdrawal on 26 November
+
+The maintainer approved the paired Delivery detail and moved to the volunteer actions. The local rehearsal used member A and the Delivery vacancy of 8 September 2027. Starting reserve selection and continuing with an empty reserve opened the volunteer window at revision 3. Both apps showed **Ofrecerme voluntario** and the same deadline. The signup baseline used a gray iOS sheet with inline confirmation and an Android dialog with the shared filled confirmation button and a text return action.
+
+Both confirmations now use the Coverage typography, the shared **Confirmar** button and an X labeled **Cerrar** in the native modal position. The signup message explains that an offer can be accepted or declined later. The withdrawal message explains that withdrawal is final for that request. EN and ES strings match across both apps. Closing the signup kept revision 3 and the member unregistered. One synthetic signup opened withdrawal for both apps. Closing withdrawal preserved revision 4 and the member's registration.
+
+The standard pairs in the local review folder are `voluntariado-confirmacion-antes.png`, `voluntariado-confirmacion.png` and `retirar-voluntariado-confirmacion.png`. The iPhone 17 (iOS 26.5) check reached the text, **Confirmar** and **Cerrar** in the withdrawal sheet at the largest accessibility text size. Small Phone (Android API 35) kept the text and both controls visible at 200% in both dialogs. Android Debug built, lint reported zero errors, and 545 unit and seven focused instrumented tests passed.
+
+iOS Debug and SwiftLint passed, with 941 unit tests passing, one opt-in test skipped, and four smoke tests passing. At the largest iOS text setting the long withdrawal heading wraps over three lines. The explanation and actions remain reachable.
+
+The iOS signup and withdrawal sheets open at the native medium detent for standard text. Users can drag the sheet up to the large detent. The accessibility text sizes use the large detent. On iPhone 17, both standard sheets showed their explanation and **Confirmar** at the initial height. The signup expanded by a drag and reopened at medium after closing. The withdrawal expanded when the simulator switched to AX5, with **Cerrar** and **Confirmar** reachable. The comparison is `voluntariado-media-altura.png`. Debug, SwiftLint, 941 unit tests and four UI smoke tests passed. The unit lane skipped one opt-in test.
+
+### Member detail after withdrawing from volunteering
+
+`retirar-voluntariado-resultado.html` compares the **Reparto** request for **8 sept 2027** before and after Marta confirms **Retirar voluntariado**. Both apps close the confirmation and keep the detail on **Turno sin cubrir** with volunteer registration open until **13:01**. The withdrawal button disappears and the detail has no separate success notice. Marta cannot sign up again for this request, including after navigating away and reopening it.
+
+The normal iPhone 17 with iOS 26.5 walkthrough and focused connected Android API 35 check each validated one in-memory withdrawal. The same case moved from revision 4 to 5, remains open at shift revision 1, and records the prior registration as withdrawn. The visual review changed no app code.
+
+## Cancelling a coverage request on 26 November
+
+The maintainer approved the medium iOS volunteer sheet and moved to **Cancelar solicitud**. The shared local rehearsal opened the 8 September 2027 Delivery vacancy with member C, who opened the case. The baseline had a gray native iOS form and a generic inline confirmation. Android already had a destructive confirmation and used the bottom text **Volver** control.
+
+Both forms now explain the required reason and the effect on any pending offer. **Confirmar cancelación** uses the shared disabled surface until the reason is valid, then the destructive color. Each uses a native-position **Cerrar** icon. The iOS form keeps the large sheet for editing and uses the rounded field group with the two-line reason entry. The EN and ES strings match between apps.
+
+The standard paired captures are `cancelar-solicitud.png` and `cancelar-solicitud-teclado.png`. With the same sample reason typed, the red action and **Cerrar** were visible with the keyboard in both apps. At AX5 on iPhone 17 (iOS 26.5) and 200% on Small Phone (Android API 35), scrolling reached the red action and the X remained available. Dismissing and reopening showed an empty reason. The local snapshot kept the vacancy open at revision 4 and member A's active registration. Android Debug built, lint reported zero errors, and 545 unit and seven focused instrumented tests passed.
+
+Both light-mode screenshots measured the enabled destructive color as `#8D3434`. iOS Debug, SwiftLint, 941 unit tests and four UI smoke tests passed, with one opt-in unit test skipped.
+
+## Member credits and reserves on 26 November
+
+The maintainer approved the cancellation form and moved to **Tus créditos y reservas** at the end of Coverage. In the local rehearsal, completing the 1 September 2027 Delivery coverage generated a pending credit for member E. A synthetic Market reserve was added for the same member in the fixed local emulator. The reserve supports the display comparison. Member C provided the empty control. The 8 September vacancy and Market offer retained their previous states.
+
+Both platforms now use separate secondary-surface cards for **Créditos** and **Reservas**, with their own empty messages. Each entry groups the shift type and its existing state for assistive technology. The baseline put both types under one heading with no explicit empty reserve copy. The final comparison pairs are `creditos-reservas.png` and `creditos-reservas-vacio.png`; the baseline pairs add the `-antes` suffix.
+
+At the largest accessibility text setting on iPhone 17 (iOS 26.5), both populated groups were reachable by scrolling. Small Phone (Android API 35) showed both groups and states at 200% after scrolling. Android Debug built and lint reported zero errors. The 545 unit tests and six selected instrumented tests passed. The initial run of the complete instrumented selection stopped the admin completion-cancellation scenario when it could no longer find the completion action on the already-completed fixture. The final run kept the evidence fixture and selected the six compatible scenarios.
+
+iOS Debug, SwiftLint and the existing opt-in earned-credit UI test at AX5 passed. The unit lane passed 941 tests and skipped one opt-in test. The simulators were returned to standard text for the final populated view.
+
+### Used and pending credits in Coverage
+
+`creditos-utilizado-y-pendiente.html` compares **Turnos → Coberturas de turnos → Tus créditos y reservas** from the normal app shell with the same local member. Both apps show **Reparto** with **Crédito utilizado**, **Mercado** with **Crédito pendiente**, and a separate **Reservas** card with **Todavía no tienes reservas.** Both credit entries and the complete reserve card are visible after scrolling at standard text size. iOS separates the credit entries with a horizontal divider. Android separates them with spacing.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs used the same seeded snapshot in Spanish and light appearance. Each made one local overview read and no writes. The focused connected Android check also verified that the visible back arrow returned to Turnos. The visual comparison changed no app code.
+
+## Coverage overview navigation on 26 November
+
+The maintainer reported the missing leading arrow in the iOS **Tus créditos y reservas** capture and requested removal of the **Salir** footer on both platforms. The screenshots used the standalone rehearsal. In the normal app, the shell owns the leading arrow and returns from the Coverage overview to Shifts.
+
+The signed-in local rehearsal now puts **Volver al acceso del ensayo** in the top-left navigation position and ends the demo session from that action on both platforms. The case detail's back control returns to the list. Android's system Back agrees with the local toolbar action. The signed-out Android rehearsal and the remote push fixture retain their Activity exit behavior. The bottom of the overview ends with **Reservas**.
+
+On iPhone 17 (iOS 26.5) and Small Phone (Android API 35), the updated arrows were visible at the credits-and-reserves scroll position. Manual navigation returned from a case to the list and from there to rehearsal sign-in. Android's system Back also returned to rehearsal sign-in from the signed-in local list. The comparison is `creditos-reservas-cabecera.png`. Android Debug, lint, 545 unit tests and six focused instrumented tests compatible with the completed Delivery fixture passed.
+
+iOS Debug and SwiftLint passed. The earned-credit test at AX5 verified the visible header arrow and return to sign-in. The unit lane passed 941 tests with one opt-in skip, and the four UI smoke journeys passed.
+
 ## Shifts board comparison on 26 November
 
-The local iOS and Android fixtures compared the same member in Spanish with Delivery and Market assignments. In the iOS upcoming summary, **Apoyo** and **Responsable** precede the date, matching Android and keeping localized formatting.
+The maintainer approved the Coverage overview after the header adjustment and moved to the Shifts board. A separate local iOS build injected the assignments into the normal mock-auth app. The temporary Android capture harness mounted the production board and header components. Both used the same member, Madrid business dates, virtual clock, five Delivery and five Market assignments, Spanish, light appearance and standard text. In the empty comparison only Market had zero assignments.
+
+The two segments now identify their own empty state. Android uses the shared full-width Reguerta card for both empty and loading states. In the iOS upcoming summary, **Apoyo** and **Responsable** precede the date, matching Android and keeping localized formatting. The populated Delivery view showed the previous week above the highlighted next shift in iOS, while Android scrolled directly to the next shift on its compact viewport. Both showed the available **Solicitar cambio** action.
+
+The paired captures are `tablon-reparto.png`, `tablon-mercado.png`, `tablon-vacio.png` and the corresponding `-antes` comparisons. Android Debug, lint, 545 unit tests, the existing board accessibility test and the two-state capture rehearsal passed. The fixture code was isolated from the product diff.
+
+The isolated iOS Debug build and SwiftLint passed. The worktree's unit lane passed 941 tests with one opt-in skip. The standard-size iPhone simulator walkthrough reached both segments from the normal mock-auth navigation and showed the revised role order and Market empty message. At AX5 the complete Market empty message was reachable after scrolling.
+
+The iOS board now centers **Solicitar cambio** inside each card, keeping the 196 pt standard cap and using the available width at accessibility text sizes. The action keeps the shared secondary style because it opens the form. On iPhone 17, the standard button center matched the viewport center, and the painted fill and text matched the secondary tokens in light and dark. At AX5 the action was reachable after scrolling. Tapping it opened the swap form and **Volver** returned to the board. Debug and SwiftLint passed. The paired capture is `tablon-solicitar-cambio-centrado.png`.
+
+## Shift-swap request form baseline on 26 November
+
+The maintainer approved the centered iOS button and asked to see the existing request form alongside Android. The captures opened **Solicitar cambio de turno** from Marta's Delivery assignment of 8 September 2027 in the same local board fixture. The initial draft offers an optional reason and an enabled **Enviar solicitud**. Choosing the other member happens after responses. With the sample reason entered, **Volver** in the toolbar returned both clients to the board and reopening showed an empty draft. Neither draft was submitted.
+
+iOS shows one title in the shell, one return arrow and a wide send button. The reason editor has a white system surface and displays typed text in the system font. Android repeats the title in its lilac card, puts **Volver** next to the send button, and uses an outlined reason field in Cabin Sketch. In the first viewport after opening the keyboard, the send button is below the visible area on both simulators. The toolbar return remains visible.
+
+The side-by-side captures are `solicitar-cambio-formulario.png` and `solicitar-cambio-teclado.png`. iPhone 17 (iOS 26.5) used the normal mock-auth route and Android API 35 used the production shell header and form in the temporary capture harness. The Android instrumented open-edit-return test and the manual iOS walkthrough passed. This is visual review evidence with the existing product implementation.
+
+## Shift-swap request form polish on 26 November
+
+iOS removed the outer card and put the description directly on the screen background. The rounded optional reason field uses Cabin Sketch and fits two to three visible lines. Longer text scrolls inside the field.
+
+Android removed the lilac card and the duplicated title and **Volver** button. The shell provides the title and the back arrow. The reason label and helper text use smaller Cabin Sketch styles. **Enviar solicitud** uses the shared primary colors and spans the form at a minimum height of 48 dp.
+
+The paired captures are `solicitar-cambio-pulido.png` and `solicitar-cambio-teclado-pulido.png`. Both were made with the same local mock assignment and draft. Returning through the toolbar and reopening cleared the sample reason on both platforms. Android Debug, 545 unit tests and two focused instrumented tests passed. Lint reported zero errors. The send action was reachable by scrolling with the Android keyboard open and at 200% font scale.
+
+On iPhone 17 running iOS 26.5, the editable area expanded from 42 pt to 63 pt when six lines were pasted. The full text was retained, and swiping inside the field scrolled it without moving the form. The reason and send action were reachable at the largest Dynamic Type setting. iOS Debug and SwiftLint passed, along with 940 unit tests and four UI smoke tests. One opt-in unit test was skipped.
+
+The spacing follow-up set the iOS gap between the reason field and **Enviar solicitud** to 32 pt. Android now reserves three lines, reducing the field from 106 to about 87 dp on the compact emulator. The Android gap increased from about 12 to 23 dp there. iOS kept the full button visible with the keyboard open, and scrolling reached the reason and send action at the largest text size. Android kept the send action reachable by scrolling with the keyboard open.
+
+The updated pairs are `solicitar-cambio-espacio.png` and `solicitar-cambio-teclado-espacio.png`. The iOS spacing-only change was validated with Debug, SwiftLint and the simulator walkthrough. Android Debug, 545 unit tests, two focused instrumented tests and lint passed.
+
+## Shift-swap activity baseline on 26 November
+
+The maintainer approved the request form spacing and moved to the next step. On a successful send, both clients return to **Turnos** and place the **Solicitudes de cambio** section above the board. Two local fixture states show Marta's Delivery request for 8 September 2027. The request first waits for replies from two eligible members. In the second capture Pablo has offered his 6 October Delivery assignment. The walkthrough stopped before either action changed the request.
+
+In the pending state, both show **Tus solicitudes** and **Cancelar solicitud**. iOS presents cancellation as a text action and Android uses an outlined button. With Pablo's response, iOS displays **Pueden cubrirlo** and Android displays **Socios disponibles**. Both show the same two dates and a filled **Confirmar cambio** button. The Android activity card has a lilac background while iOS uses the green secondary surface for the request row.
+
+The pairs are `turnos-cambio-pendiente.png` and `turnos-cambio-disponible.png`. The normal mock-auth iOS shell and a focused Android instrumented harness displayed the current UI on iOS 26.5 and Android API 35.
+
+## Shift-swap activity polish on 26 November
+
+iOS centers **Confirmar cambio** in each available-member row and keeps the compact primary capsule. Android uses the shared `ReguertaCard` surface and border for the activity. Both apps use the same headings, description, waiting status and exchange wording in Spanish and English. They count unique members by identifier and use singular copy for one recipient.
+
+The shared iOS header now uses 30 pt Cabin Sketch Bold as its screen-title style. **Turnos**, **Ajustes** and **Solicitar cambio de turno** all rendered the same single-line height at standard size. At the largest accessibility size, the longer title wrapped over three lines and the send button remained reachable by scrolling. The comparison pairs are `turnos-cambio-pendiente-pulido.png` and `turnos-cambio-disponible-pulido.png`.
+
+iOS Debug, SwiftLint, 940 unit tests and four UI smoke tests passed on iPhone 17 with iOS 26.5. One opt-in unit test was skipped. Android Debug, 545 unit tests and two instrumented tests passed on API 35. Lint reported zero errors. The Android visual fixture verified the singular text and both request states.
+
+The button follow-up added 12 pt of internal space on each side of the iOS label. The centered action expanded from about 158 to 182 pt at standard text size. Android centered the action and used the compact shared button styles, with a minimum height of 48 dp and intrinsic width. The action remained reachable at the largest iOS text size and Android 200%. The updated pair is `turnos-confirmar-cambio-ajuste.png`. The iOS spacing-only adjustment passed Debug, SwiftLint and the simulator walkthrough. Android Debug, unit tests, three focused instrumented tests and lint passed.
+
+## Received shift-swap baseline on 26 November
+
+The maintainer approved the confirmation button and moved to the received request. The standard-size Spanish light-mode capture shows Pablo viewing Marta's 8 September 2027 Delivery request in **Turnos → Solicitudes de cambio → Te piden cambio**. Both clients display Marta, the two dates, the optional reason and the enabled **Puedo** and **No puedo** actions. Pablo's own offer would be his 6 October assignment. The fixture stayed in the waiting state throughout the review.
+
+iOS uses a filled **Puedo** and a text **No puedo**. Android uses a larger filled button and an outlined **No puedo**. On the compact Android emulator, the upper scroll area clips the bottom of the action row in the initial viewport. A 26 px scroll reveals both full buttons while keeping the request heading and details visible. The pairs are `turnos-cambio-recibido.png` and `turnos-cambio-recibido-acciones.png`. The iPhone 17 iOS 26.5 walkthrough followed the normal mock-auth route. The focused Android API 35 instrumented check mounted the production header and Shifts route with local fixture data and verified the visibility of both actions after scrolling.
+
+## Received shift-swap button polish on 26 November
+
+Both clients center **Puedo** and **No puedo** and give them equal widths. iOS uses the shared secondary button with a border for **No puedo**. On iPhone 17, the two buttons measured 140 by 48 pt at standard and XXX Large text sizes. At the largest accessibility size they stack and keep equal widths. iOS Debug, SwiftLint and the walkthrough passed for this layout change.
+
+Android uses the compact button typography and padding with a 48 dp minimum height, and reduces the space between lines in the request card. Both buttons are visible when Turnos opens at standard text size on the compact API 35 emulator, including when the **Coberturas** shortcut is available. An incoming request awaiting a response takes priority over that shortcut, which remains reachable by scrolling. The outgoing state keeps the shortcut first. At 200%, scrolling reaches both buttons and preserves equal widths. Android Debug, 545 unit tests, five focused instrumented tests and lint passed. The paired capture is `turnos-cambio-recibido-pulido.png`.
+
+## Confirmed shift-swap history baseline on 26 November
+
+The maintainer approved the received swap and moved to the history. **Turnos → Solicitudes de cambio → Actividad reciente** shows Marta's exchange from her perspective in both apps. The local state represents Pablo taking the 8 September 2027 Delivery assignment and Marta taking Pablo's 6 October assignment. The card shows the original date, requester, reason, **Aplicada** and **Cambio confirmado con: Pablo Productor**. The board uses the post-swap assignments and recalculated support roles, including Pablo in both Delivery roles for 8 September in this fixture.
+
+iOS displays **Entendido** as a leading text action. Android centers the action and exposes it after scrolling the upper area. The screenshots kept the acknowledgement pending. The comparison pairs are `turnos-historial-cambio-confirmado.png` and `turnos-historial-cambio-confirmado-acciones.png`. The iPhone 17 walkthrough used the normal mock-auth route on iOS 26.5. The focused capture test passed on the Android API 35 emulator.
+
+## Compact shift-swap activity on 26 November
+
+**Entendido** hides an applied request from **Actividad reciente** for the current session. The client stores the dismissed identifier in memory and the applied exchange stays recorded. The iOS mock-auth run verified the row stayed hidden after leaving and reopening Turnos in the same session. Relaunching the fixture displayed it again. The Android capture test clicked the action and verified that the activity disappeared while upcoming shifts and the board were still reachable.
+
+Android draws an outline around the activity card and uses tighter spacing in the history. The page now scrolls with the full activity card. The board keeps its own bounded list and opens at the current assignment with earlier shifts accessible. Confirmed and received cards fit on the initial compact API 35 screen at standard text size, including when **Coberturas** is available. At 200% text size, the page scroll reaches the action. Android Debug, 545 unit tests, seven focused instrumented tests and lint passed.
+
+The comparison pairs are `turnos-historial-compacto.png` and `turnos-solicitud-borde-completo.png`.
+
+Both apps now show **Entendido** as a centered, outlined secondary button. The action fits at standard text size on the compact Android screen and is reachable with enlarged text on both platforms. The updated pair is `turnos-historial-entendido-boton.png`.
+
+## Reserve and spacing administration baseline on 26 November
+
+The maintainer approved the swap history and moved to **Coberturas → Reservas y excepciones**. Both clients display the same local administrative preview. Beatriz is inactive, her Delivery reserve is closed, and she has one pending compensation. Ana's proposed spacing exception compares the 6 January and 17 February 2027 Delivery assignments in rounds 3 and 4.
+
+iOS uses an inline navigation title and a system list. The permanent departure action is red text. Android retains **Coberturas de turnos** in the header and shows **Administrar reservas y excepciones** within the page. The lilac administrative cards use filled green buttons for both the update and permanent departure. After scrolling, iOS separates the proposed and previous dates into rows while Android groups them in the same line of copy. The captures were taken before opening any administrative form.
+
+The comparison pairs are `administracion-reservas-excepciones.png` and `administracion-excepcion-diez-semanas.png`. The existing iOS preview opened the production administration view on iOS 26.5. The Android API 35 build and focused instrumented test opened the corresponding production screen with matched in-memory responses.
+
+## Reserve and spacing administration polish on 27 November
+
+The iOS view uses the Coverage surface colors, Cabin Sketch typography and shared screen title under the native back button. The administration refresh action is in the toolbar. Android uses **Reservas y excepciones** as the sole title in both the signed-in shell and local rehearsal. The member and spacing cards use the Regüerta surface with an outline.
+
+Both clients center the update, permanent departure and exception buttons. **Registrar baja permanente** uses the shared destructive variant. The comparison uses the same Beatriz reserve and Ana spacing scenario as the baseline. The pairs are `administracion-reservas-excepciones-pulida.png` and `administracion-excepcion-diez-semanas-pulida.png`.
+
+On iOS 26.5, the shared title and back action stayed visible at the largest text size, and scrolling reached the departure button. Debug, SwiftLint, 940 unit tests, four smoke tests and two focused keyboard tests passed. One opt-in unit test was skipped. On Android API 35, the comparison and navigation checks covered both headers and text at 200%. Debug, 545 unit tests, eight instrumented tests and lint passed.
+
+The member actions now read **Actualizar situación** and **Registrar baja** on both clients, with matching English equivalents. They have a centered width of 196 pt/dp at standard text size and widen together within the card at enlarged sizes. The confirmation retains the full permanent-departure title and explanation. The pair is `administracion-botones-unificados.png`. The iOS label and layout change passed Debug, SwiftLint and simulator checks at standard and maximum text sizes. Android Debug, 545 unit tests, eight instrumented tests and lint passed.
+
+### Reserve and exception administration initial read failure
+
+`reservas-excepciones-error.html` compares **Reservas y excepciones** after the first administration read fails in the normal app route. Both clients show **No se pudieron actualizar los datos. Inténtalo de nuevo.** iOS places the error in a green card below the introductory note. Android displays it in red under the screen title. Back and the toolbar refresh action stay available on both clients.
+
+On iPhone 17 with iOS 26.5 and on the compact Android API 35 emulator, one tap on **Actualizar** removed the error and loaded Beatriz Socia as an active member. Each walkthrough made two local administration reads and zero writes. The temporary fixtures were removed.
+
+#### Shared retry card for administration
+
+`reservas-excepciones-reintentar.html` shows **No se pudieron cargar las reservas y excepciones** in a soft green card on both clients. **Reintentar** is centered inside the card and takes half the viewport at standard text size. iOS widens it at accessibility sizes so the label remains on one line. The navigation and refresh actions stay available in the header.
+
+Retry repeats the administration read for the active session. Recoverable errors from that read alone show the card. Tests distinguish explicit denial from a recoverable read error and verify that retry makes no write. Errors from coverage overview and command submission keep their separate presentation and replay rules.
+
+On iPhone 17 with iOS 26.5 and Android API 35, a single retry removed the card and loaded Beatriz Socia. Each local walkthrough recorded one overview read, two administration reads and zero writes. Both layouts kept the retry reachable with enlarged text. At the largest iOS text size the widened button still fit inside the card with its label on one line.
+
+iOS passed 1,084 fast unit tests, four UI smoke tests and scoped strict SwiftLint, with one opt-in test skipped. Android passed 692 unit tests, 37 connected tests and lint, with five connected tests skipped. Both temporary native fixtures were removed.
+
+### Reserve administration without a proposed delivery schedule
+
+`excepciones-sin-propuesta.html` compares a successful administration read with no verifiable Delivery proposal. Both clients show the active member and the ten-week exception section. iOS places the planning notice below the explanation in a green card. Android displays both paragraphs directly below the heading. The copy differs, and the notice is visible without scrolling on both test devices.
+
+The paired iPhone 17 with iOS 26.5 and Android API 35 walkthroughs verified that the refresh action kept the member and the same planning notice. No exception action was available. Each walkthrough made two local administration reads and zero writes. The temporary fixtures were removed.
+
+#### Matching layout for reserves and exceptions
+
+`excepciones-sin-propuesta-alineadas.html` shows the same three green cards and section headings on both clients. The introduction explains **Actualizar situación**, and the active eligible member has the same summary and centered action. The ten-week rule and the notice share a card with a divider between them. The shared copy matches in ES and EN.
+
+Both standard-size simulators show the full unavailable-proposal state in the first viewport. **Actualizar** preserved the notice and member with two local administration reads and zero writes per client. In the separate test with a reviewable proposal and no pending exceptions, both clients showed **No hay excepciones pendientes de autorización**.
+
+The exception notice stayed reachable at iOS AX5 and Android 200% text. Android also checked the empty member list with its section heading and **No hay socios que revisar** card. iOS passed scoped SwiftLint, 1,084 unit tests and four UI smoke tests, with one opt-in test skipped. Android passed lint, 692 unit tests and 37 connected tests, with five skipped. Both temporary native fixtures were removed.
+
+### Reserve administration in read-only mode
+
+`reservas-solo-consulta.html` compares the same read-only administration snapshot on iPhone 17 with iOS 26.5 and Android API 35. Beatriz Socia has an inactive account and one pending Delivery credit. On iOS the read-only notice precedes the member row. On Android it sits in the introductory card and uses different wording. The disabled **Actualizar situación** and **Registrar baja** actions have the same fill as their card on both clients, leaving dimmed text visible.
+
+**Actualizar** in the toolbar retained the notice, the pending credit and the disabled actions on both clients. Back stayed available. The simulator walkthroughs made two local administration reads and zero writes per client. Both temporary fixtures were removed.
+
+#### Matching read-only notice and outlined member actions
+
+`reservas-solo-consulta-alineada.html` compares the same member in read-only mode on iOS and Android. The common **Solo consulta** message follows the introduction inside the first card. Both member actions are centered at 196 pt/dp at standard text size and use a soft outline when disabled. The shorter **Aplicar estado** label refers to applying the existing account state to the reserves.
+
+An editable snapshot uses the same widths. **Aplicar estado** opens the **Actualizar situación** form, which can be dismissed before submitting. Read-only and editable tests use the same local member data.
+
+Tapping either disabled action did not open a form. Refresh retained the notice, the pending credit and the outline with two administration reads and zero writes per client. Both action labels remained visible with equal widths at iOS AX5 and Android 200% text. iOS passed scoped SwiftLint, 1,084 unit tests and four UI smoke tests, with one opt-in test skipped. Android passed lint, 692 unit tests and 37 connected tests, with five skipped. Both temporary native fixtures were removed.
+
+#### Neutral fill for disabled membership actions
+
+`reservas-botones-grises.html` compares the two disabled buttons with the gray fill already used by the sold-out **Añadir** action. The disabled buttons retain their soft outline and equal widths. Both local clients verified the neutral fill in light and dark appearance, with the original colors for enabled buttons. Tapping the disabled buttons left the member card in place and wrote nothing.
+
+Android passed lint, 692 unit tests and 37 connected tests, with five skipped. The connected suite passed on retry after a timeout in the previously intermittent administrative confirmation test. The focused Android cases for light, dark and editable appearance passed.
+
+iOS passed scoped SwiftLint, 1,084 unit tests and four UI smoke tests, with one opt-in test skipped. iPhone 17 with iOS 26.5 was used for the focused light, dark and editable checks. Both temporary native fixtures were removed.
+
+### Reinstated member awaiting publication
+
+`reservas-publicacion-pendiente.html` compares the same local member after reinstatement, with active Delivery and Market reserves and a rotation update pending publication. iOS describes the pending update as a change in **la rueda** and shows each reserve's status. Android refers to a change of **vuelta** and also shows the entry date for each reserve.
+
+On iPhone 17 with iOS 26.5 and Android API 35, **Aplicar estado** opened the member status form. Closing with X preserved the pending publication notice and both active reserves. Each walkthrough made one local administration read and zero writes. Both temporary native fixtures were removed.
+
+#### Shared publication notice and reserve entry dates
+
+`reservas-publicacion-fechas.html` shows **Cambio en la rotación pendiente de publicación** and **En reserva desde 4 sept 2027, 13:06** below each active reserve in the same example on both clients. iOS uses the Coverage formatter with Madrid time and groups the entry date with its reserve's name and status for accessibility. The alternate iOS case shows the date only for the active reserve while Mercado is marked **Reserva finalizada**.
+
+Both focused walkthroughs closed **Actualizar situación** without a write and confirmed the dates were still visible. The dates remained readable after scrolling at iOS AX5. iOS passed scoped SwiftLint, 1,084 unit tests and four UI smoke tests, with one opt-in test skipped. Android passed build, lint and a focused native check on API 35. The broader Android suites were skipped because its change was limited to resource strings. Both temporary native fixtures were removed.
+
+### Member card after permanent departure
+
+`baja-permanente-registrada.html` compares the same local member with a recorded permanent departure, both reserves finalized, one cancelled Delivery credit and no Market credits. Both clients show **Baja permanente registrada** and offer **Aplicar estado** as the member action. iOS presents the credit counts on separate rows. Android presents them in a paragraph per shift type. The full Android member card is visible after a short scroll.
+
+On iPhone 17 with iOS 26.5 and Android API 35, toolbar refresh preserved the same record and credit counts. Both clients opened and dismissed the status form. Each walkthrough made two local administration reads and zero writes. Both temporary native fixtures were removed.
+
+#### Matching recorded departure and credit rows
+
+`baja-compensaciones-filas.html` shows **Baja permanente registrada** as the account status immediately below the member's name and the three credit rows for each shift type. The right-aligned values are Reparto 0 pending, 0 used, and 1 under **Compensaciones anuladas**, with 0 in all three Mercado rows. The paired iOS capture already used the requested text and layout.
+
+Android verified the six label and value pairs at standard and 200% text size. Wrapping labels remained readable and counts stayed aligned. Closing **Aplicar estado** and refreshing preserved the credits and finalized reserves without a write.
+
+An active member retained its active-account and publication notices. Android passed lint, 692 unit tests and 37 connected tests, with five skipped. The Android fixture was removed. iOS was checked against the matching existing capture and source because its list already used the requested labels and rows.
+
+### Rejected membership update after a revision change
+
+`aplicar-estado-rechazo.html` compares the result of a synthetic **Aplicar estado** confirmation rejected because the member revision changed. Both apps show **La solicitud ha cambiado o la acción no está disponible. Actualiza y revísala.** iOS places the message in a green card below the introduction. Android displays it in red under the screen title. The previous member card is removed until refreshed data arrives.
+
+On iPhone 17 with iOS 26.5 and Android API 35, toolbar **Actualizar** replaced the notice with the same active member at revision 3 after one tap. Each walkthrough made one local rejected command attempt against revision 2 and zero writes. Refresh made no further command attempt. Both temporary native fixtures were removed.
+
+#### Shared notice when member data changes
+
+`aplicar-estado-datos-cambiados.html` shows **Los datos del socio han cambiado** in the green card with **Actualizar** centered on both platforms. This card appears when **Aplicar estado** is rejected because the member revision or the details used to confirm it have changed. The title and action match in Spanish and English.
+
+The iPhone 17 simulator with iOS 26.5 and the Android API 35 emulator each showed the card after one synthetic rejection at revision 2. One tap on the card's **Actualizar** brought back Beatriz's active member card at revision 3. Each run recorded one command attempt and zero writes. The card was also checked at the largest iOS accessibility text size and at 200% text size on Android.
+
+Regression coverage includes both conflict codes. On iOS, a recoverable failure during the ensuing overview read also produces the administration retry card. SwiftLint, 1,086 iOS unit tests and four UI smoke tests passed, with one opt-in unit test skipped. Android lint, 694 unit tests and 37 connected tests passed, with five connected tests skipped. Both temporary native fixtures were removed.
+
+### Member card after applying status successfully
+
+`aplicar-estado-resultado.html` shows **Reservas y excepciones** immediately after confirming **Aplicar estado** for Beatriz. Both apps close the form and show her updated card directly. The card presents **Cambio en la rotación pendiente de publicación** and active Reparto and Mercado reserves, both entered on 29 August 2027 at 12:00 Madrid time. The notice wraps on the Android test device, where scrolling brings the second credit group and **Aplicar estado** into view.
+
+On iPhone 17 with iOS 26.5 and Android API 35, each app submitted one local simulated command against revision 2 and automatically read back revision 3. No real data was written. Validation was limited to the two native walkthroughs because no app code changed. Both temporary fixtures were removed.
+
+## Member status confirmation baseline on 27 November
+
+The maintainer approved the pair of member buttons and opened **Actualizar situación** for Beatriz in both local previews. The iOS sheet shows Beatriz and the overview explanation about applying the reserve rules. The Android dialog has the title **Aplicar situación actual del socio** and explains the effects on both reserves, affected future assignments and pending compensations. Both present **Confirmar** and **Volver** as the only actions. Neither requires a reason. The comparison is `administracion-actualizar-situacion.png`.
+
+The visual walkthrough opened the production sheet on the iOS 26.5 preview. The focused Android API 35 instrumented check verified the enabled confirmation and return to the member card through **Volver**. The fixture stayed in the preview state before submission.
+
+## Member status confirmation polish on 27 November
+
+Both apps show **Actualizar situación** and a centered primary **Confirmar** button. iOS uses the Coverage surfaces and Cabin Sketch. The sheet opens at medium height at standard text size, can expand, and opens at the large detent for accessibility text. The accessible close icon is at the top left on iOS and the top right on Android. The comparison uses the same Beatriz preview and is saved as `administracion-actualizar-situacion-pulida.png`.
+
+The iOS 26.5 simulator walkthrough verified the medium and accessibility sizes, the confirmation action and returning through the close icon. Debug, SwiftLint, 940 unit tests and two focused administration keyboard tests passed. One opt-in unit test was skipped. Android API 35 verified the close icon at standard size and 200%, including after scrolling the dialog. Debug, 545 unit tests, eight instrumented tests and lint passed.
+
+## Shared member status confirmation copy on 27 November
+
+The paired capture `administracion-actualizar-situacion-texto-comun.png` shows the same local Beatriz fixture in the iOS medium sheet and the Android dialog. Both show the member name, the source account status and the same explanation of the reserve, future shift and pending credit effects. The title, all three account-state labels and the explanation match in Spanish and English.
+
+iOS SwiftLint, 940 unit tests and four UI smoke tests passed on the iPhone 17 simulator with iOS 26.5. One opt-in unit test was skipped. At the largest accessibility text size the sheet opens at the large detent, the close icon stays visible and scrolling reaches **Confirmar**. Both walkthroughs closed the confirmation without submitting it.
+
+Android Debug, lint and 545 unit tests passed. Seven instrumented tests passed at standard text size. A focused check on the API 35 emulator at 200% system text verified that the close icon stays visible and scrolling reaches **Confirmar**.
+
+## Member status sheet header and layout on 27 November
+
+The paired capture `administracion-actualizar-situacion-sin-recuadro.png` shows the iOS medium sheet for the same Beatriz fixture beside the Android reference capture. iOS groups the close X and title in a fixed header. The member name, account status and explanation sit directly on the sheet surface, with the centered **Confirmar** below. All content fits in the medium sheet at standard text size on iPhone 17.
+
+At the largest accessibility text size, the title wraps in the fixed header and scrolling reaches **Confirmar** while the X remains available. The X returned to administration at both sizes. iOS Debug, SwiftLint, 940 unit tests and four UI smoke tests passed on iOS 26.5. One opt-in unit test was skipped.
+
+## Permanent departure form baseline on 27 November
+
+The maintainer approved the member status sheet layout and moved to **Registrar baja**. The initial pair is `administracion-registrar-baja.png`, with the same inactive Beatriz in Spanish, light appearance and standard text on iOS 26.5 and Android API 35. Both forms start with an empty reason and disabled **Confirmar**. iOS uses a system form with **Volver** in the header and an acknowledgement switch. Android shows the full member summary, including the pending credit count, and reveals the **Volver** action when scrolled. The review uses local fixture data before submission.
+
+The iOS walkthrough showed the disabled action after entering a test reason and the enabled action after switching on acknowledgement. The focused Android instrumented check passed and verified that a valid test reason enables **Confirmar**. Both journeys dismissed the draft.
+
+## Permanent departure form polish on 27 November
+
+The paired capture `administracion-registrar-baja-pulida.png` uses the same inactive Beatriz fixture. Both forms reuse the **Actualizar situación** layout with a fixed title and close icon, name, account status and pending credit total. They show their existing warning and required reason above a centered destructive **Confirmar**. iOS opens at the large detent, with the warning, reason, acknowledgement and confirmation visible together at standard text size. The iOS switch remains a prerequisite for confirming, alongside the required reason.
+
+The enabled state is captured in `administracion-registrar-baja-pulida-activa.png`. Android Debug, lint and 545 unit tests passed. Six instrumented checks at standard text and one at 200% system text passed on API 35. The Android check verified the reachable X with the keyboard open and a scrollable path from the reason to **Confirmar**. Test drafts were dismissed before submission.
+
+iOS Debug, SwiftLint, 940 unit tests, four UI smoke tests and two focused administration keyboard tests passed on the iPhone 17 simulator with iOS 26.5. One opt-in unit test was skipped. The keyboard checks covered hiding it without losing the reason and closing the form while editing. At the largest accessibility size, the title and acknowledgement use the full available width and scrolling reaches the switch and **Confirmar** while the X stays visible.
+
+## Single permanent departure confirmation on 27 November
+
+The maintainer chose one destructive **Registrar baja permanente** button in both apps. The two clients show the same warning in Spanish and English and require a valid reason for an inactive or missing account. The iOS-only switch has been removed. The medium iOS sheet shows the full warning, reason and button with standard text on iPhone 17, expands while editing and returns to medium when the keyboard is hidden. The initial and enabled pairs are `administracion-registrar-baja-una-confirmacion.png` and `administracion-registrar-baja-una-confirmacion-activa.png`.
+
+Android Debug, lint, 545 unit tests and seven instrumented tests passed. On the Android API 35 emulator at 200% system text with the keyboard visible, scrolling reached the full button with a two-line label and the X stayed visible.
+
+At the largest iOS accessibility text size, the large detent keeps the X available while the content scrolls to the complete two-line label. The button uses the shared destructive style with a wider rounded shape at accessibility sizes. iOS Debug, SwiftLint, 940 unit tests, four UI smoke tests and two focused administration keyboard tests passed on the iPhone 17 simulator with iOS 26.5. One opt-in unit test was skipped. The updated route test covers active accounts, blank and oversized reasons, and the accepted command and its read-back.
+
+The final button label is **Registrar baja** and the title is **Registrar baja permanente** on both platforms. The iOS and Android Debug builds and visual walk-through verified the labels in `administracion-registrar-baja-boton.png`. The focused Android check and SwiftLint passed. The label-only change reused both existing localized resources.
+
+## Spacing exception form baseline on 27 November
+
+The maintainer approved the departure button wording and opened the ten-week spacing exception form. The paired capture is `administracion-autorizar-excepcion.png`. Both clients show Ana's local fixture with the same proposal and two Delivery shifts, 6 January 2027 in round 3 and 17 February 2027 in round 4. At standard Spanish text size, iOS shows **Excepción a las diez semanas**, separate labeled dates and **Volver** in the navigation bar. Android shows **Autorizar excepción por fuerza mayor**, one paragraph with both dates and rounds, and **Volver** below **Confirmar**. The initial forms have an empty reason and disabled confirmation.
+
+The iOS simulator walkthrough and a focused Android API 35 instrumented check verified that entering a reason enables confirmation. Both walkthroughs dismissed the local draft before authorizing the exception.
+
+## Spacing exception form polish on 27 November
+
+The pair `administracion-autorizar-excepcion-pulida.png` uses the same Ana fixture. Both clients share **Excepción a las diez semanas**, a fixed close X, Coverage typography and colors, and a centered primary **Confirmar**. The proposal identifier and the previous and proposed shifts use the same labels, dates and rounds. The common Spanish and English warnings explain why a reason is required for the ordinary lead shifts, limit the authorization to the pair, and explain that publication is a separate step.
+
+The iOS large detent keeps the full form visible at standard text size on iPhone 17. The medium detent initially left **Confirmar** below the viewport. Both clients keep the exact proposal, reason and expiry checks.
+
+The enabled pair is `administracion-autorizar-excepcion-pulida-activa.png`. Android Debug, lint, 545 unit tests and eight instrumented checks passed. The API 35 emulator check at 200% system text reached **Confirmar** by scrolling with the keyboard open and the fixed X visible. The local test also verified that a valid reason still enables spacing authorization when membership maintenance is closed.
+
+iOS Debug, SwiftLint, 940 unit tests, four UI smoke tests and two administration keyboard tests passed on the iPhone 17 simulator with iOS 26.5. One opt-in unit test was skipped. The largest accessibility text size keeps the complete title and X visible while scrolling reaches the reason and **Confirmar**. Both walkthroughs dismissed the local draft before authorizing the exception.
+
+The confirmation now shows the member and the two labeled dates and rounds without displaying the internal planning reference. The selected proposal ID is still part of the authorization request. The updated pair is `administracion-autorizar-excepcion-sin-referencia.png`. Both Debug builds, nine focused iOS administration tests, and the focused Android UI check passed.
+
+The shorter iOS form opens at the medium detent under standard text, with the large detent available and used for accessibility text. The iPhone 17 simulator with iOS 26.5 shows the full confirmation button with about 17 pt to the bottom of the sheet. Editing expands the sheet, hiding the keyboard returns to medium and retains the reason, and the X closes the draft during editing. Debug, SwiftLint and the focused simulator walkthrough passed. The standard capture is `administracion-autorizar-excepcion-ios-media-altura.png`.
+
+### Result after authorizing the last ten-week exception
+
+`excepcion-diez-semanas-resultado.html` compares the result for Ana's 6 January and 17 February 2027 Delivery pair. On both apps the form closes, the automatic administration read removes Ana's candidate, and the section shows **No hay excepciones pendientes de autorización.** The updated section is the only visible feedback. Beatriz's active member card remains available.
+
+On iPhone 17 with iOS 26.5 and Android API 35, each app submitted one simulated authorization for the exact pair and reason, then read the updated administration state without a manual refresh. The local proposal stayed unpublished. No real data was written. Validation was limited to the native walkthroughs because no app code changed. Both temporary fixtures were removed.
+
+### Exception authorization without a response
+
+`excepcion-envio-sin-confirmar.html` compares the result when the local test service saves the authorization for Ana's pair and the client receives a timeout. Both apps show **Envío sin confirmar**, **Reintenta para comprobar el resultado de la misma operación.**, and a centered **Reintentar**. iOS also shows the administration introduction above the card.
+
+On iPhone 17 with iOS 26.5 and Android API 35, the second submission occurred only after tapping **Reintentar**. Both submissions carried the same operation ID, proposal, dates, rounds and reason. The local service returned the stored receipt with one authorization effect, and both apps reloaded Beatriz and the empty pending-exceptions list. No real writes or publications occurred. Validation was limited to the two native walkthroughs because no app code changed. Both temporary fixtures were removed.
+
+#### Matching pending card and retry width
+
+`excepcion-reintentar-centrado.html` shows **Envío sin confirmar** as the sole card below the title in both apps. The centered **Reintentar** matches the **Actualizar** action's half-screen width at standard text size: 201 pt on iPhone 17 and 180 dp on the compact Android emulator. With the largest iOS accessibility text size or Android text at 200%, the complete label remains visible.
+
+In both native walkthroughs, tapping **Reintentar** submitted the original operation one more time. The stored receipt confirmed one simulated authorization, and the administration list reappeared. Both temporary fixtures were removed.
+
+SwiftLint, 1,089 iOS unit tests and four UI smoke tests passed, with one opt-in unit test skipped. Android lint, 698 unit tests and 37 connected tests passed, with five connected tests skipped.
+
+### Administration reload fails after authorizing an exception
+
+`excepcion-fallo-recarga.html` compares the result after the local authorization succeeds and the subsequent administration read fails once. Both apps show **No se pudieron actualizar los datos. Inténtalo de nuevo.** iOS places it in a green card below the introduction. Android displays it in red under the screen title. Refresh is available in the toolbar on both apps.
+
+One tap on **Actualizar** restored Beatriz's card and **No hay excepciones pendientes de autorización.** on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough ran one acknowledged simulated authorization and one failed administration read. Refresh made no further authorization attempt. The proposal stayed unpublished, and no real data was written. Validation was limited to the two native walkthroughs because no app code changed. Both temporary fixtures were removed.
+
+#### Shared confirmation when the authorized exception list cannot reload
+
+`excepcion-autorizada-recargar-lista.html` shows **Excepción autorizada** with **No se pudo actualizar la lista** below and **Actualizar** centered in the green card on both apps. The acknowledgment applies to the exception and remains visible if another recoverable list read fails.
+
+In both native walkthroughs, the button restored Beatriz's card and the empty pending-exceptions list after a successful read. Android also exercised a second read failure before recovery. Each run recorded one acknowledged simulated authorization and zero real writes or publications. The card and action remained readable at iOS's largest accessibility text size and at Android's 200% text size.
+
+SwiftLint, 1,089 iOS unit tests and four UI smoke tests passed, with one opt-in unit test skipped. Android lint, 698 unit tests and 37 connected tests passed, with five connected tests skipped. Unit coverage includes repeated recoverable reads without replay. Both temporary native fixtures were removed.
+
+### Exception authorization rejected after a proposal change
+
+`excepcion-propuesta-cambiada.html` compares a rejection when Ana's Delivery proposal changes while the **Excepción a las diez semanas** form is open. The form closes and both apps show **La solicitud ha cambiado o la acción no está disponible. Actualiza y revísala.** iOS places the message in a green card below the introduction. Android displays it in red under the screen title. The previous proposal and member rows are withdrawn while the message is shown.
+
+One tap on toolbar **Actualizar** restored the list with Ana's new pair on 13 January and 24 February 2027, rounds 3 and 4, on both iPhone 17 with iOS 26.5 and the Android API 35 emulator. Each local walkthrough recorded one rejected authorization attempt and zero writes. Validation was limited to these walkthroughs because no app code changed. Both temporary fixtures were removed.
+
+#### Shared notice when the Delivery proposal changes
+
+`excepcion-propuesta-actualizar.html` shows **La propuesta de reparto ha cambiado** in the green card with **Actualizar** centered, using the same presentation as the member-status conflict. Both apps show the card after the confirmed proposal conflict and use the same title and action in Spanish and English.
+
+On iPhone 17 with iOS 26.5 and Android API 35, one tap on the card's **Actualizar** restored Ana's replacement proposal and its two dates. Each walkthrough recorded one simulated rejection of the original authorization and zero writes. The card was also checked at the largest iOS accessibility text size and at 200% text size on Android.
+
+SwiftLint, 1,087 iOS unit tests and four UI smoke tests passed, with one opt-in unit test skipped. Android lint, 695 unit tests and 37 connected tests passed, with five connected tests skipped. The Android connected suite passed on repeat after the known timeout in `departureConfirmationAndSpacingConfirmationRefreshTheirOwnExactTargets`. Both temporary native fixtures were removed.
+
+## Shift planning settings baseline on 27 November
+
+The maintainer approved the medium exception sheet and moved to **Ajustes → Administradores → Planificación de turnos**. The iPhone 17 mock-auth walkthrough and Android API 35 Settings fixture show the same initial years, 2027 for both Delivery and Market. The nearby delivery calendars show their respective local fixture states. The paired captures are `ajustes-planificacion-turnos.png` and `ajustes-planificacion-turnos-vacia.png`.
+
+With values entered, iOS renders both numbers without their placeholder labels. Android retains the floating labels. The empty iOS form shows the green action surface while tapping is blocked; Android shows the disabled surface. Both open **Previsualizar turnos conjuntos** after valid entry, with a native alert on iOS and Regüerta dialog on Android. The comparison is `ajustes-planificacion-confirmacion.png`. The iOS walkthrough and the focused Android instrumented check both cancelled before submitting a planning request.
+
+## Shift planning settings polish on 27 November
+
+Both platforms show the same explanation and put **Temporada de Reparto** and **Temporada de Mercado** above their numeric fields. The compact **Previsualizar** action is centered and has the disabled style until both years are valid. The iOS inputs use the shared Regüerta underline style and Android uses outlined fields with labels above. The empty and filled pairs are `ajustes-planificacion-turnos-pulida-vacia.png` and `ajustes-planificacion-turnos-pulida.png`.
+
+Android Debug, 545 unit tests, lint and two focused instrumented checks passed. The standard check covered filtering, invalid years, valid 2027 entries and dismissal of the existing confirmation. The API 35 check at 200% system text reached each field and the compact action with the numeric keyboard open, and verified that the entered values persisted when scrolling.
+
+iOS Debug, SwiftLint, 940 unit tests and four UI smoke tests passed on iPhone 17 Simulator with iOS 26.5. One emulator integration test was skipped. The walkthrough verified the disabled button, the four-digit filter, both persistent field labels, and the complete action at the largest accessibility text size. Both walkthroughs cancelled before submitting a planning request.
+
+## Joint planning confirmation baseline on 27 November
+
+The maintainer approved the planning form and moved to **Previsualizar turnos conjuntos**. The paired capture `ajustes-previsualizar-turnos-confirmacion.png` opens the confirmation over the polished planning form with 2027 entered for both Delivery and Market. Both clients use the same title and private-preview warning. The selected years are only shown in the underlying settings form. iOS uses a compact system alert with side-by-side actions. Android uses the Regüerta information dialog with Cabin Sketch, a large icon and vertically stacked actions at the standard emulator size. The iOS walkthrough and focused Android check pressed **Cancelar** and verified that the years remained in the form. The Android harness verified that the submission callback was unused.
+
+## Joint planning confirmation polish on 27 November
+
+Both clients use the Regüerta information dialog for **Previsualizar turnos conjuntos**, with equal-width **Cancelar** and **Confirmar** actions in a single row at standard text size. **Cancelar** comes first in both the row and the accessibility stack. The paired capture is `ajustes-previsualizar-turnos-confirmacion-pulida.png`. The iOS dialog is hosted over the settings navigation shell and the existing standalone Xcode settings preview. A separate native alert handles preparation of a candidate.
+
+Android Debug, lint, 547 unit tests and four instrumented checks passed. On the API 35 emulator the standard row fit at 360 and 320 dp, and at 200% text the actions stacked and stayed accessible while the message scrolled. The cancellation check retained both years and dismissed the test form before submission.
+
+On iPhone 17, each standard action measured 140 × 48 pt. At the largest accessibility text size, the actions stack at equal width and the message scrolls within the safe area. The paired accessibility capture is `ajustes-previsualizar-turnos-confirmacion-accesibilidad.png`. Opening from the numeric keyboard hid it, and **Cancelar** returned to settings with both 2027 values intact. The background controls were excluded from the accessibility tree while the dialog was visible.
+
+iOS Debug, SwiftLint, 940 unit tests and four UI smoke tests passed on the iPhone 17 simulator with iOS 26.5. One emulator integration test was skipped. Both simulator walkthroughs dismissed the confirmation before submitting a planning request.
+
+## Completed planning preview baseline on 27 November
+
+The maintainer moved from the preview confirmation to the completed result, captured in `ajustes-planificacion-resultado.png`. A local fixture on each platform gives the same administrator a completed 2027 Delivery and Market preview, with 52 and 12 shifts respectively. The result appears below **Previsualizar** in the same settings route. Both clients show **Última solicitud v2: completada**, the two counts on one line and the full-width **Preparar esta previsualización** action. The fixture represents the stage before a candidate is prepared.
+
+The iPhone 17 simulator walkthrough and the focused Android API 35 instrumented check verified the complete result and action. The temporary capture fixtures were removed from the worktree. The separate preparation action would create a private candidate linked to this preview. [Planning lifecycle](../hu-082-continuous-seasonal-shift-rotation/spec.md).
+
+Both clients now label the completed result action **Preparar propuesta**, with **Previsualizar** on the season form. The label-only change passed both Debug builds and the focused Android check. The updated 2027 pair is `ajustes-planificacion-resultado-propuesta.png`.
+
+## Prepare proposal confirmation baseline on 27 November
+
+The maintainer approved **Preparar propuesta** and moved to its confirmation. The paired capture `ajustes-preparar-propuesta-confirmacion.png` uses the same completed 2027 preview with 52 Delivery and 12 Market shifts. Both clients show **Preparar previsualización para revisión**, describe the private candidate, and offer **Cancelar** and **Confirmar**. iOS uses a compact system alert with side-by-side actions. Android uses the Regüerta information dialog with stacked actions.
+
+The iPhone 17 walkthrough and Android API 35 focused check returned to the completed result with both years and the action visible after pressing **Cancelar**. Both walkthroughs ended before submitting the preparation request.
+
+## Prepare proposal confirmation polish on 27 November
+
+Both clients use the same Regüerta information dialog layout as **Previsualizar turnos conjuntos**. **Cancelar** and **Confirmar** have equal widths at standard text size and stack in the same order at accessibility sizes. The dialog keeps the proposal-specific title and private preparation warning.
+
+The Android API 35 emulator checks verified the row at 100%, the stack and scrollable message at 200%, and a return to the completed 2027 preview with 52 Delivery and 12 Market shifts after cancellation at both sizes. The preparation callback was unused. Android Debug, 547 unit tests and both focused instrumented checks passed. Lint reported zero errors.
+
+On iPhone 17 with iOS 26.5, each action measured 140 × 48 pt at standard text size. At the largest accessibility text setting, the dialog scrolls within the safe area and the two actions stack at equal width. Opening from a focused season input dismisses the keyboard. The shell is now disabled while the modal is open. The accessibility inspector still lists the header, and attempts to tap or activate **Volver** leave the dialog open. **Cancelar** returned to the same preview, counts and seasons.
+
+Paired captures of the local completed preview are `ajustes-preparar-propuesta-confirmacion-pulida.png` and `ajustes-preparar-propuesta-confirmacion-accesibilidad.png`. Both walkthroughs ended before submitting a preparation request.
+
+iOS Debug and SwiftLint passed. The focused unit lane passed 940 tests with one opt-in integration test skipped. The four UI smoke tests passed after the background interaction fix.
+
+## Prepared private proposal baseline on 27 November
+
+After approving the confirmation, the maintainer moved to the prepared proposal result in Settings. The local example uses season 2027 for both types, with one Delivery shift on 1 September and one Market shift on 4 September. Delivery has one assignee and Market has three. Both clients show the completed request status, the count by shift type, the candidate total of two shifts and four assignments, and the same ordered list of dates, types and assignees.
+
+The result uses the labels **Última solicitud v2: completada** and **Candidato preparado**. The rows present ISO dates and comma-separated display names. The type summary uses the plural **turnos** with a count of one. The candidate remains private and available for inspection by an administrator. [Planning lifecycle](../hu-082-continuous-seasonal-shift-rotation/spec.md).
+
+The paired capture is `ajustes-propuesta-preparada.png`. A local walkthrough on iPhone 17 with iOS 26.5 and a focused Android API 35 instrumented test verified both years, the totals and both rows. Both simulations loaded a prepared result from temporary fixtures. They generated no server requests for proposal preparation or publication.
+
+## Prepared private proposal polish on 27 November
+
+Both clients display **Propuesta preparada** and use localized singular and plural forms for the Reparto, Mercado, total shift and assignment counts. Each shift displays its date and type on the first line, with one indented line per assignee in the existing order. An optional helper keeps a separate labeled line. Both clients group each shift for accessibility.
+
+The compiled iOS catalog produced the expected strings in Spanish and English for all 0, 1 and 2 count combinations. The Android API 35 instrumented checks verified both languages, the same Spanish proposal at 100% and 200% system text, and a long fallback identifier and labeled helper at 200%. Android Debug, 547 unit tests and three focused instrumented runs passed. Lint reported zero errors.
+
+The iPhone 17 iOS 26.5 Simulator walkthrough verified the singular summary and both shifts at standard text size and the largest accessibility size. Both shift headings and all assignees remained readable after scrolling to the result. The paired captures are `ajustes-propuesta-preparada-pulida.png` and `ajustes-propuesta-preparada-accesibilidad.png`.
+
+The iOS password guidance test's catalog reader now accepts entries with plural variants and still requires a plain text entry for the guidance under test. iOS Debug, SwiftLint, 940 focused unit tests and all four UI smoke tests passed. One opt-in integration test was skipped.
+
+## Coverage completion confirmation baseline on 27 November
+
+After approving the prepared proposal, the maintainer moved to **Confirmar cobertura realizada** in Coverage. Both clients opened the same administrator action for an accepted Delivery shift on 1 September 2027, with member A absent and member E covering. The warning tells the administrator to confirm only after the member completes the shift and explains that confirmation generates a credit.
+
+iOS presents a large system-colored sheet with a truncated title, **Volver** above it and a text-only **Confirmar**. Android presents a compact dialog with the full title, a filled **Confirmar** and **Volver** underneath. The paired captures are `coberturas-confirmar-realizada.png` and `coberturas-confirmar-realizada-detalle.png`.
+
+The iPhone 17 iOS 26.5 Simulator walkthrough and focused Android API 35 instrumented test verified that **Volver** returns to the accepted case. Both used matched offline fixtures and dismissed the dialog before any submission. The shared local rehearsal was left intact.
+
+## Coverage completion confirmation polish on 27 November
+
+Both clients use the Regüerta information dialog from **Previsualizar turnos conjuntos** for **Confirmar cobertura realizada**. The original coverage credit warning is shown with the full title. **Cancelar** comes first and uses the outlined style. **Confirmar** uses the primary style and the existing confirmation checks. The actions have equal widths in a row at standard text size and stack at accessibility sizes.
+
+The same accepted Delivery case was captured in `coberturas-confirmar-realizada-pulida.png` and `coberturas-confirmar-realizada-accesibilidad.png`. On iPhone 17 (iOS 26.5) the standard actions measured 140 × 48 pt, and at the largest accessibility size the scrollable warning and stacked actions remained within the safe area. The dialog blocked touch, accessibility activation and an edge gesture on the background. **Cancelar** returned to the accepted case at both sizes.
+
+On Android API 35, **Cancelar** and system Back dismissed the dialog at standard text size and at 200%. A separate offline test changed the case revision while the modal was open and verified that **Confirmar** became disabled. A fresh draft sent exactly one completion command to the test repository. Android Debug, 547 unit tests and four focused instrumented checks passed. Lint reported zero errors.
+
+iOS Debug, strict SwiftLint, 940 unit tests and four UI smoke tests passed. One opt-in integration test was skipped. The simulator also verified that **Marcar como no realizada** still opens its own form. The visual checks dismissed the dialog without submitting a coverage command.
+
+## Coverage not performed baseline on 27 November
+
+The maintainer approved the completion confirmation and moved to **Marcar como no realizada**. Both clients used the same offline accepted Delivery shift on 1 September 2027, with member A absent and member E covering. The form shows the same generic availability and permissions warning and requires **Motivo** before **Confirmar** is available.
+
+iOS shows a large gray system sheet with a truncated title, **Volver** at the top, and **Confirmar** as text. Android shows the full title in a centered Regüerta-themed dialog with an outlined reason field, a red enabled confirmation, and **Volver** below it. The two walkthroughs dismissed the form with the example reason entered and verified that the case remained **Cobertura aceptada**. The Android focused instrumented check recorded zero commands.
+
+The paired captures are `coberturas-marcar-no-realizada-vacia.png` and `coberturas-marcar-no-realizada-motivo.png`. In the filled comparison the software keyboard remains visible on iPhone 17 with iOS 26.5. **Confirmar** stayed visible above it. The keyboard was dismissed on Android API 35 before capturing the filled form.
+
+## Coverage not performed polish on 27 November
+
+The iOS **Marcar como no realizada** form reuses the **Registrar baja** styling. The sheet uses the Coverage surface, Cabin Sketch, a fixed leading close icon and a title that can wrap. The rounded reason field is followed by a centered destructive **Confirmar** that uses the existing validation. The sheet supports medium and large detents at standard text size and the large detent at accessibility sizes. A keyboard control ends editing and preserves the reason.
+
+On iPhone 17 with iOS 26.5, the entire standard form fit at the medium detent before and after entering the example reason. While editing, the native sheet expanded and kept the close and hide keyboard controls available. Hiding the keyboard returned it to medium and preserved the reason. At the largest accessibility text size, the full title wrapped and the actions were reachable by scrolling with the X still visible. Closing returned to **Cobertura aceptada** and reopening showed an empty reason.
+
+The paired captures are `coberturas-marcar-no-realizada-pulida.png` and `coberturas-marcar-no-realizada-pulida-motivo.png`. They reuse the Android baseline for the same case and reason. A deterministic Debug preview uses an accepted case. Both simulator walkthroughs used offline examples.
+
+iOS Debug, strict SwiftLint, 940 unit tests and four UI smoke tests passed. One opt-in integration test was skipped.
+
+## Start reserve selection baseline on 27 November
+
+The maintainer moved to **Iniciar selección de reserva**. Both native clients opened the same administrator action for the open Delivery vacancy on 8 September 2027 with member C absent and selection not yet started. The prompt has no fields and shows the same generic warning about availability and permissions. The command saves the initial selection and leaves the vacancy open. **Continuar selección** can later offer the shift or advance the phase according to policy.
+
+iOS uses a large system sheet with a truncated title, a text **Confirmar** and **Volver** at the top. Android uses a centered dialog with the full title, filled **Confirmar** and **Volver** below it. The paired captures are `coberturas-iniciar-seleccion-reserva.png` and `coberturas-iniciar-seleccion-reserva-detalle.png`.
+
+The iPhone 17 iOS 26.5 Simulator walkthrough and a focused Android API 35 instrumented test opened and dismissed the prompt with matching offline fixtures. Both returned to **Vacante abierta** and the start action was still available. Android recorded zero commands. Temporary fixtures were removed.
+
+## Start reserve selection polish on 27 November
+
+**Iniciar selección de reserva** uses the same Regüerta information dialog as **Confirmar cobertura realizada** in both clients. The matched warning explains that this step starts selection and offers are handled later. **Cancelar** and **Confirmar** have equal widths in a row at standard text size and stack with **Cancelar** first at accessibility sizes. The availability check continues to refresh while the dialog is open, and the command is validated again on confirmation.
+
+The Android API 35 instrumented checks verified the action layout at 100% and 200% system text, cancellation by button and system Back, and the shared dialog accessibility semantics. A separate in-memory integration rejected a stale revision and sent exactly one `startSelection` command for the current revision. Android Debug, 547 unit tests and four instrumented checks passed. Lint reported zero errors.
+
+On iPhone 17 with iOS 26.5, the title and warning were visible at standard text size and could be scrolled into view at the largest accessibility size. Touch, accessibility activation and an edge swipe did not navigate the background. **Cancelar** kept the same vacancy open at both sizes. The paired captures are `coberturas-iniciar-seleccion-reserva-pulida.png` and `coberturas-iniciar-seleccion-reserva-accesibilidad.png`.
+
+An offline iOS replay crossed the scheduled start while the dialog was open. **Confirmar** switched to its disabled style and **Cancelar** remained available. The iOS Debug build, SwiftLint, 940 unit tests and four UI smoke tests passed. One opt-in integration test was skipped. The temporary fixture was restored.
+
+## Continue reserve selection baseline on 27 November
+
+The maintainer moved to **Continuar selección**. Both clients opened it as an administrator on the same offline 8 September 2027 Delivery vacancy, with member C absent and **Selección de reserva** underway at revision 2. The fixture allows a one-hour response window from 2 September at 12:00 Madrid time. Both show the same generic availability and permissions warning.
+
+iOS uses a large system sheet with **Volver** above the title and text **Confirmar**. **Plazo de respuesta** is edited as a date and time and displays 2 September at 13:00. Android uses a centered dialog with a numeric field prefilled with 60 minutes, the equivalent expiry below it, a timing note, a filled **Confirmar** and **Volver** at the bottom. The deadline applies to an offer if there is an eligible candidate. If the reserve has no eligible candidate, the selection can advance to the next phase. The pairs are `coberturas-continuar-seleccion.png` and `coberturas-continuar-seleccion-detalle.png`.
+
+The iPhone 17 iOS 26.5 Simulator walkthrough and Android API 35 focused instrumented check returned to the open vacancy with the reserve phase preserved. Both dismissed before submission. The Android test recorded zero commands.
+
+## Continue reserve selection polish on 27 November
+
+On iOS, **Continuar selección** uses the Coverage sheet shared with **Marcar como no realizada**. It has a fixed leading X, a wrapping title, a labeled native date and time picker and a centered primary **Confirmar**. The deadline remains editable and confirmation uses the existing validity checks. The standard sheet allows medium and large detents. Accessibility sizes use the large detent.
+
+The iPhone 17 iOS 26.5 Simulator showed the entire form at the medium detent with the original one-hour default. An out-of-window time disabled **Confirmar** and a valid edit enabled it again. Closing returned to the same vacancy and reopening calculated a new default from the current time. The paired capture is `coberturas-continuar-seleccion-pulida.png`, with the original Android dialog for the same vacancy and response window.
+
+At the largest accessibility text size the date and time controls wrapped onto separate lines. Scrolling reached **Confirmar** while the title and X stayed visible. Closing preserved **Vacante abierta** and **Selección de reserva**. The accessibility capture is `coberturas-continuar-seleccion-ios-accesibilidad.png`. The walkthrough used an offline fixture and did not submit a command.
+
+iOS Debug, strict SwiftLint, 940 unit tests and four UI smoke tests passed. One opt-in integration test was skipped. The temporary fixture was restored.
+
+## Continue selection deadline parity on 27 November
+
+Both clients now edit **Plazo de respuesta (minutos)** for **Continuar selección**. The effective expiry is shown in a rounded secondary surface above the timing note and centered **Confirmar**. Both use Madrid time. iOS keeps the medium Coverage sheet and a leading X. Android keeps the dialog and puts the X at the trailing edge of its header.
+
+The minutes are measured from the time the draft opens. A final partial minute rounds the displayed duration up while the expiry remains capped at the exact deadline. An invalid value disables confirmation. The existing offer policy, phase deadline and scheduled-shift limits still apply.
+
+The Android API 35 checks at standard and 200% text verified the 60- and 30-minute values, the matching Madrid expiry, invalid input, and dismissal without issuing a command. The close action stayed available while scrolling at 200%. Android Debug, 547 unit tests, two focused instrumented checks and lint passed.
+
+The paired captures are `coberturas-continuar-seleccion-plazo-comun.png` and `coberturas-continuar-seleccion-30-minutos.png`. In the matched vacancy, 60 minutes shows 13:00 and changing to 30 shows 12:30 in both clients. The iPhone 17 simulator showed both complete standard layouts at the medium detent and kept the close, keyboard dismissal and confirmation controls reachable while editing.
+
+At the largest iOS accessibility text size, the field, expiry and confirmation were reachable by scrolling with the close control pinned. Invalid input hid the derived expiry and disabled confirmation. Closing discarded the edit and left the case open in the reserve phase. The iOS deadline tests now cover a remaining one-second and 59-second window, invalid input and the exact expiry for an edited duration.
+
+iOS Debug, strict SwiftLint, 940 unit tests and four UI smoke tests passed. One opt-in integration test was skipped. The native walkthroughs used offline fixtures and did not submit a command.
+
+## Administrative reserve offer baseline on 27 November
+
+The maintainer moved from continuing selection to the pending reserve offer as seen by the administrator. Both offline fixtures represent the same 8 September 2027 Delivery shift at revision 3. Member C is absent. The offer awaits a response from member D by 2 September at 13:00 Madrid time. Both clients show **Pendiente de respuesta**, **Selección de reserva**, the two member roles, expiry and the original reason.
+
+iOS separates labels and values into rows and presents **Cancelar solicitud** as a filled destructive button. Android uses inline label-value text and presents the action as a red text button. It is the only administrative case action shown before expiry in this fixture. The paired capture is `coberturas-oferta-reserva-pendiente.png`.
+
+The iPhone 17 iOS 26.5 Simulator walkthrough and Android API 35 focused instrumented check verified the pending offer details and applicable action. Both returned to the list with the offer preserved. The Android scenario recorded zero commands. Both used offline fixtures.
+
+## Administrative reserve offer polish on 27 November
+
+Both clients emphasize **Pendiente de respuesta**. A rounded inset surface highlights **Oferta para** and **La oferta caduca** with the corresponding name and Madrid date and time. The phase, absent member and original reason follow in the same order. **Cancelar solicitud** uses a centered destructive button. The changes apply to the administrator's offered case detail and preserve existing role and command checks.
+
+The paired capture is `coberturas-oferta-reserva-pendiente-pulida.png`. On both clients the standard view showed the complete 8 September Delivery offer. Opening **Cancelar solicitud** displayed the existing reason form. Closing it returned to the same pending offer. The walkthroughs used the matched offline fixtures.
+
+The iPhone 17 simulator at its largest accessibility text size and Android API 35 at 200% verified that scrolling reaches the emphasized fields and the complete cancellation button. The Android instrumented checks also covered the existing recipient and original requester views and the administrator's ability to close an expired offer.
+
+Android Debug, 547 unit tests and five focused instrumented checks passed. Lint reported zero errors. iOS Debug, strict SwiftLint, 940 unit tests and four UI smoke tests passed. One opt-in integration test was skipped. Both temporary fixtures were restored.
+
+## Expired reserve offer confirmation baseline on 27 November
+
+The maintainer opened **Cerrar oferta caducada** on the same Delivery case and pending reserve offer. The offline clock was one minute beyond the 2 September 13:00 expiry. The detail still shows **Pendiente de respuesta** and offers the administrator **Cerrar oferta caducada** and **Cancelar solicitud**. Confirming the expiry closes that offer and returns the still-active case to an open vacancy for further selection.
+
+The confirmation shows the same generic permissions warning and has no inputs. iOS uses a large gray sheet with **Volver** at the top and text **Confirmar**. Android uses a centered dialog with filled **Confirmar** and **Volver** underneath. The paired captures are `coberturas-cerrar-oferta-caducada.png` and `coberturas-oferta-caducada-detalle.png`.
+
+The iPhone 17 iOS 26.5 walkthrough and Android API 35 focused instrumented check verified that dismissing the confirmation returns to the same expired offer without sending a command. The walkthroughs used matching offline fixtures.
+
+## Expired reserve offer polish on 27 November
+
+The case detail in both apps shows **La oferta ha caducado** once the coverage clock reaches the visible offer's deadline. The administrator can then choose **Cerrar oferta**. The confirmation repeats the status as its title, uses **Cerrar oferta** on the button, and explains **La solicitud de cobertura seguirá abierta.** The iOS sheet uses the Coverage typography, colors and primary button. Android keeps its dialog.
+
+Closing the offer removes it and reopens the vacancy in the same case. The ordinary selection deadlines still apply. **Cancelar solicitud** ends the entire request and is available to the administrator while the case is open or offered, including after the offer deadline.
+
+The paired captures are `coberturas-oferta-caducada-detalle-pulido.png` and `coberturas-cerrar-oferta-caducada-pulida.png`.
+
+The same offline reserve offer crossed its expiry with the detail open on the iPhone 17 and Android API 35 simulators. Both updated the status and made the action available without a refresh. Closing the confirmation with **Volver** preserved the offer. An Android check also covered a redacted offer and verified that the close button sent only the expiry command to a local test repository, which returned the case to the open reserve phase. No command reached Develop.
+
+Android passed 547 unit tests and five focused instrumented runs, including the confirmation at 200% text. Lint reported zero errors. iOS passed strict SwiftLint, 940 unit tests and four UI smoke tests. One opt-in integration test was skipped. The confirmation controls and copy were reachable at the largest iOS accessibility text size.
+
+## Expired reserve offer dialog and action widths on 27 November
+
+For an expired offer with both actions available, the case detail centers **Cerrar oferta** and **Cancelar solicitud** in a column with equal widths. The standard width follows the administrative member actions in both apps and grows for enlarged text.
+
+The shared Regüerta dialog uses the same layout as **Iniciar selección de reserva**. Its title is **La oferta ha caducado** and the message is **La solicitud de cobertura seguirá abierta.** **Volver** dismisses the dialog. **Cerrar oferta** submits the same guarded expiry command. The actions share a row at standard text size and stack at accessibility text sizes.
+
+The paired captures are `coberturas-oferta-caducada-botones-mismo-ancho.png` and `coberturas-cerrar-oferta-dialogo.png`. Both detail buttons measure 196 pt on the iPhone 17 simulator and 196 dp on Android API 35 with standard text. The buttons have equal widths and remain reachable at the largest iOS accessibility size and at 200% text on Android. Both dialogs keep the full message and their stacked actions reachable.
+
+The offline walkthroughs used the same Delivery case. **Volver** returned to the expired offer without sending a command. Android also verified Back, disabled confirmation for a stale draft and submission of one expiry command to a local test repository, which left the vacancy open. Android passed 547 unit tests and six focused instrumented runs. Lint reported zero errors.
+
+iOS verified that taps on the background cannot navigate or open the cancellation form while the dialog is active. Strict SwiftLint, 940 unit tests and four UI smoke tests passed on iPhone 17 with iOS 26.5. One opt-in integration test was skipped.
+
+## Reopened vacancy after offer closure on 27 November
+
+The maintainer moved from the expired offer dialog to the resulting case detail. The same 8 September Delivery case reopens at revision 4 with the previous offer removed and the shift revision preserved. In this fixture the reserve phase is still active. The clients keep the case detail open and show **Vacante abierta**, **Selección de reserva** and **Continuar selección**, with **Cancelar solicitud** still available.
+
+The change of status in the detail is the success feedback. iOS uses separate label and value columns and a filled red cancellation button. Android uses inline fields and a left-aligned red text button for cancellation. The paired capture is `coberturas-vacante-reabierta-tras-cerrar-oferta.png`.
+
+The iPhone 17 on iOS 26.5 and Android API 35 walkthroughs pressed **Cerrar oferta** against isolated local repositories and verified the read-back of the same vacancy. Android passed one focused instrumented check. The iOS walkthrough also verified the state after refresh. The temporary fixtures were restored after capture. No app change or full test run was needed for this baseline.
+
+## Reopened reserve vacancy polish on 27 November
+
+On both clients the administrator's open reserve vacancy follows the same visual hierarchy as the expired offer. It emphasizes **Vacante abierta**, then shows **Selección de reserva**, **Socio ausente** and **Motivo**. When the projection includes a phase deadline, the date uses the same inset treatment as the offer deadline. Both clients show **Continuar selección** in green and **Cancelar solicitud** in red, centered and equal in width when both are available.
+
+The paired captures are `coberturas-vacante-reabierta-pulida.png`, `coberturas-vacante-reserva-con-plazo.png` and `coberturas-vacante-reabierta-accesibilidad.png`. The same post-expiry case read back at revision 4 on both clients and had no active offer or phase deadline to display. A second fixture covered the open reserve phase before the first offer and showed the same explicit deadline. In the expired-deadline fixture, **Cancelar solicitud** was the only remaining action and used the compact destructive button.
+
+The matching detail buttons measure 196 pt/dp with standard text. Both actions remain readable and reachable at the largest iOS accessibility text size and at 200% Android text. Opening and dismissing the two forms preserved the local vacancy. The only submitted command was the simulated expiry in each isolated walkthrough. Android passed 547 unit tests and seven focused instrumented checks. Lint reported zero errors.
+
+iOS passed strict SwiftLint, 940 unit tests and four UI smoke tests on the iPhone 17 with iOS 26.5. One opt-in integration test was skipped. Both temporary fixtures were restored.
+
+## Volunteer registration after reserve exhaustion on 27 November
+
+The next comparison follows the same 8 September Delivery vacancy and administrator. In the local FIFO scenario, the reserve has no remaining eligible candidate. Continuing selection opens volunteer registration on the same vacancy at revision 5, with no active offer and a one-hour registration window ending on 2 September at 14:01 Madrid time. The administrator is also eligible to volunteer in this scenario.
+
+Both clients show **Vacante abierta**, **Inscripción de voluntarios**, the volunteer deadline and **Ofrecerme voluntario**. The deadline appears on its own label and value lines on iOS and as inline text on Android. **Cancelar solicitud** is a filled red button on iOS and a left-aligned red text button on Android. The paired capture is `coberturas-inscripcion-voluntarios.png`.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs used the real **Continuar selección** form and validated one submitted command and the same updated case in separate local repositories. Android passed one focused instrumented check. iOS also read the same state on refresh. The capture used temporary fixtures and required no app code changes or full test run.
+
+## Volunteer registration polish on 27 November
+
+The administrator's open vacancy in **Inscripción de voluntarios** uses the reserve vacancy layout on both clients. The card emphasizes **Vacante abierta**, then shows the phase, the applicable deadline in an inset panel, the absent member and the reason. A timed phase shows its own deadline. The FIFO case shows the volunteer registration deadline.
+
+The available actions are centered and share a width when shown together. **Ofrecerme voluntario** is green, **Cancelar solicitud** is red, and **Retirar voluntariado** uses a bordered button. The timed phase can also show **Continuar selección**. It uses a bordered button when volunteering is the primary action and a filled green button when it is the primary action. The command policy and forms are preserved.
+
+The 224 pt/dp action width keeps the Spanish signup label on one line at standard text size. Both actions were reachable with the largest iOS accessibility text size and at 200% Android text. The paired captures are `coberturas-inscripcion-voluntarios-pulida.png`, `coberturas-inscripcion-voluntarios-con-continuar.png` and `coberturas-inscripcion-voluntarios-accesibilidad.png`.
+
+The isolated walkthroughs repeated the transition from the reserve phase to volunteer registration on the same 8 September Delivery case. A timed fixture ending on 4 September at 13:01 Madrid time verified the three-action layout. Additional fixtures covered the already-volunteered, ineligible and single-cancellation variants. The existing signup and withdrawal forms were opened and dismissed.
+
+Android passed 547 unit tests and seven focused instrumented checks on API 35. Lint reported zero errors and the fixture was restored.
+
+iOS passed strict SwiftLint, 940 unit tests and four UI smoke tests on the iPhone 17 with iOS 26.5. One opt-in integration test was skipped. The temporary fixture was removed and the simulator was restored.
+
+## Guidance before continuing volunteer selection on 27 November
+
+Both clients explain above **Continuar selección** that confirming offers the shift to the first available volunteer in signup order. The remaining sentence explains what happens when there is nobody available. Timed registration stays open until its deadline. In the FIFO path after signup closes, selection advances to the draw phase. The text appears for administration when the existing action is available in **Inscripción de voluntarios**.
+
+The matched standard-text capture is `coberturas-voluntarios-ayuda-continuar-seleccion.png`. The helper uses secondary typography and the width of the detail rather than the fixed button width. Both clients use the same Spanish and English strings for each policy. The helper sits above the action as a separate text element.
+
+The offline fixtures covered timed registration, FIFO after signup closed, and the absence of the note in active FIFO registration, reserve selection and the member's view. The timed fixture reached the existing form and dismissed it without a command. Android also opened and dismissed the FIFO form, verified the helper at 200% text and passed 547 unit tests and six focused instrumented checks on API 35. Lint reported zero errors and the fixture was restored.
+
+At the largest iOS accessibility text size, scrolling reached the complete helper and the full two-line **Continuar selección** label. Strict SwiftLint, 940 unit tests and four UI smoke tests passed on iPhone 17 with iOS 26.5. One opt-in integration test was skipped. The temporary fixture was removed.
+
+The follow-up starts both Spanish variants with **Al continuar la selección** to identify the action directly below the helper. English uses the same action-specific opening. The explanation of the deadline or draw stays in the corresponding variant. The updated paired capture is `coberturas-voluntarios-ayuda-texto-aclarado.png`.
+
+Both Debug builds and the two Spanish and English variants were checked in the native clients. The iOS accessibility-size walkthrough and two Android instrumented checks passed. The copy-only follow-up used focused verification.
+
+## Draw required after volunteer registration on 27 November
+
+The next comparison follows the same open 8 September Delivery case at revision 5. The timed scenario has closed the volunteer phase and now projects **Requiere sorteo** on read. The draw phase ends on 5 September at 13:01 Madrid time. The local scenario has a configured draw capability and a draw that is still pending, so administration sees **Comprometer sorteo** and **Cancelar solicitud**.
+
+Both clients show the same absent member, original reason and phase deadline. iOS separates the label and date and uses a filled red cancellation button. Android shows the deadline as inline text and cancellation as a left-aligned red text button. The paired capture is `coberturas-sorteo-requerido.png`.
+
+The iPhone 17 with iOS 26.5 refreshed the fixture read and verified the same state. Android API 35 passed one focused instrumented check and dismissed the confirmation without sending a command. This was an isolated visual comparison with no app changes or draw execution.
+
+## Draw required detail polish on 27 November
+
+The administrator's open **Requiere sorteo** vacancy follows the volunteer detail layout in both apps. It emphasizes **Vacante abierta**, then shows the phase, the deadline inside an inset panel, the absent member and the reason. The available draw action is green and **Cancelar solicitud** is red. The actions are centered and use the same width when shown together.
+
+The paired standard-text capture is `coberturas-sorteo-requerido-pulido.png`. On the same Delivery fixture, the two actions measure 224 pt on iOS and 224 dp on Android. Both show the phase deadline of 5 September at 13:01 Madrid time.
+
+The local cases verified the same deadline and action order with standard and enlarged text. **Consultar la ronda guardada** wraps at larger sizes with the full label visible, and the read-back keeps the original incident and retry messages. The unavailable-provider case renders the single compact cancellation action on both clients. The Android checks also verified that layout while awaiting a stored round. The normal confirmation was opened and dismissed without a command on each client.
+
+Android passed 547 unit tests and seven focused instrumented checks on API 35. Lint reported zero errors and the fixture was restored.
+
+iOS passed strict SwiftLint, 940 unit tests and four UI smoke tests on iPhone 17 with iOS 26.5. One opt-in integration test was skipped. The temporary fixture was removed.
+
+The follow-up renames the action and confirmation title to **Preparar sorteo** in both apps. This step records the eligible participants and a future public round when the phase allows it. The subsequent round consultation remains a separate step. English uses **Prepare draw**. The updated paired capture is `coberturas-preparar-sorteo.png`.
+
+Both Debug builds and the button and confirmation title were checked in the local walkthroughs. The Android focused instrumented check passed. The wording-only change used focused verification.
+
+### Member view of a vacancy awaiting the draw
+
+`cobertura-sorteo-pendiente-socia.html` compares the **Reparto** vacancy for **8 September 2027** as Marta, a member who did not open the request or volunteer. Both apps show **Turno sin cubrir**, **Ana Socia** as the absent member, and **Requiere sorteo**. The fixture supplied a volunteer cutoff of **4 September at 09:00** and no separate draw deadline. At the simulated time of **10:00** that day, both clients still label the past cutoff **El plazo de voluntariado termina**. The member sees the details and navigation controls.
+
+The normal **Inicio → Turnos → Coberturas de turnos** route opened the same case on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough made one overview read and no writes. The focused connected Android check verified return to the overview with the back arrow. The visual comparison changed no app code.
+
+#### Closed volunteering cutoff in Coverage
+
+When the displayed volunteer cutoff reaches its closing time, both apps show **Voluntariado cerrado** with the original date and time on a separate line. The detail uses the same server-adjusted clock as the coverage actions, so the label updates while the view is open. Separate phase and offer deadlines retain their own labels.
+
+`cobertura-voluntariado-cerrado.html` compares the same member's pending draw on iPhone 17 with iOS 26.5 and Android API 35. Both show the label above **4 sept 2027, 9:00**. A separate local timed signup crossed the cutoff while the detail stayed open on each platform. The label changed with no refresh or writes.
+
+iOS passed 1,068 `fast-unit` tests with one skipped, all four `ui-smoke` tests, and scoped SwiftLint. Android passed 679 unit tests, `lintDebug`, the two focused native cases, and 37 connected tests with five skipped on API 35.
+
+## Prepare draw confirmation baseline on 27 November
+
+The next paired screen opens **Preparar sorteo** on the same 8 September Delivery vacancy with administration access. Both clients show a generic availability and permissions warning and the actions **Confirmar** and **Volver**. The confirmation has no editable inputs. The iOS sheet presents a text **Confirmar** and a toolbar **Volver**. Android uses a centered dialog with a filled **Confirmar** and **Volver** below it.
+
+Opening the confirmation presents a draft. **Volver** discards the draft and returns to the same vacancy. When the phase can proceed, confirming records the eligible participants and a reference to a future public round for later consultation.
+
+The paired capture is `coberturas-preparar-sorteo-confirmacion.png`. iOS reuses the verified capture from the label change. Android API 35 passed one focused instrumented check and verified that dismissal preserved the same draw-required vacancy with no command. The visual baseline needed no app changes or full test run.
+
+## Shared prepare draw confirmation on 27 November
+
+Both clients use the shared Regüerta information dialog for **Preparar sorteo**. Its message explains that the participant list and a public round are recorded when there are eligible participants and enough time. The result can be consulted after the round is published. **Volver** and **Confirmar** have equal widths in a row at standard text size and stack with enlarged text. The existing draft identity, availability and command checks continue to apply.
+
+The paired capture is `coberturas-preparar-sorteo-dialogo-reguerta.png`. In both local walkthroughs, **Volver** preserved the same draw-required vacancy. The complete message and both actions remained reachable at the largest iOS accessibility text size and at 200% Android text. The iOS clock disabled **Confirmar** while the dialog was open as the phase deadline elapsed. Android verified that a stale case revision disables confirmation and that system Back dismisses the draft.
+
+Android passed 547 unit tests and nine focused instrumented checks on API 35. Lint reported zero errors and the fixture was removed.
+
+iOS passed strict SwiftLint, 940 unit tests and four UI smoke tests on iPhone 17 with iOS 26.5. One opt-in integration test was skipped. The temporary fixture was removed.
+
+## Stored round wait and consultation availability on 27 November
+
+The next review follows the same 8 September Delivery vacancy after **Preparar sorteo**. At the fixture's preparation time of 4 September at 13:02 Madrid time, the configured round calculation yields round 42,417,552, available at 13:07. The successful preparation projection remains an open vacancy in **Requiere sorteo**, at revision 6 with the same phase deadline and a stored round.
+
+While waiting, the detail presents **Cancelar solicitud**. The card still shows the phase deadline and has no separate stored-round label or availability time. The **Consultar la ronda guardada** action becomes available when the coverage clock reaches the scheduled round time.
+
+The paired captures are `coberturas-ronda-en-espera.png` and `coberturas-ronda-guardada-disponible.png`. Both native walkthroughs used the real confirmation controls against isolated repositories, recorded a single simulated preparation command and read revision 6 in both states. Refreshing in the fixtures advanced the clock to 13:07:01 and exposed the consultation action. Android passed one focused instrumented check. The walkthroughs stopped before consultation and required no app changes or full test run.
+
+The follow-up shortens the available action and its confirmation title to **Consultar ronda**, or **Check round** in English. The paired capture `coberturas-consultar-ronda.png` shows the label on one line at standard text size on both clients.
+
+Both Debug builds and the confirmation title were checked locally. Android passed one focused instrumented check, and both clients dismissed the confirmation without consulting the round. The wording-only change used focused verification.
+
+## Consult round confirmation baseline on 27 November
+
+The next review opens **Consultar ronda** on the same revision 6 Delivery case. Both clients show the existing availability and permissions warning and the actions **Confirmar** and **Volver**. iOS uses a tall sheet with a text confirmation. Android uses a centered dialog with a green confirmation button.
+
+A successful confirmation verifies the saved round, records the candidate order and leaves the vacancy open. Sending the next offer is a subsequent selection action. The paired capture `coberturas-consultar-ronda-confirmacion.png` reuses the local simulator evidence from the label change. Both captures were verified and the original walkthroughs dismissed the draft. This comparison needed no app changes or additional test run.
+
+## Shared consult round confirmation on 27 November
+
+Both clients use the shared Regüerta dialog for **Consultar ronda**. The message explains that verifying the stored round records the draw order and allows selection to continue. **Volver** and **Confirmar** use equal widths and stack with enlarged text. The existing draft validation and consultation command still apply.
+
+The paired capture is `coberturas-consultar-ronda-dialogo-reguerta.png`. The complete notice and both actions remained reachable at the largest iOS accessibility text size and at 200% Android text. Both local walkthroughs used **Volver** to return to the same vacancy. iOS also disabled confirmation when the phase deadline elapsed with the dialog open. Android verified native Back and that a stale revision disables confirmation.
+
+Android passed 547 unit tests and eight focused instrumented checks on API 35. Lint reported zero errors and the fixture was removed.
+
+iOS passed strict SwiftLint, 940 unit tests and four UI smoke tests on iPhone 17 with iOS 26.5. One opt-in integration test was skipped. The temporary fixture was removed.
+
+### Coverage detail when the draw service does not respond
+
+`sorteo-servicio-no-responde.html` compares the same open revision 7 Delivery vacancy on iPhone 17 with iOS 26.5 and Android API 35. The saved round is available and the local snapshot carries a recorded provider failure. Both clients explain that the round and its participants remain saved and that the same round can be checked again. Both show **Consultar ronda** and **Cancelar solicitud**. On the compact Android emulator, scrolling reaches the cancellation button.
+
+On Android, **Consultar ronda** opens the shared confirmation and **Volver** returns to the same notice. On iOS, the action is visible but did not present a confirmation after a touch or accessibility activation in the normal app route. **Cancelar solicitud** did open its form and the close icon returned to the same card. Each walkthrough made one local overview read and no commands. The temporary fixtures were removed.
+
+#### Presenting Consultar ronda from the iOS detail
+
+The iOS action had created a valid confirmation draft. Its overlay belonged to the home shell beneath the pushed detail. The coverage detail now presents its shared Regüerta dialogs from the active navigation destination. The overview keeps its own notice-opening error dialog.
+
+`consultar-ronda-dialogo.html` compares the iOS dialog with the Android capture for the same retained incident. Both show **Consultar ronda**, the same explanation and **Volver** beside **Confirmar**. On iPhone 17 with iOS 26.5, **Volver** preserved the open revision 7 vacancy and warning. Reopening worked, and the cancellation form could still open and close independently. The local walkthrough made one overview read and no commands.
+
+**Preparar sorteo** also opened its confirmation and returned to the detail without a command. iOS passed strict SwiftLint on the three changed files, 1,082 fast unit tests and all four UI smoke tests. One opt-in test was skipped.
+
+## Draw order after consultation on 27 November
+
+The next paired review follows the same 8 September Delivery vacancy after a successful **Consultar ronda**. At the simulated time of 4 September at 13:07:01 Madrid time, the vacancy remains open at revision 7 and enters the draw phase. The phase deadline remains 5 September at 13:01. The clients label this phase **Sorteo comprometido** and show **Continuar selección** and **Cancelar solicitud**.
+
+The card shows the absent member and reason. The verified order is stored by the backend and is not part of the client projection. iOS separates its field labels and values and shows a filled red cancellation button. Android uses inline fields and a left-aligned red text button. The paired capture is `coberturas-sorteo-consultado.png`.
+
+The local walkthroughs used the confirmation controls and verified one simulated consultation command from revision 6 and a read-back of the same open case at revision 7. Android API 35 passed one focused instrumented check. The walkthroughs stopped before continuing selection and required no app changes or full test run.
+
+## Verified draw detail polish on 27 November
+
+The open draw phase is labeled **Sorteo verificado**. The administrator's detail follows **Requiere sorteo** on both clients, with the phase and inset deadline above the absent member and reason. **Continuar selección** is green and **Cancelar solicitud** is red. Both are centered and use the same width when offered together.
+
+The note immediately above **Continuar selección** explains that the offer follows the verified draw order. If no eligible candidate remains, the case moves to administrative resolution. The note follows the same availability checks as the existing action.
+
+The paired capture is `coberturas-sorteo-verificado-pulido.png`. Both details show the same 5 September phase deadline and the two actions at 224 pt/dp with standard text. The title and the action guidance match in Spanish and English.
+
+Local walkthroughs verified that the helper is absent when administration can no longer continue or when viewing the case as a member. The full helper and both actions remained reachable at the largest iOS accessibility size and at 200% Android text. Opening and dismissing the existing response-window form preserved the verified draw case without sending an offer.
+
+Android passed 547 unit tests and nine focused instrumented checks on API 35. Lint reported zero errors and the fixture was removed.
+
+iOS passed strict SwiftLint, 940 unit tests and four UI smoke tests on iPhone 17 with iOS 26.5. One opt-in integration test was skipped. The temporary fixture was removed.
+
+## Administrative resolution after draw exhaustion on 27 November
+
+The next review follows the same 8 September Delivery case when **Continuar selección** finds that nobody in the verified draw order is currently eligible. In the local timed case, the vacancy remains open at revision 8 and enters **Resolución administrativa**. **Plazo previsto de gestión** shows 5 September at 13:07 Madrid time. The actions are **Ofrecer cobertura administrativa** and **Cancelar solicitud**.
+
+The paired capture is `coberturas-resolucion-administrativa.png`. iOS uses separate labels and values and a filled red cancellation button. Android uses inline fields and a left-aligned red text button. Both walkthroughs confirmed the same continuation in an isolated fixture, read back revision 8 and stopped at the detail. Android passed one focused instrumented check. The comparison required no app changes or full test run.
+
+## Administrative resolution detail polish on 27 November
+
+Both clients use the shared vacancy layout for the administrator's open **Resolución administrativa** case. The phase and inset **Plazo previsto de gestión** appear above the absent member and reason. The existing recovery messages and advisory timing rules still apply.
+
+The primary button and form title read **Ofrecer cobertura**. The short note above the action explains the recipient, reason and response deadline. **Cancelar solicitud** is a filled red button. The actions are centered and equal in width while both are available.
+
+The paired capture is `coberturas-resolucion-administrativa-pulida.png`. The label fits on one line at standard text size. Both actions are 224 pt/dp in the same local Delivery case. The action label and help are identical in Spanish and English.
+
+The isolated cases verify the offer action after the advisory date and before the shift starts, the compact cancellation after the shift begins, and the preservation of the existing incident and recovery copy. The offer form opens the recipient, reason and response deadline fields. The test selected the local candidate and dismissed the form without submitting an offer.
+
+Android passed 547 unit tests and eleven focused instrumented checks on API 35. Lint reported zero errors and the helper and both actions remained readable at 200% text.
+
+iOS passed strict SwiftLint, 940 unit tests and four UI smoke tests on iPhone 17 with iOS 26.5. One opt-in integration test was skipped. The helper and buttons were also reachable at the largest iOS accessibility text size. Both temporary fixtures were removed.
+
+### Pending assignment when the draw window is too short
+
+`sorteo-sin-plazo.html` compares the same open revision 7 Delivery vacancy on iPhone 17 with iOS 26.5 and Android API 35. The local case is **Pendiente de asignación** because the draw deadline falls before the next available round. Both clients explain why administration must resolve the coverage and show **Ofrecer cobertura** and **Cancelar solicitud**. On the compact Android emulator, scrolling reveals both complete buttons.
+
+Both clients opened **Ofrecer cobertura** and allowed the administrator to choose the one eligible member. Closing with the X returned to the same vacancy with the warning intact. Each walkthrough made one local overview read and no commands. The temporary fixtures were removed.
+
+## Administrative coverage offer form baseline on 27 November
+
+The next paired review opens **Ofrecer cobertura** on the same revision 8 Delivery vacancy. Both clients require a recipient and a reason. The local policy allows a 60-minute response window starting on 4 September at 13:07 Madrid time, with default expiry at 14:07. iOS uses a member picker and a date and time picker. Android lists the available member and edits the duration in minutes, with the equivalent expiry beneath it.
+
+The paired capture is `coberturas-ofrecer-cobertura-formulario.png`. The recipient and reason are empty on both clients. iOS presents a tall sheet with **Volver** at the top and **Confirmar** as text in the form. Android presents a dialog with a filled **Confirmar** button and **Volver** below it.
+
+The iPhone 17 simulator walkthrough and one focused Android API 35 instrumented check verified that **Confirmar** starts disabled and stays disabled after choosing the recipient without a reason. Both returned to the revision 8 detail without sending an offer. This visual review used local fixtures and made no product code changes.
+
+## Administrative coverage offer form polish on 27 November
+
+Both clients use the shared Coverage form controls for **Ofrecer cobertura**. The heading and instructions match. The member selector starts empty, the reason field uses two to three lines, and **Confirmar** is a centered primary button. iOS uses the Coverage sheet with a leading close icon. Android uses the Coverage dialog with a trailing close icon.
+
+The form follows **Continuar selección** for the editable minutes field and rounded expiry summary. The last partial minute is shown rounded up, with the submitted expiry limited to the exact earlier instant. An invalid duration hides the expiry and disables confirmation. The phase's advisory management date does not cap an administrative offer.
+
+The paired capture `coberturas-ofrecer-cobertura-formulario-pulido.png` shows the same revision 8 Delivery vacancy with the recipient and reason empty. Both display 60 minutes and 4 September 2027 at 14:07 Madrid time. All fields and the disabled confirmation fit in the medium iOS sheet and the standard Android dialog. `coberturas-ofrecer-cobertura-lista-para-confirmar.png` shows the same test recipient and reason with confirmation enabled.
+
+Changing the duration to 30 minutes moves the expiry to 13:37 on both clients. Entering 61 minutes displays the matching validation message and disables confirmation. The X returns to the open administrative vacancy without sending an offer.
+
+Android passed 547 unit tests and eight focused instrumented checks on API 35. Lint reported zero errors. At 200% the persistent response-window label wraps above the field, the member menu remains usable and the X stays reachable with the keyboard open. Closing discards the draft. The temporary capture harness was removed.
+
+On iPhone 17 with iOS 26.5, the medium sheet keeps the complete standard form visible. In the largest accessibility text size, the sheet expands and the scroll reaches the expiry and confirmation while the X stays visible. The keyboard dismissal and dark appearance were also verified in the isolated walkthrough.
+
+iOS passed strict SwiftLint, 940 unit tests and four UI smoke tests. One opt-in integration test was skipped. The normal Debug builds were restored on both simulators after the offline walkthroughs.
+
+### Administrative offer form without eligible members
+
+From **Inicio → Turnos → Coberturas**, the paired walkthrough opens **Ofrecer cobertura** for the same revision 8 Delivery vacancy as an administrator. The local fixture has three members and zero eligible offer recipients. Both forms show **No hay socios disponibles** in the disabled member selector and keep **Confirmar** disabled. The empty reason field and the 60-minute response window remain visible, with expiry at 14:07 Madrid time on 4 September 2027.
+
+`ofrecer-cobertura-sin-socios.html` compares the medium sheet on iPhone 17 with iOS 26.5 and the dialog on Android API 35. The empty selector text is lighter on Android. On both clients, the X returns to the same vacancy. The iOS walkthrough and focused Android instrumented check each used one local overview read, zero notice reads and zero commands. The temporary fixtures were removed.
+
+### Readable empty selector and wider offer confirmation
+
+Android uses the app's foreground color for **Socio** and **No hay socios disponibles** in the disabled selector. The border and trailing arrow keep the disabled styling. Both clients center **Confirmar** at the standard Coverage action width (196 pt or dp at regular text size), within the available space. The empty selector and confirmation remain disabled.
+
+`ofrecer-cobertura-sin-socios-pulido.html` shows the updated form with the same revision 8 Delivery vacancy on iPhone 17 with iOS 26.5 and Android API 35. Both clients enabled confirmation after selecting an eligible member and entering a reason. Android also verified readability in dark appearance and a reachable confirmation at 200% text size. The local walkthroughs sent no commands.
+
+iOS passed strict lint for the changed Swift file, 1,082 unit tests and four UI smoke tests. One opt-in test was skipped. Android passed lint, 690 unit tests and 37 connected tests. Five connected tests were skipped. The four targeted Android walkthroughs also passed.
+
+## Pending administrative coverage offer on 27 November
+
+The maintainer approved **Ofrecer cobertura** and proceeded to the administrator's pending offer detail. From the same 8 September Delivery vacancy, the offline rehearsal offers coverage to member F and reads back the case as revision 9 with source `admin`. The deadline shown is 4 September at 14:07 Madrid time.
+
+The existing administrator offer layout highlights **Pendiente de respuesta**, **Oferta para** and **La oferta caduca**. **Resolución administrativa**, the absent member C and the original absence reason remain visible. **Cancelar solicitud** is the administrator's only case action before expiry. The detail also retains the past volunteer cutoff at 13:01. The advisory target for administrative resolution is displayed on the open vacancy.
+
+The paired capture is `coberturas-oferta-administrativa-pendiente.png`. All fields and the centered red button fit in both views. The past volunteer cutoff appears below the absence reason on iOS and above it on Android.
+
+The iPhone 17 iOS 26.5 walkthrough and one focused Android API 35 instrumented test confirmed the form against local fixture repositories and verified the resulting pending case. This review made no product changes and used no live service.
+
+## Pending administrative coverage offer polish on 27 November
+
+Both clients highlight the recipient and expiry above the phase, absent member and original reason. The past volunteer deadline now follows the reason in both clients. It uses the same stacked field as the other details and reads **Voluntariado cerrado**, with the date on the next line. Cases that never entered volunteering omit the field.
+
+The same layout applies from the time administration sends the offer until the offer is resolved or closed. **Cancelar solicitud** remains the centered destructive action. Reaching the expiry still adds **Cerrar oferta**.
+
+The paired capture is `coberturas-oferta-administrativa-pendiente-pulida.png`. Both clients show member F, the active expiry at 14:07 and the earlier volunteer cutoff at 13:01 for the same offline revision 9 Delivery vacancy. Opening and dismissing cancellation returned to the same pending offer.
+
+Large text kept the historical field and cancellation reachable with scrolling on both clients. Android passed 547 unit tests and ten instrumented checks on API 35, including cases without a volunteer deadline, the reserve offer and the recipient's view. Lint reported zero errors.
+
+On iPhone 17 with iOS 26.5, the changed Swift source passed strict SwiftLint, the fast unit lane passed 940 tests with one opt-in integration test skipped, and the UI smoke lane passed four tests. Both walkthroughs used matching offline fixtures, which were removed afterward.
+
+## Administrative coverage offer recipient baseline on 28 November
+
+The next review opens the same 8 September Delivery offer as member F, without administrator privileges. The local case is still pending at revision 9 and its response deadline is 4 September 2027 at 14:07 Madrid time. The recipient can **Aceptar cobertura** or **Rechazar oferta** while that deadline is in the future. The original absence reason is private to administration.
+
+The paired capture `coberturas-oferta-administrativa-destinatario.png` shows the same order of fields and actions. iOS separates labels and values into rows, while Android displays them as text lines. Both show **Resolución administrativa** and the historical volunteering cutoff at 13:01, still labeled **El plazo de voluntariado termina** in this view. **Aceptar cobertura** is filled and **Rechazar oferta** is outlined on both clients.
+
+The iPhone 17 iOS 26.5 simulator walkthrough and one focused Android API 35 instrumented check verified the pending detail with the recipient's offline projection. Neither accepted nor rejected the offer. This visual review made no product changes.
+
+## Administrative coverage offer recipient polish on 28 November
+
+Both clients reuse the offered-case layout for the recipient. The status and inset **Oferta para** and **La oferta caduca** fields appear before the phase and absent member. For an administrative offer, the historical cutoff appears as **Voluntariado cerrado** if volunteering took place. The absence reason stays available to administration.
+
+**Aceptar cobertura** is filled and **Rechazar oferta** is outlined. The buttons are stacked, centered and the same width on each platform, with room to expand at larger text sizes.
+
+The paired capture `coberturas-oferta-administrativa-destinatario-pulida.png` shows the same pending revision 9 Delivery offer, with the 14:07 response deadline and the historical 13:01 volunteering cutoff. Both labels fit on one line in their 196 pt/dp buttons at standard text size. Opening and dismissing either confirmation preserved the pending offer.
+
+At the largest iOS accessibility size and 200% Android text, scrolling reaches both complete, equal-width buttons. The Android variant tests cover the expired offer, an active volunteering deadline, the original requester, an administrator and an extra cancellation action for a recipient who opened the case. Android passed 547 unit tests and twelve focused instrumented checks on API 35. Lint reported zero errors.
+
+On iPhone 17 with iOS 26.5, the changed Swift source passed strict SwiftLint. The fast unit lane passed 940 tests with one opt-in integration test skipped. UI smoke passed all four tests. Both platforms used offline fixtures and discarded both confirmation drafts without submitting a response.
+
+## Coverage acceptance confirmation baseline on 28 November
+
+The maintainer approved the recipient's detail and opened **Aceptar cobertura** from the same Delivery offer for member F at revision 9. The paired capture `coberturas-aceptar-cobertura-confirmacion.png` shows the same generic verification warning, the filled **Confirmar** action and **Volver**. The iOS sheet occupies most of the screen and places **Volver** at the top. The Android dialog is centered and places **Volver** below **Confirmar**. Both omit shift-specific details from the confirmation.
+
+The iPhone 17 iOS 26.5 simulator walkthrough and one focused Android API 35 instrumented check returned to the pending offer with both response actions available. No response was submitted. This visual comparison used local fixtures and made no product changes.
+
+## Shared coverage acceptance dialogue on 28 November
+
+**Aceptar cobertura** uses the shared Regüerta information dialogue on both clients. The message reads **Al confirmar, te comprometes a cubrir este turno.** **Volver** and **Confirmar** use equal widths in the standard row and stack at accessibility text sizes.
+
+The shared dialogue preserves the current draft and session checks, revalidates the action when tapped and reevaluates the deadline while visible. Returning leaves the offer pending as long as the response window remains open.
+
+The paired capture `coberturas-aceptar-cobertura-dialogo.png` shows the same pending Delivery offer for member F. Both captures place **Volver** on the left and **Confirmar** on the right. Dismissing the dialogue returns to the same pending offer.
+
+Android passed 547 unit tests and ten focused instrumented checks on API 35. At 200% text both actions stack. The dialogue disables confirmation when the offer expires while visible and when the case revision changes. The decline dialogue retains its earlier presentation. Lint reported zero errors.
+
+On iPhone 17 with iOS 26.5, both actions stack at the largest accessibility size and remain reachable. With the dialogue open, the local rehearsal observed **Confirmar** change to its disabled presentation when the offer expired. **Volver** returned to **La oferta ha caducado**. No responses were submitted in either local rehearsal.
+
+iOS passed strict SwiftLint on the changed files, 940 fast unit tests and four UI smoke tests. One opt-in integration test was skipped. The existing opt-in layout test was updated for the shared dialogue and compiled with the UI target. Both native walkthroughs used temporary offline fixtures.
+
+## Coverage rejection confirmation baseline on 28 November
+
+The next review opens **Rechazar oferta** for the same pending Delivery offer addressed to member F at revision 9. The paired capture `coberturas-rechazar-oferta-confirmacion.png` shows the generic availability and permissions warning, a green **Confirmar** and **Volver**. The full-height iOS sheet places **Volver** at the top. The centered Android dialogue places it below **Confirmar**.
+
+Returning from the confirmation preserves the pending offer. A successful rejection closes that offer and reopens the request at its existing selection phase. The iPhone 17 iOS 26.5 walkthrough and one focused Android API 35 instrumented check dismissed the draft without replying. No product code changed.
+
+## Shared coverage rejection dialogue on 28 November
+
+**Rechazar oferta** uses the same Regüerta information dialogue as **Aceptar cobertura**. Both clients read **Esta oferta se cerrará y la solicitud de cobertura seguirá abierta.** **Volver** and **Confirmar** sit side by side at standard text size with equal widths, then stack at accessibility sizes.
+
+Returning from the dialogue preserves the pending offer. The same draft, session, revision and deadline checks govern confirmation.
+
+The paired capture `coberturas-rechazar-oferta-dialogo.png` shows both controls at standard text size for the same pending Delivery offer. **Volver** returned to the same pending offer in both capture runs, without a response.
+
+Android passed 547 unit tests and eleven focused instrumented checks on API 35. At 200% text both actions stack. The dialogue disables confirmation when the offer expires or the revision changes. A separate mock submission recorded one decline and returned the request to the existing administrative phase without an offer or an assignee. Lint reported zero errors.
+
+On iPhone 17 with iOS 26.5, the title, message and stacked actions remain visible at the largest accessibility size. When the offer expires while the dialogue is open, **Confirmar** becomes disabled and **Volver** returns to the expired offer. The paired captures used offline fixtures.
+
+iOS passed strict SwiftLint on the changed files, 940 fast unit tests and four UI smoke tests. One opt-in integration test was skipped. The normal Debug builds were restored after the local rehearsals.
+
+## Accepted administrative coverage member baseline on 28 November
+
+The next screen shows the 8 September Delivery assignment to the recipient after accepting the manual offer. The offline repository validates the pending case at revision 9 and returns the accepted case at revision 10 with shift revision 2. The projection to member F identifies C as the absent member and F as the substitute, retains the administrative phase and prior volunteer cutoff, and keeps the absence reason private.
+
+The paired capture `coberturas-cobertura-aceptada-destinatario.png` shows **Cobertura aceptada**, **Socio ausente**, **Socio que cubre** and **Resolución administrativa**. The old volunteering deadline still reads **El plazo de voluntariado termina**. The offer deadline and response actions are absent. iOS presents labels and values in separate columns and Android uses lines of text.
+
+Both clients traversed the acceptance dialogue against local repositories that checked the command and returned the accepted assignment. The iPhone 17 iOS 26.5 walkthrough and one focused Android API 35 instrumented check verified the detail after the state transition. This capture made no product changes.
+
+## Accepted administrative coverage detail polish on 28 November
+
+Both clients show **Cobertura aceptada** prominently and highlight **Socio que cubre** in the inset surface from the offer detail. The selection phase and absent member follow, with the reason visible to administration. **Voluntariado cerrado** appears when the recorded cutoff had already passed when the offer was accepted.
+
+The comparison uses the same 8 September Delivery assignment. The earlier volunteer cutoff stays available as historical context, while a scheduled cutoff later than the acceptance does not appear as a closing event.
+
+The paired capture `coberturas-cobertura-aceptada-destinatario-pulida.png` shows the resulting case from the substitute's account. Both clients reached it after accepting the same offer in local fixtures. Android kept the complete card visible at 200% text.
+
+Android passed 547 unit tests and twelve focused instrumented checks on API 35. The tests also cover an accepted case without a substitute, a legacy case without a phase, acceptance at or before the volunteer cutoff, and the existing administrative completion and failure actions. Lint reported zero errors.
+
+On iPhone 17 with iOS 26.5, the largest accessibility text size preserves the full assignment and historical details with scrolling. An early-acceptance fixture omits its later scheduled volunteer cutoff, even after the current clock passes it. A legacy administrative fixture without a phase preserves the reason and both administrative actions.
+
+iOS passed strict SwiftLint on the changed file, 940 fast unit tests and four UI smoke tests. One opt-in integration test was skipped. Both native walkthroughs used local fixtures, then restored their Debug builds.
+
+## Completed administrative coverage member baseline on 28 November
+
+The next paired review opens the same 8 September Delivery from member F's account after confirmation of completion. The local fixture projects the completed case at revision 11 with shift revision 3. It retains C as the absent member, F as the substitute, and the prior administrative phase. The substitute's single pending Delivery credit appears under **Créditos y reservas** in the overview.
+
+The paired capture `coberturas-cobertura-realizada-destinatario.png` shows **Realizada**, both member roles and the historical volunteering deadline, still labeled **El plazo de voluntariado termina**. iOS uses label-value rows and Android uses text lines. Returning to the overview reveals **Reparto** and **Crédito pendiente**.
+
+The iPhone 17 iOS 26.5 walkthrough and one focused Android API 35 instrumented check opened the same local post-completion fixture. This visual review made no product changes or business submissions.
+
+## Completed administrative coverage detail polish on 28 November
+
+Both clients now use **Cobertura realizada** in the overview and detail. The detail follows **Cobertura aceptada** with an inset **Socio que cubre** panel, then the phase, absent member and, for administration, the reason.
+
+**Voluntariado cerrado** shows a historical cutoff for later selection phases and for legacy FIFO volunteering, which only made offers after the window closed. A timed volunteering offer can be accepted while that window is still open. The later completion date cannot establish when volunteering ended in that case.
+
+The paired capture `coberturas-cobertura-realizada-destinatario-pulida.png` shows the same completed Delivery assignment at revision 11. Member F is highlighted, with C and the 13:01 historical cutoff below. The pending credit remains visible from the overview.
+
+The complete card is reachable with enlarged text on both clients. The iPhone 17 iOS 26.5 walkthrough verified the distinct timed and legacy FIFO volunteering outcomes, and that returning to the overview still shows the credit.
+
+Android passed 547 unit tests and fourteen focused instrumented checks on API 35, including both volunteering outcomes, the draw phase, privacy of the reason, a missing substitute and the accepted case regression. Lint reported zero errors.
+
+iOS passed strict SwiftLint on the changed file, 940 fast unit tests and four UI smoke tests. One opt-in integration test was skipped. Both walkthroughs used temporary offline fixtures and restored the normal Debug builds.
+
+## Unperformed administrative coverage member baseline on 28 November
+
+The next review opens the alternative **No realizada** outcome for the same 8 September Delivery as member F. The local post-failure case is revision 11. Shift revision 2 and the assigned substitute reflect the earlier acceptance. The coverage is closed without an earned credit, and its private administrative context stays outside the member projection.
+
+The paired capture `coberturas-cobertura-no-realizada-destinatario.png` shows **No realizada**, both member roles, the recorded administrative phase and **El plazo de voluntariado termina** with its historical timestamp. The existing **Socio que cubre** label represents the previously assigned substitute in this outcome. Returning to the overview shows an empty credits group.
+
+The iPhone 17 iOS 26.5 walkthrough and one focused Android API 35 instrumented check read the same offline post-failure state. The comparison made no product changes or business submissions.
+
+## Unperformed administrative coverage detail polish on 28 November
+
+Both clients show **Cobertura no realizada** in the overview and detail. The shared assignment layout highlights **Socio asignado**, then shows the phase, absent member and any historical volunteer cutoff. Administration sees the existing opening reason labeled **Motivo de la ausencia**.
+
+The terminal view uses **Voluntariado cerrado** when the selection phase and recorded timestamp establish that the window closed. The same conditions apply to **Cobertura realizada**.
+
+The paired capture `coberturas-cobertura-no-realizada-destinatario-pulida.png` shows both clients using these labels for the same revision 11 Delivery case. The substitute's overview correctly reports an empty credits group.
+
+Both clients keep the detail readable with enlarged text and show the absence reason only to administration. The iPhone 17 iOS 26.5 walkthrough verified the marked difference between timed and legacy FIFO volunteering. Android passed 547 unit tests and fifteen focused instrumented checks on API 35, including the administrative label, both volunteer flows, draw, missing or future deadlines, a missing substitute and the two existing coverage result states. Lint reported zero errors.
+
+iOS passed strict SwiftLint on the changed file, 940 fast unit tests and four UI smoke tests. One opt-in integration test was skipped. Both clients used temporary offline fixtures and restored their normal Debug builds.
+
+## Cancelled administrative coverage detail baseline on 28 November
+
+The next review opens the alternative cancelled outcome for the 8 September Delivery as an administrator. Cancelling the revision 9 pending offer clears it and leaves the case at revision 10 with shift revision 1. The verified draw remains attached to this example, so the detail offers **Retomar resolución administrativa**. Resuming can reopen the same case with its existing selection history.
+
+The paired capture `coberturas-solicitud-cancelada.png` shows **Cancelada**, the absent member, administrative phase, past volunteering deadline and original absence reason. The current label still says **El plazo de voluntariado termina**. The green resume button spans the available width on both clients.
+
+The iPhone 17 iOS 26.5 walkthrough and one focused Android API 35 instrumented check read the same offline post-cancellation state. The cancelled case was left untouched. This comparison made no product changes.
+
+## Cancelled administrative coverage detail polish on 28 November
+
+Both clients use **Solicitud cancelada** in the list and detail, followed by the phase, absent member, absence reason for administration and **Voluntariado cerrado** when the recorded cutoff precedes or equals cancellation. A scheduled cutoff later than the cancellation does not appear as a historical closing date.
+
+Where the resume action is available, the detail explains **Al reabrir la solicitud, se conserva el historial de selección.** The centered action and existing confirmation form both read **Reabrir solicitud**.
+
+The paired capture `coberturas-solicitud-cancelada-pulida.png` shows the same revision 10 Delivery case. The action fits on one line in both 196 pt/dp buttons at standard text size.
+
+Both clients keep the action and help reachable with enlarged text. Opening and dismissing **Reabrir solicitud** returns to the cancelled case without submitting the draft. Android passed 547 unit tests and twelve focused instrumented checks on API 35, covering unavailable or read-only cases, member privacy and the cancellation cutoff. Lint reported zero errors.
+
+On iPhone 17 with iOS 26.5, the local walkthrough also verified member privacy, a case without the resume action and a cutoff after cancellation. The changed source passed strict SwiftLint, 940 fast unit tests and four UI smoke tests. One opt-in integration test was skipped. The two temporary fixtures were removed and the normal Debug builds restored.
+
+## Reopen coverage request form baseline on 28 November
+
+The maintainer opened **Reabrir solicitud** on the same cancelled Delivery case at revision 10. Both clients show the generic verification warning and require a reason to enable **Confirmar**. **Volver** dismisses the draft and preserves the cancelled request.
+
+The paired capture `coberturas-reabrir-solicitud-formulario.png` shows the standard empty form. The iOS sheet spans most of the screen, with **Volver** above the title and confirmation as text in the form. Android uses a centered dialogue with an outlined reason field, a filled but disabled confirmation and **Volver** below.
+
+The visual comparison reused the verified iPhone 17 iOS 26.5 capture from the cancelled-detail rehearsal and ran one focused Android API 35 instrumented check. Both used the same local state, returned to the cancelled request and submitted no commands. The review made no product changes.
+
+## Reopen coverage request form polish on 28 November
+
+**Reabrir solicitud** uses the shared Coverage form controls. Both clients display the same title, explain that the selection history will be preserved, and place the compact **Confirmar** below the required reason. iOS uses its Coverage sheet with the leading close icon. Android uses its Coverage dialog with the trailing close icon.
+
+Closing discards the draft. The confirmation follows the existing authorization, revision and reason checks.
+
+The paired capture `coberturas-reabrir-solicitud-formulario-pulido.png` shows the same revision 10 Delivery case with the initial empty reason. All fields fit in the medium iOS sheet. Android uses the same content in the Coverage dialog. Both show a recognizable disabled **Confirmar** button. `coberturas-reabrir-solicitud-lista-para-confirmar.png` shows both confirmations enabled with the same test reason.
+
+Both local walkthroughs checked empty, whitespace-only and valid reasons. The X stays reachable with enlarged text and the keyboard open, and reopening the form after closing it starts with a fresh draft. Android observes the current case while the form is open so a changed revision disables **Confirmar**. Android passed 547 unit tests and eight focused instrumented checks on API 35. Lint reported zero errors.
+
+On iPhone 17 with iOS 26.5, the changed Swift files passed strict SwiftLint, 940 fast unit tests and four UI smoke tests. One opt-in integration test was skipped. Both platforms used local fixtures, submitted no commands and restored their Debug builds.
+
+## Reopened coverage request detail on 28 November
+
+The next review confirms **Reabrir solicitud** using offline data. The same Delivery case moves from cancelled revision 10 to open revision 11, with shift revision 1. The original absence reason, verified draw, selection phase and administrative target remain attached. The reopened case is an open vacancy without an active offer.
+
+The paired capture `coberturas-solicitud-reabierta.png` shows the existing **Vacante abierta** detail in **Resolución administrativa**. The **Plazo previsto de gestión** still reads 5 September at 13:07 Madrid time. Both **Ofrecer cobertura** and **Cancelar solicitud** are visible. The updated status in the same detail reflects the successful reopening.
+
+The iPhone 17 iOS 26.5 walkthrough and one focused Android API 35 instrumented check confirmed once against local repositories and verified the returned case. This comparison did not contact live services and made no product changes.
+
+## Saved draw round provider outage baseline on 28 November
+
+This review covers the saved-round detail after the administrative read-back of a provider outage. The local case remains a revision 7 Delivery vacancy in **Requiere sorteo** with the original participant list and round 42,417,552. The fixture keeps the original phase deadline on 5 September at 13:01 Madrid time and uses the saved-round availability on 4 September at 13:07.
+
+The paired capture `coberturas-incidencia-consultar-ronda.png` shows the saved-round warning and the option to consult the same round again, below the absence details. **Consultar ronda** and **Cancelar solicitud** fit in the standard viewport on both clients. The iPhone 17 iOS 26.5 walkthrough and one focused Android API 35 instrumented check opened the post-outage detail from a synthetic coverage notice. This comparison did not consult the provider or submit a command and made no product changes.
+
+## Unconfirmed absence submission baseline on 28 November
+
+The next paired review submits **Comunicar ausencia** with the same local Delivery assignment. The temporary repository records one attempt and returns an unavailable response without acknowledging the command. The client retains the original command for **Repetir la misma operación**. The result is unknown from the user's perspective.
+
+The paired capture `coberturas-ausencia-sin-confirmar.png` shows the same generic data error and unconfirmed-result warning. iOS groups the messages and the retry button in a card. Android uses red for the error and places the local rehearsal notice between the error and the retry section. Both disable **Comunicar ausencia** while the original command remains pending.
+
+The iPhone 17 iOS 26.5 walkthrough and one focused Android API 35 instrumented check entered the reason, confirmed once in the offline fixture and stopped before retry. This comparison made no product changes or live service calls.
+
+## Unconfirmed coverage submission feedback polish on 28 November
+
+Both clients show **Envío sin confirmar**, **Reintenta para comprobar el resultado de la misma operación.** and a compact centered **Reintentar** in the shared Coverage card style. While the command runs, the clients show progress. While a command remains pending, the blocked **Comunicar ausencia** action is hidden. The generic data error is omitted when it would repeat the unconfirmed state. Specific errors retain their messages.
+
+The action reuses the retained command and its existing validation. The card also covers pending commands and administrative operations in the relevant Coverage detail.
+
+The paired capture `coberturas-ausencia-sin-confirmar-pulida.png` shows the same recovery card after an offline absence submission. Both simulator builds display matching rehearsal text above the card.
+
+Android passed 547 unit tests and eight focused instrumented checks on API 35. At standard and 200% text, the local walk shows progress during submission and the recovery card after the unavailable response. The tests also verify that a successful refresh preserves a pending command, a conflict keeps its specific warning, and retry sends the exact original command to the local repository. Lint reported zero errors.
+
+The iPhone 17 iOS 26.5 walkthrough reached **Reintentar** at the largest accessibility size and verified that a later conflict retains its specific warning alongside the recovery card. The changed files passed strict SwiftLint, 940 fast unit tests including the existing exact-replay check, and four UI smoke tests. One opt-in integration test was skipped. Both local captures stopped before retry and restored the normal Debug builds.
+
+## Coverage acceptance after access rejection on 28 November
+
+The local walkthroughs opened the same pending Delivery offer for 8 September 2027 as its recipient. Confirming **Aceptar cobertura** sent one command to the fixture. The repository returned a definitive 403 before applying the command. The fixture kept the offer pending at revision 9 and the shift at revision 1. Both clients closed the confirmation, cleared the pending command and showed **No se ha podido aceptar la cobertura. Vuelve a entrar para revisar la oferta.**
+
+The paired capture `coberturas-aceptacion-sesion-no-valida.png` shows the warning above the empty rehearsal sign-in fields. iOS groups it in a card with an icon below the rehearsal note. Android displays it as red text above that note. In the normal app, the same Coverage warning is rendered inside the route. The sign-in fields shown here belong to the local rehearsal.
+
+The walks used iPhone 17 with iOS 26.5 and one focused instrumented check on Android API 35. Both used local repositories and stopped at the warning. No live service calls or product changes were made.
+
+## Shared coverage rejection card and centered sign-in on 28 November
+
+Both clients reuse the layout from **Envío sin confirmar** for the first acceptance rejected by the session boundary. The card reads **Cobertura no aceptada** and **Vuelve a entrar para revisar la oferta.** It appears immediately above the local rehearsal sign-in fields, and in the existing Coverage route in the normal app.
+
+The local form uses the compact primary **Entrar** button, centered in both clients. In iOS it sits on the screen surface so its disabled fill can be distinguished from the fields' background. The button becomes available when the existing sign-in conditions are met.
+
+The paired capture `coberturas-aceptacion-sesion-pulida.png` shows the matching warning above the empty rehearsal forms.
+
+Android passed 547 unit tests, eight focused instrumented checks on API 35 and lint with zero errors. The walkthrough verified the notice, the button's disabled and enabled states, and reachability at 200% text. It stopped before signing in and preserved the pending offer in the local repository.
+
+On iPhone 17 with iOS 26.5, the walkthrough verified both button states, and the notice and button remained reachable at AX5. The three changed Swift files passed strict SwiftLint. The fast lane reported 940 passed and one optional test skipped, and all four UI smoke tests passed. The iOS walkthrough also stopped before sign-in and preserved the pending offer in the local fixture.
+
+The width follow-up centers **Entrar** at half the form width. The paired capture `coberturas-entrar-ancho.png` measures 185 of 370 pt on iPhone 17 and 164 of 328 dp on Android API 35, with a 48 pt or dp button at standard text size. The text remains on one line at AX5 and Android 200%. Both Debug builds, strict SwiftLint on the changed iOS file and two focused Android instrumented checks passed.
+
+## Failed joint planning preview baseline on 28 November
+
+The next comparison shows **Ajustes → Planificación de turnos** after a joint preview fails for the 2027 Delivery and Market seasons. Both local fixtures use the same administrative role and terminal Market failure. The planning result carries `insufficient_market_members`, the condition for fewer than three eligible Market members.
+
+The persistent result is **Última solicitud v2: fallida** below **Previsualizar**. The 2027 fields and preview action are available, while preparing a proposal requires a completed preview. The observation includes the cause, but the persistent UI displays only the status. The normal observation flow can also show the same temporary generic failure notice on each platform.
+
+The paired capture is `ajustes-previsualizacion-fallida.png`. The iPhone 17 iOS 26.5 walkthrough opened the normal Settings route with mock authorization and also captured the temporary banner. A focused Android API 35 instrumented check verified the persistent result inside the Settings route. Both walks used isolated data and submitted no planning operations.
+
+## Failed planning preview feedback polish on 28 November
+
+Both clients show **La última previsualización falló** in a Coverage-style feedback card beneath **Previsualizar**. The title identifies the last observed result, which remains visible while a new request is being submitted or before its first status arrives.
+
+The card explains the two known member-count failures. Mercado needs at least three eligible members and Reparto needs at least two. Both messages indicate when to use **Previsualizar** again. A result with no recognized cause gives a generic retry instruction. The treatment applies to a failed preview and preserves the existing observation cycle and the status of other planning stages.
+
+The paired capture `ajustes-previsualizacion-fallida-pulida.png` shows the 2027 Market failure with the seasons and the centered action on both platforms.
+
+Android passed 547 unit tests and nine focused instrumented checks on API 35. The checks covered the Market card at standard and 200% text, the Delivery and generic messages, status and sync priority, and the existing Coverage cards. Debug and lint passed with zero lint errors.
+
+On iPhone 17 with iOS 26.5, the walkthrough checked Mercado, Reparto, an unknown code and the processing status. With AX5 text, scrolling reaches the full card and its action. The word `previsualización` wraps across lines at that size. Debug and strict SwiftLint passed. The fast lane reported 940 passed and one optional test skipped. All four UI smoke tests passed. Both platform walkthroughs used local fixtures and submitted no planning requests.
+
+## Joint planning preview in progress baseline on 28 November
+
+This comparison covers **Ajustes → Planificación de turnos** while the joint preview for Reparto 2027 and Mercado 2027 is being calculated. Both clients place **Última solicitud v2: procesándose** below the centered **Previsualizar** action. The status is textual. Both fields and the preview action remain enabled with valid years. The proposal action appears after a completed preview.
+
+The queued state reads **Última solicitud v2: en cola**. Both observed states follow acceptance of the request for processing. The separate submission feedback covers the local operation that sends the request.
+
+The paired capture is `ajustes-previsualizacion-en-curso.png`. The iPhone 17 iOS 26.5 walkthrough observed the same local request transition from queued to processing. The focused Android API 35 instrumented check exercised both statuses with matching seasons. Both used isolated fixture data and did not submit planning requests.
+
+## Joint planning preview in progress polish on 28 November
+
+Both clients show **Previsualización en curso** in the feedback card below **Previsualizar**. The description identifies whether the request is queued or the Reparto and Mercado shifts are being calculated. The form keeps both years visible. The preview button is disabled from submission through the terminal status of the known preview.
+
+The client keeps following an acknowledged or observed preview by its request ID. A missing interim observation does not enable the button. A terminal result for that preview restores access when the years are valid. A new preview cannot be confirmed from a stale dialog during the calculation. Previous proposal controls are hidden while the new preview is active.
+
+The paired capture `ajustes-previsualizacion-en-curso-pulida.png` shows the calculating card and disabled **Previsualizar** control with 2027 in both season fields.
+
+Android passed 549 unit tests and eight focused instrumented checks on API 35. The checks covered missing observations before and during calculation, matching success and failure, context changes, stale confirmation, and the queued and calculating cards. The calculating card and disabled action were verified at standard and 200% text. Debug and lint passed, with zero lint errors.
+
+On iPhone 17 with iOS 26.5, the walkthrough checked the queue and calculation cards, closure of a stale confirmation, and return of the action after failure. At AX5 the complete message can be read by scrolling and `Previsualización` breaks across two lines. Debug and strict SwiftLint passed. The fast lane reported 943 passed and one optional test skipped, and all four UI smoke tests passed. Both clients used local fixtures and submitted no planning requests during the visual walkthrough.
+
+## Board refresh after simulated planning activation baseline on 28 November
+
+This comparison opens **Ajustes → Planificación de turnos** with a completed local activation result while the client refreshes its copy of the shifts board. The 2027 example contains one Reparto shift and one Mercado shift, with four assignments. The result includes the linked candidate artifact, as a completed activation does in the regular observation flow.
+
+Both clients show that activation is complete and shifts are being updated. The status appears as text below **Previsualizar**, above the shift counts and **Propuesta preparada**. **Previsualizar** remains available with valid years. After the refresh ends, the status reverts to **Última solicitud v2: completada** with the same counts and candidate.
+
+The paired capture is `ajustes-turnos-actualizando.png`. The iPhone 17 iOS 26.5 walkthrough opened Settings through the normal mock-auth route. A temporary repository returned the completed result and candidate, suspended the subsequent read of the board, then released it to verify the terminal display. A focused Android API 35 instrumented check exercised the before and after UI flags and verified that the complete candidate remained reachable by scrolling. Both used local data and submitted no planning operations.
+
+## Board refresh feedback polish on 28 November
+
+Both clients put **Actualizando turnos** in the shared feedback-card style below **Previsualizar**. The message explains that activation has finished and its changes will appear on the board. The shift counts and proposal remain below the card.
+
+The board refresh owns the temporary planning block. An intervening change to the latest request does not leave the action blocked after the read ends. A previous refresh cannot finish a newer one. A planning confirmation opened before the refresh is dismissed, and the submit path also checks the block.
+
+The paired capture `ajustes-turnos-actualizando-pulida.png` shows the shared card, the disabled action and the same counts and proposal.
+
+Android passed 551 unit tests and four focused instrumented checks on API 35. The checks covered replacement reads, load failure, temporary absence of an observation, stale confirmations, the preview regression, and both standard and 200% text. Debug and lint passed with zero lint errors.
+
+On iPhone 17 with iOS 26.5, the walkthrough verified the closed stale confirmation, disabled preview, complete card at AX5 and reopened preview after releasing the local board read. The fast lane reported 944 passed and one optional test skipped, including the new ownership test with and without a replacement read. All four UI smoke tests and strict SwiftLint passed. Both visual walkthroughs used local data and submitted no planning requests.
+
+## Planning activation result after the board refresh baseline on 28 November
+
+The paired capture `ajustes-turnos-actualizados.png` shows **Planificación de turnos** after the board read ends in the same isolated 2027 activation example. Both clients display **Última solicitud v2: completada**, enable **Previsualizar**, and show **Propuesta preparada** with two shifts and four assignments.
+
+The comparison uses the terminal captures from the verified board-refresh walkthrough on iPhone 17 with iOS 26.5 and the focused Android API 35 instrumented check. The completed status reflects the simulated activation observation. The screenshot review used local data.
+
+## Completed board update feedback polish on 28 November
+
+Both clients show **Turnos actualizados** and **Ya puedes consultar los turnos en el tablón.** in the feedback card below **Previsualizar** once the client publishes a successful board read associated with that activation. The count and proposal remain below the message.
+
+Between refresh attempts, a completed activation with a pending board read shows **Activación completada** and **La actualización del tablón está pendiente.** A later successful read can confirm it for the same activation. The card follows the existing session and feed ownership so an older read cannot certify a different activation.
+
+The paired capture `ajustes-turnos-actualizados-pulida.png` shows the confirmed card for the two-turn 2027 example. The local read publishes both shifts before the card is displayed.
+
+Android passed 554 unit tests and four focused instrumented checks on API 35. The checks covered failed and retried reads, supersession, session changes, and the pending card when a different activation is confirmed. The success card was verified at standard and 200% text. Debug and lint passed with zero lint errors.
+
+On iPhone 17 with iOS 26.5, the local walkthrough verified the transition to success, the complete card at AX5, and the available preview action without sending a new request. The fast lane reported 947 passed and one optional test skipped. The tests covered incomplete reads, successful retry, replacement by a different activation and reopening the same activation after sign-in. All four UI smoke tests and strict SwiftLint passed.
+
+## Empty Coverage overview from Shifts baseline on 28 November
+
+The empty **Coberturas de turnos** comparison starts in **Turnos** with the same admitted ordinary member and one writable Delivery assignment on 8 September 2027. The overview contains no requests, notices, credits or reserve entries. Both screens show one header with a leading back control and trailing refresh action.
+
+**Comunicar ausencia** remains available because the member has a shift they can report. **Solicitudes de cobertura** and **Avisos de cobertura** explain the empty lists. The existing **Créditos** and **Reservas** cards describe the member's empty balances.
+
+The paired capture is `coberturas-vacias.png`. iOS presents the request and notice messages inside filled rows, while Android presents them as separate text. Android's normal shell and list each add horizontal padding. Both layouts include all four empty messages in the standard viewport.
+
+The iPhone 17 iOS 26.5 walkthrough opened the normal app route with a mock member. A focused Android API 35 test used the production Turnos screen, shell header and Coverage screen in a local navigation harness. Both checked opening Coverage, refreshing the empty result, opening and dismissing the absence form, and returning to Turnos. Both used isolated data and submitted no coverage commands.
+
+## Empty Coverage cards and header spacing polish on 28 November
+
+The normal iOS Coverage overview uses a smaller top scroll margin. On iPhone 17, the distance from the title frame to the painted **Comunicar ausencia** button changed from 62 to 35 pt, with the same 48 pt painted button height.
+
+Both clients place the empty request and notice messages in secondary surface cards with the existing 16 pt/dp internal spacing and 14 pt/dp corner radius. The original section titles remain headings and the messages remain static text.
+
+The paired capture `coberturas-vacias-pulida.png` shows the nearer iOS action and both card pairs. The empty iOS rows inset their cards inside the native grouped list to preserve the intended corner shape.
+
+On Android API 35, 554 unit tests and six focused instrumented checks passed. The checks covered both standard and 200% text, populated lists, the existing authenticated Coverage paths and the empty overview controls. Debug and lint passed with zero lint errors.
+
+On iPhone 17 with iOS 26.5, the Debug build, strict SwiftLint and focused native walkthrough passed. Both cards are readable by scrolling at AX5. The standard walkthrough verified refresh, opening and closing the absence form, and returning to Turnos with zero submitted commands. This iOS change is confined to presentation and used focused visual and interaction checks.
+
+## Coverage notice from the normal overview baseline on 28 November
+
+The paired capture `coberturas-aviso-cobertura.png` shows the normal **Coberturas de turnos** overview with a pending offer for Marta. Both clients show **Consultar cobertura actualizada** and the send time, 1 September 2027 at 13:00 Madrid time. iOS uses a compact grouped-list row with green action text. Android uses a padded Coverage card with the stronger heading style.
+
+The iPhone 17 walkthrough on iOS 26.5 opened the normal Turnos route with a mock member. One focused instrumented test on Android API 35 used the production Turnos route, shell header and Coverage screen in a local harness. In both, tapping the notice opened the pending offer for Beatriz's 8 September Delivery. Returning showed the same pending offer in the overview. Both checks used isolated data and submitted zero coverage commands.
+
+## Compact pending offer notice on 28 November
+
+Both Coverage overviews use the existing compact card style for notices, with the secondary surface, 14 pt/dp corners, body text and a quieter send date. The paired capture `coberturas-aviso-cobertura-pulido.png` shows **Ver oferta** for the pending Delivery offer to Marta.
+
+The authenticated read adds the deadline only to the notice released for the current offer. It matches the member and offer's exact operation using the inbox and cases in the same read. Both apps use **Consultar cobertura actualizada** for an expired offer, a previous offer or an older response without the deadline. Opening the card continues to resolve the current case through the delivered notice.
+
+Functions build and lint passed. The Auth and Firestore app suite passed 56 tests with one optional draw test skipped. Focused coverage checks distinguish the recipient, an accepted offer, the exact expiry, a new offer to the same recipient and a mismatched event ID.
+
+The Android API 35 walkthrough opened the matching case and returned to the pending notice at standard and 200% system text. The title switched at expiry while the screen remained open. Debug, 555 unit tests and six focused instrumented checks passed. Android lint reported zero errors.
+
+The iPhone 17 walkthrough on iOS 26.5 opened and returned from the pending offer at standard text. The card exposed one accessibility button with the title and date. The fast lane passed 948 tests with one optional Sheets test skipped. All four UI smoke tests and strict SwiftLint passed.
+
+### Opening the notice for a completed coverage
+
+The paired captures in `aviso-cobertura-realizada.html` follow **Turnos → Coberturas → Avisos de cobertura** as Marta Miembro. In both apps, the notice dated 9 September 2027 at 09:30 is labeled **Consultar cobertura actualizada**. Tapping the notice opens the 8 September Delivery shift with **Cobertura realizada**, Marta under **Socio que cubre**, and Ana Socia under **Socio ausente**. The detail also shows **Voluntariado cerrado** with the cutoff date and time. The overview shows Marta's pending Delivery credit.
+
+Verified with matching local data on iPhone 17 (iOS 26.5) and Android API 35. Each walkthrough read the matching notice once and attempted zero writes.
+
+### Failure when opening a coverage notice
+
+`aviso-cobertura-fallo.html` compares a failed first attempt to open **Consultar cobertura actualizada** for Marta. Both clients hide the Coverage list and show **No se pudieron actualizar los datos. Inténtalo de nuevo.** iOS places the message in a green card. Android uses red inline text. The toolbar's refresh action remains available on both clients. Refreshing restores the list, and tapping the same notice again opens the **Cobertura realizada** detail.
+
+The iPhone 17 (iOS 26.5) and Android API 35 walkthroughs used matching local data. Each exercised two overview reads and two notice reads with zero writes. This visual review changed no app code.
+
+#### Error dialog for opening a notice from the list
+
+`aviso-cobertura-dialogo.html` shows the result when a notice fails to open from **Avisos de cobertura**. Both clients keep the list visible and show the Regüerta error dialog **No se pudo abrir el aviso de cobertura**, with **Inténtalo de nuevo.** and **Cerrar**. The notice stays in the list while its detail loads. Closing the dialog makes the same notice available to tap again. The saved list belongs to the current session, and losing access clears it.
+
+On iPhone 17 (iOS 26.5) and Android API 35, the focused normal-shell walkthrough held and then rejected the first notice read, showed the dialog, closed it, and opened **Cobertura realizada** by tapping the same notice again. Each made one overview read, two notice reads and zero writes.
+
+iOS passed the fast-unit lane with 1,075 tests passed and one opt-in test skipped, all four UI smoke tests, and strict SwiftLint on the touched Swift files.
+
+Android passed 683 unit tests and `lintDebug`. The API 35 connected suite passed on retry with 37 tests passed and five skipped after a timeout in the existing coverage administration journey.
+
+### A pending offer and a completed coverage notice together
+
+`dos-avisos-cobertura.html` compares **Avisos de cobertura** for Marta from the normal Shifts route. Both notices fit together on screen after scrolling. **Ver oferta** (9 September 2027 at 09:45) opens the 11 September Market shift **Pendiente de respuesta**, with the response deadline at 13:00 on 9 September. **Consultar cobertura actualizada** (09:30) opens the 8 September Delivery shift **Cobertura realizada**.
+
+The paired iPhone 17 (iOS 26.5) and Android API 35 walkthroughs tapped each notice once with matching local data and made zero writes. Android read each notice once. iOS made an extra read of the last opened notice on each return to the list. Both made three overview reads. The visual review changed no app code.
+
+#### Refreshing only the list when returning from a notice
+
+iOS prepares Coverage once per visit. Returning from a case detail reloads the overview through the existing navigation path observer. Walking through both notices on iPhone 17 (iOS 26.5) recorded two notice reads, one per tap, and three overview reads, one on entry and one on each return. The local walkthrough made zero writes and matches the Android result above.
+
+The separate simulator check refreshed an open detail and read that notice once more. Returning and then leaving and reopening Coverage each read only the overview.
+
+iOS passed 1,077 fast-unit tests with one opt-in test skipped, all four UI smoke tests, and strict SwiftLint on the touched Swift files.
+
+### Refreshing a notice after the offer was accepted elsewhere
+
+`cobertura-aceptada-al-actualizar.html` compares the detail for Marta's 11 September 2027 Market offer. It opens from **Ver oferta** as **Pendiente de respuesta**. Pressing the refresh icon in the detail reads the same notice and shows **Cobertura aceptada**, with Marta under **Socio que cubre** and Beatriz Socia under **Socio ausente**. The response actions and offer deadline disappear on both clients.
+
+The paired iPhone 17 (iOS 26.5) and Android API 35 walkthroughs used matching local data to represent acceptance on another device. Each made one overview read and two reads of the same notice, with zero writes. The notice kept its reference to case revision 2 and the refreshed case was at revision 3 with shift revision 2. This visual review changed no app code.
+
+#### Failure while refreshing an open coverage detail
+
+`cobertura-fallo-actualizar-detalle.html` compares a failed refresh inside Marta's open Market detail. Both clients remove the case card and offer actions and show **No se pudieron actualizar los datos. Inténtalo de nuevo.** iOS puts the message in a green card. Android displays it as red text. The refresh icon stays available in the detail header. Pressing it again shows the same Market shift as **Cobertura aceptada**, with Marta under **Socio que cubre**.
+
+The paired iPhone 17 (iOS 26.5) and Android API 35 walkthroughs made one overview read and three reads of the same notice, with one simulated failure and zero writes. This visual review changed no app code.
+
+#### Keeping a coverage detail visible after a failed refresh
+
+`dialogo-actualizar-cobertura.html` compares a recoverable failure while refreshing a Coverage detail. Both clients keep the card visible and show **No se pudo actualizar la cobertura** in the Regüerta error dialog, with **Inténtalo de nuevo.** and **Cerrar**. Closing the dialog enables the toolbar refresh again. The actions on the older card remain disabled until a successful read. A loss of access clears the card.
+
+The focused normal-shell walkthroughs on iPhone 17 (iOS 26.5) and Android API 35 closed the dialog, confirmed the offer actions were disabled, and refreshed the same Market detail successfully. Each made one overview read, three reads of the same notice and zero writes.
+
+iOS passed 1,081 fast-unit tests with one opt-in test skipped, all four UI smoke tests, and strict SwiftLint on the touched Swift files.
+
+Android passed 688 unit tests and `lintDebug`. The API 35 connected suite passed on retry with 37 tests passed and five skipped after a timeout in an administrative journey.
+
+#### Refreshing an open coverage detail after access is withdrawn
+
+`coberturas-acceso-retirado.html` compares the result of withdrawing Coverage access while Marta's Market detail is open. Both apps clear the card and the response actions when the member taps **Actualizar**. iOS returns to the Coverage overview and shows **Tu sesión o tus permisos han cambiado. Vuelve a entrar.** in a green card, with refresh disabled. Android stays on the detail route and shows **Las coberturas de turnos aún no están disponibles.** in red, with refresh enabled.
+
+The paired iPhone 17 (iOS 26.5) and Android API 35 walkthroughs used local read failures corresponding to the same explicit Coverage denial. Each made one overview read and two reads of the same notice, with zero write attempts. This visual review changed no app code.
+
+##### Shared card when Coverage access is withdrawn
+
+`coberturas-tarjeta-acceso-retirado.html` shows the green card **Ya no tienes acceso a Coberturas** after explicit denial while refreshing an open detail. Both clients remove the inaccessible detail, disable **Actualizar**, and return directly to Shifts with **Volver**.
+
+The focused iPhone 17 (iOS 26.5) and Android API 35 walkthroughs verified the disabled toolbar action and the return to Shifts. Each made one overview read and two reads of the same notice, with zero writes. Android also verified system Back and a fresh overview after access was restored in the fixture.
+
+iOS passed 1,082 fast-unit tests with one opt-in test skipped, all four UI smoke tests, and strict SwiftLint on the touched Swift files.
+
+Android passed 689 unit tests and `lintDebug`. The API 35 connected suite passed with 37 tests passed and five skipped. Both focused native checks passed.
+
+## Change delivery day from Settings baseline on 28 November
+
+The maintainer approved the pending offer notice and moved to **Ajustes → Administradores → Calendario de reparto → Cambiar día de reparto**. The paired capture `cambiar-dia-reparto.png` uses one future Delivery assignment on Wednesday 8 September 2027 in Madrid and a draft selection of Thursday 9 September. Both selectors continue to display the scheduled date in week `2027-W36` while the day control shows **Jueves**. **Guardar** becomes available after changing the day.
+
+iOS uses a translucent sheet with a native wheel and a leading close control. Android uses a tinted bottom sheet with a labeled dropdown and a trailing close control. Both use arrow buttons to change the day. The iOS walkthrough stopped at **Viernes** and the Android test reached **Sábado** with **Guardar** enabled. Tuesday, Thursday and Friday are the valid exception days in the [calendar command contract](../hu-082-continuous-seasonal-shift-rotation/spec.md).
+
+The iPhone 17 walkthrough on iOS 26.5 used the standard Settings route with mock sign-in. The Android API 35 instrumented check used the production Settings route and shell header in a local harness. Closing with the X and reopening restored **Miércoles** with **Guardar** disabled. Both rehearsals recorded zero write attempts.
+
+## Delivery calendar editor polish on 28 November
+
+The iOS editor places **Guardar** in the top-right toolbar as a checkmark with its accessible label and an in-progress indicator. The compact week field and option rows use Cabin Sketch. The selector opens next to the field at standard text and opens a scrollable sheet with a close control at accessibility sizes. The paired capture `cambiar-dia-reparto-pulido.png` shows Thursday selected for week `2027-W36`.
+
+The Android sheet uses the primary Regüerta surface in both appearances. In the light-mode capture, the sheet changed from `#F7F2FA` to the theme's `#F2F8E1`. The API 35 instrumented check selected Thursday, closed the sheet and reopened it on Wednesday with zero write attempts. Debug and 555 unit tests passed. Android lint reported zero errors.
+
+The iPhone 17 walkthrough on iOS 26.5 checked the two-week selector at standard and the largest accessibility text size. Selecting the current week kept the draft, changing week initialized its day and closing restored Wednesday with zero write attempts. In a separate local test the checkmark displayed progress and issued one simulated request for Thursday 9 September in Madrid. The test repository recorded the request without persisting the override. The fast lane passed 948 tests with one optional Sheets test skipped. All four UI smoke tests and strict SwiftLint passed.
+
+## Native iOS delivery week wheel on 28 November
+
+The maintainer chose the original iOS week wheel. Both the selected week and the neighboring rows use the existing Cabin Sketch body font. The wheel uses the original 180 pt height at standard text. At accessibility sizes a native UIKit wheel measures the wrapped labels and grows its rows. The checkmark still saves from the top-right toolbar. The paired capture `cambiar-dia-reparto-rueda.png` reuses the accepted Android capture.
+
+The iPhone 17 walkthrough on iOS 26.5 moved between the 8 and 15 September weeks at standard and the largest accessibility text size. The dates remained readable and the rows fit in light and dark appearance. Touching the current week kept the day draft. Closing with the X and reopening restored Wednesday without a write attempt. The simulator accessibility inspector could not enumerate the wheel, so selection and readability were verified by gesture and screenshot. The final fast lane passed 948 tests with one optional Sheets test skipped. All four UI smoke tests and strict SwiftLint passed.
+
+## Initial loading state when entering Coverage
+
+`coberturas-carga-inicial.html` follows Marta from **Turnos** into **Coberturas de turnos** while its first overview read is outstanding. iOS shows **Cargando coberturas…** and a progress indicator inside a green card. Android shows a standalone circular indicator below the heading. **Volver** remains available and **Actualizar** is disabled on both clients while the read is outstanding.
+
+On iPhone 17 (iOS 26.5) and Android API 35, the same local overview appeared automatically when the read completed. Reparto was marked **Cobertura realizada**, Mercado was **Pendiente de respuesta**, and the loading indicator disappeared. Each walkthrough made one overview read, opened zero notices and attempted zero writes. This visual review changed no app code.
+
+### Centered loading card in Coverage
+
+`coberturas-carga-centrada.html` compares the green loading card on both clients. The native indicator is centered above **Cargando coberturas…**. The card applies when reading the overview without a previously loaded snapshot or a pending command. Each client exposes one accessible loading label.
+
+The focused iPhone 17 (iOS 26.5) and Android API 35 walkthroughs verified centering and readability at standard text size, with iOS AX5 and Android 200% covering the enlarged layout. **Volver** was available, **Actualizar** was disabled during the read, and the same overview appeared without interaction. Each walkthrough made one overview read, opened zero notices and attempted zero writes.
+
+iOS passed 1,082 fast-unit tests with one opt-in test skipped, all four UI smoke tests, and strict SwiftLint on the touched Swift files.
+
+Android passed 690 unit tests and `lintDebug`. The API 35 connected suite passed with 37 tests passed and five skipped.
+
+## Initial Coverage load failure baseline on 28 November
+
+The paired capture `coberturas-error-carga.png` starts in **Turnos → Coberturas de turnos** with the same admitted member. The first overview read is unavailable. Both clients show **No se pudieron actualizar los datos. Inténtalo de nuevo.** iOS presents the message in a secondary-surface row. Android presents it directly on the screen in the error color. **Comunicar ausencia** is disabled and the toolbar's **Actualizar** action is available.
+
+On iPhone 17 with iOS 26.5, the normal route used mock sign-in. On Android API 35, a focused instrumented test mounted the production Turnos route, shell header and Coverage screen. **Actualizar** read the overview again, removed the error and enabled **Comunicar ausencia** for the same writable 8 September Delivery assignment. Both rehearsals returned to **Turnos** with two reads and zero submitted commands.
+
+## Shared Coverage read failure card on 28 November
+
+Both clients show **No se pudieron cargar las coberturas** and a compact centered **Reintentar** in the Coverage feedback card. The card is specific to a recoverable overview read for the admitted member. The retry uses the overview query. **Actualizar** remains available in the toolbar. The **Comunicar ausencia** action returns with the data and is enabled only when a writable shift is available.
+
+The paired capture is `coberturas-error-carga-pulida.png`. The painted card measures about 133 pt/dp on both standard-size simulators. A failed notification read, session rejection and an uncertain submission retain their separate feedback.
+
+Both clients recovered the same Delivery overview through the centered button with two reads and zero submitted commands. The card and retry were reachable at the largest iOS accessibility text size and 200% on Android. Android passed six focused instrumented checks, 555 unit tests and lint with zero errors. The instrumented regression also used the toolbar and checked the distinct notification failure and closed admission states.
+
+The iPhone 17 walkthrough on iOS 26.5 also used the toolbar after recovery and returned to Turnos with zero submitted commands. The final fast lane passed 949 tests with one optional Sheets test skipped, including the distinction between failed overview and notification reads. All four UI smoke tests and strict SwiftLint passed.
+
+## Coverage load error layout follow-up on 28 November
+
+The initial load error heading sits directly on the screen surface in both apps. **Reintentar** is centered and occupies half the screen width. On Android API 35, the button measured 180 dp in a 360 dp viewport at standard and 200% text. Debug and lint passed with zero lint errors. Three focused instrumented checks covered retry, recovery and the separate notification failure.
+
+On iPhone 17 with iOS 26.5, the button measured 201 pt in the 402 pt viewport at standard and the largest accessibility text size. The background fill measured 603 of 1206 px in both captures. The label wrapped at the largest size. The local walkthrough recovered the overview, refreshed again and returned to Turnos with zero submitted commands. Debug and strict SwiftLint passed. Both platforms used focused validation for this visual follow-up. The paired capture is `coberturas-error-carga-sin-recuadro.png`.
+
+## Coverage load error spacing and alignment on 28 November
+
+Both apps use the shared larger spacing between the load error heading and **Reintentar**. On Android API 35, the compact layout measured 22.5 dp between their frames. The paired capture is `coberturas-error-carga-espacio.png`.
+
+On iPhone 17 with iOS 26.5, the heading starts 32 pt from the viewport edge, down from 48 pt. The gap between the heading and button increased from 8 to 24 pt. The heading fits on one line at standard text. The button measured half the viewport on both simulators at standard and enlarged text. Focused checks verified recovery and return to Turnos with zero submitted commands. iOS Debug and SwiftLint passed. Android Debug, lint and two instrumented checks passed. This follow-up used focused validation for spacing and alignment.
+
+## Delivery board with a calendar exception on 28 November
+
+The maintainer approved the Coverage error spacing and moved to the **Turnos → Reparto** board with a calendar exception already present in the local data. The fixture moves Marta's Wednesday 8 September 2027 assignment in `2027-W36` to Thursday 9 September in Madrid. Pablo's Wednesday 15 September assignment in `2027-W37` uses its regular date.
+
+Both clients show **Responsable: 09 sept 2027** in Marta's summary and **Jue 9 sept** as the highlighted next delivery in the board. The second row shows **Mié 15 sept**. The paired capture `tablon-reparto-dia-cambiado.png` shows both rows in the initial viewport.
+
+On iPhone 17 with iOS 26.5, the normal route used mock sign-in. A focused Android API 35 instrumented test used the production Turnos route, shell header and swap form with the same local data. Both opened **Solicitar cambio** from the first row, verified the effective date and returned to Turnos with zero writes.
+
+## Personal shifts pending with a populated board on 28 November
+
+The maintainer approved the changed delivery day in the paired board. The next capture `turnos-sin-asignacion.png` opens **Turnos** as Marta with no personal assignment. The summary shows **Pendiente de asignación** for Delivery support, Delivery lead and Market. The Delivery board still shows Ana's Thursday 9 September and Pablo's Wednesday 15 September assignments in the initial viewport. The fixtures used the same dates and calendar exception as the previous comparison.
+
+The normal iPhone 17 route on iOS 26.5 used mock sign-in. The focused API 35 instrumented check used the production header and Turnos route. Both switched to the empty **Mercado** segment and back to verify the Delivery rows and pending summary. The local rehearsals submitted no operations.
+
+## Cancelled shift-swap history on 28 November
+
+The maintainer accepted the pending personal assignments view. The next paired capture `turnos-cambio-cancelado.png` shows **Turnos → Solicitudes de cambio → Actividad reciente** after a local swap request is already cancelled. Both clients show the 8 September 2027 date, Marta as requester, **Motivo: Compromiso personal** and **Cancelada**. The compact iOS record fits its contents. The Android record fills the available card width.
+
+Marta remains responsible for the Wednesday 8 September Delivery shift. Both clients can still offer **Solicitar cambio** on that board row. The normal iPhone 17 route on iOS 26.5 used mock sign-in. The focused Android API 35 instrumented test mounted the production header and Turnos route. Both rehearsals used the saved local terminal state and submitted zero commands.
+
+## Cancelled shift-swap card polish on 28 November
+
+The iOS history card fills the content width of **Solicitudes de cambio**. On iPhone 17 with iOS 26.5 its rendered width grew from 203 to 338 pt. Android uses the same secondary surface as iOS for the history card. The light captures match at `#DDE5C0`. The Android dark capture uses `#1A2B1B`, matching the iOS asset.
+
+The paired capture is `turnos-cambio-cancelado-pulido.png`. The local checks retained the cancelled history entry and the original Wednesday 8 September Delivery assignment with zero submitted commands. Android Debug, lint and two focused instrumented checks passed. iOS Debug and strict SwiftLint passed. Validation was focused on this visual change.
+
+### Rejected cancellation of an open shift swap
+
+`turnos-cancelacion-rechazada.html` compares a permission rejection when Marta taps **Cancelar** on her open 8 September 2027 Delivery swap. iOS shows **Ya no tienes permiso para cambiar este turno.** in a dismissible bottom banner. Android shows **No se pudo actualizar el cambio de turno. Inténtalo de nuevo.** in a bottom snackbar. The request keeps **Enviada a 1 socio. Esperando respuesta.** and **Cancelar** remains available after the message clears.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs each issued one simulated cancellation attempt, rejected before writing. There was no automatic retry and no change to the request or assignments. Validation was limited to the two native walkthroughs because no app code changed. Both temporary fixtures were removed.
+
+#### Shared error dialog after a rejected cancellation
+
+`turnos-cancelacion-dialogo.html` shows **No se pudo cancelar la solicitud de cambio** with **Cerrar** in the Regüerta error dialog on both apps. The same 8 September 2027 Delivery request remains visible in **Tus solicitudes** with **Cancelar** enabled after dismissal. The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs used a local permission rejection. Closing the dialog issued no command or read. The fixture changed no request or assignment.
+
+Both walkthroughs also verified the complete title and dismissal at enlarged text (iOS AX5 and Android 200%). The iOS fast-unit lane passed 1,092 tests with one skip, all four UI smoke tests passed, and focused SwiftLint passed. Android passed 700 unit tests, lint, and 37 connected tests with five skips. The temporary fixtures were removed.
+
+### Successful cancellation from the open shift-swap card
+
+`turnos-cancelacion-confirmada.html` compares the result of tapping **Cancelar** on Marta's open 8 September 2027 Delivery request. Both clients stay on **Turnos**, remove **Tus solicitudes**, and show a single entry marked **Cancelada** in **Actividad reciente** with the same requester and reason. The history entry is the visible confirmation. Marta retains her original assignment and can select **Solicitar cambio** again on that date.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs sent one simulated cancellation each. The same request returned as cancelled on the automatic read-back and both Delivery assignments stayed the same. No remote writes occurred. Validation used the native walkthroughs and `git diff --check` because app code was unchanged. The temporary fixtures were removed.
+
+### Open shift-swap cancellation awaiting a response
+
+`turnos-cancelacion-en-curso.html` compares Marta's 8 September 2027 Delivery request while a local cancellation response is held. Both clients keep the request open and continue to display **Enviada a 1 socio. Esperando respuesta.**. iOS presents **Cancelar** as disabled. Android keeps the usual enabled control and rejects the second tap in the model. The same card is the only feedback during the wait.
+
+A second tap produced no additional request on the iPhone 17 with iOS 26.5 or the Android API 35 emulator. Once released, the simulated response produced one cancellation, a read-back and one **Cancelada** entry in **Actividad reciente**. Both assignments were preserved. The walkthroughs used temporary local fixtures and recorded zero remote writes. Validation was limited to the native walkthroughs and `git diff --check` because app code was unchanged.
+
+#### Disabled Cancelando button on both platforms
+
+`turnos-cancelando.html` compares the same open request with **Cancelando…** in the disabled button on both clients. The accessible name describes the cancellation in progress and includes the shift date. The label belongs to the exact request being cancelled. Other outgoing cards keep **Cancelar** while the existing mutation guard blocks further actions.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs verified the whole label at standard and enlarged text sizes. A second tap produced no additional cancellation. Confirming the simulated result produced one entry in **Actividad reciente**. Android also verified that a refresh of the same session preserves the disabled button and that dismissing the rejection dialog restores **Cancelar** on the open request. The iOS rejection regression covers the same return to the open request. The walkthroughs recorded zero remote writes, and the temporary fixtures were removed.
+
+iOS fast-unit passed 1,092 tests with one skip and UI smoke passed all four checks. The final accessibility spacing adjustment passed focused SwiftLint, a new Debug build and the AX5 walkthrough. Android passed 701 unit tests, lint, and 37 connected tests with five skips.
+
+#### Existing button fills for the outgoing request
+
+`turnos-cancelar-fondos.html` compares **Cancelar** with the established outlined secondary button fill and **Cancelando…** with the neutral disabled fill from **Solo consulta** and the sold-out **Añadir** action. The disabled fill is applied to the outgoing request button on both platforms. Local walkthroughs on iPhone 17 with iOS 26.5 and Android API 35 checked the two states in light and dark appearance and verified that repeated taps during submission produce one simulated cancellation in total. The temporary fixtures were removed.
+
+Both Debug builds passed, along with focused SwiftLint, Android lint and the native walkthroughs. The full suites were skipped under the minimal change policy because the change only applies an existing fill.
+
+### Shift-swap cancellation confirmed before a failed refresh
+
+`turnos-cancelacion-fallo-recarga.html` compares a confirmed cancellation of Marta's 8 September 2027 Delivery swap whose follow-up request read fails. Both apps retain **Mis próximos turnos** and the existing 8 and 15 September assignments. The board card shows **No se pudieron actualizar los turnos**, **Se muestran los últimos turnos cargados** and **Reintentar**. Both also show the temporary general update notice. iOS presents it after its first failed read, and Android presents it after the automatic retry also fails.
+
+The accepted cancellation removes the open request and its **Cancelar** button. **Actividad reciente** shows the cancelled entry after the list is read successfully. While the read is unresolved, Android offers **Solicitar cambio** on the original turn and iOS hides it. In both clients a tap on **Reintentar** only reads the board and requests. The same request then appears once as **Cancelada**, with the original assignments preserved.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs used a local cancellation receipt, a successful shift read and a temporary request-read failure. Each sent one simulated cancellation and produced one local effect with zero remote writes. Fixtures were removed. The native walkthroughs and `git diff --check` passed. Full suites were skipped for this comparison because app code was unchanged.
+
+#### Cancellation confirmed in the refresh card
+
+`turnos-cancelacion-lista-pendiente.html` compares the green card with **Solicitud cancelada**, **No se pudo actualizar la lista** and centered **Reintentar**. The card presents the result and read failure on both platforms. It uses the acknowledged cancellation and remains available through another failed read or an older response until the cancelled request appears in **Actividad reciente**. Previously loaded assignments remain visible.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs verified the card and the recovered history. Both recorded one simulated cancellation and zero remote writes. Repeated reads kept the same card after failure and returned one **Cancelada** entry on recovery. The temporary fixtures were removed.
+
+iOS passed focused SwiftLint, 1,093 fast-unit tests with one skip and all four UI smoke tests. Android passed 702 unit tests, lint, and 37 connected tests with five skips. The Android walkthrough also passed at 200% text. The iOS walkthrough verified standard text and did not verify the settled card at AX5.
+
+### Stored shift-swap cancellation with a lost response
+
+`turnos-cancelacion-sin-respuesta.html` compares a local cancellation of Marta's 8 September 2027 Delivery swap whose response is lost after the request is stored. iOS makes an automatic read and shows one **Cancelada** entry in **Actividad reciente** alongside the temporary service-unavailable notice. Closing the notice leaves that history entry visible. Android shows **No se pudo actualizar el cambio de turno. Inténtalo de nuevo.** and leaves **Cancelar** available on the earlier open card. Returning to **Turnos** reads the current state and shows one **Cancelada** entry for the same request.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs each issued one simulated cancellation and produced one local effect without a command acknowledgement. Both retained the 8 and 15 September assignments. The fixtures recorded zero remote writes and were removed. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the comparison changed no app code.
+
+#### Shared dialog for a cancellation without confirmation
+
+`turnos-cancelacion-sin-confirmar-dialogo.html` compares the Regüerta dialog **No se pudo confirmar la cancelación** with **Comprueba el estado de la solicitud.**, **Cerrar** and **Comprobar**. The notice belongs to the Turnos visit and the current session. **Comprobar** dismisses the dialog and uses the board read to check the request. **Cerrar** dismisses the dialog. If a read confirms the same cancelled request while the dialog is open, it updates to **Solicitud cancelada** with **Cerrar**.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs verified the dialog at standard and enlarged text sizes. In iOS, **Comprobar** used the existing automatic read when it was still running. In Android, it started a read and recovered the same request as **Cancelada**. The walkthroughs each issued one simulated cancellation and zero remote writes. Android also verified that closing the modal did not start a read and that its body could scroll at 200% text while the actions stayed visible.
+
+iOS passed focused SwiftLint, 1,094 fast-unit tests with one skip and all four UI smoke tests. Android passed 702 unit tests, lint, and 38 connected tests with five skips. The connected checks cover switching to confirmation only for the exact cancelled request. The temporary fixtures were removed.
+
+### Cancelling after the exchange was applied on another device
+
+Marta taps **Cancelar** on the open card for her 8 September 2027 Delivery request after another device has already applied the exchange with Ana for 29 September. The simulated service rejects cancellation with HTTP 409 `shift_swap_closed`. Both apps show the Regüerta error dialog **No se pudo cancelar la solicitud de cambio** with **Cerrar**. Closing it leaves the old request and its **Cancelar** action visible, without refreshing the board.
+
+Returning to **Turnos** reads the latest shifts and requests once. Both apps show **Cambio confirmado**, **Tu nuevo turno: 29 sept 2027** and **Intercambiaste tu turno con Ana Socia.**. **Entendido** leaves the updated board with Ana on 8 September and Marta on 29 September. The open request disappears and neither client repeats the cancellation.
+
+`turnos-cancelar-tras-cambio-confirmado.html` compares the error, confirmation and updated board on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough recorded one rejected cancellation, zero cancellation effects and zero external writes. Temporary fixtures were removed. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the review changed no app code.
+
+#### Automatic read after attempting to cancel an applied exchange
+
+Both apps hide the stale **Cancelar** card as soon as the cancellation receives HTTP 409 `shift_swap_closed`. Turnos keeps the loaded assignments visible during one automatic board and request read. When the read verifies that the same request was applied, it displays **Cambio confirmado** with Ana and Marta's new shift on 29 September. **Entendido** dismisses the notice and leaves the updated assignments visible.
+
+The same recovery shows **Solicitud cancelada** when the current request is already cancelled. When the read fails or provides no terminal result, **Solicitud cerrada** explains that the request can no longer be cancelled. A stale snapshot cannot restore the hidden card. **Entendido** also prevents the same exchange confirmation from being shown again.
+
+`turnos-cambio-confirmado-recarga-automatica.html` compares the hidden card during read-back, the confirmation and the settled board on iPhone 17 with iOS 26.5 and Android API 35. Both native walkthroughs held the automatic read to verify immediate removal. Each recorded one rejected cancellation, one automatic joint read, zero cancellation effects and zero external writes. **Entendido** made no further read or submission.
+
+On iPhone 17 with iOS 26.5, scoped SwiftLint passed, `fast-unit` passed 1,121 tests with one skipped and all four `ui-smoke` tests passed. Android passed 731 unit tests, lint and 42 connected tests on API 35 with five skipped. The temporary capture fixtures were removed from both source trees and `git diff --check` passed.
+
+#### Cancelling a request already cancelled elsewhere
+
+Marta taps **Cancelar** on the open card for 8 September 2027 Delivery after the same request was already cancelled on another device. Both apps hide the stale card when cancellation receives HTTP 409 `shift_swap_closed` and read Turnos automatically. The Regüerta dialog shows **Solicitud cancelada** and **La solicitud de cambio ya se había cancelado.** when the read confirms the terminal status. **Entendido** dismisses the dialog and leaves one matching **Cancelada** card in **Actividad reciente**, with Marta as requester and **Compromiso personal** as the reason. Marta retains the 8 September shift and Ana retains the 29 September shift.
+
+`turnos-solicitud-ya-cancelada.html` compares the dialog and the updated board on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough recorded one rejected cancellation, one automatic joint read and zero external writes. **Entendido** made no further read or submission. The temporary fixtures were removed. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the visual review changed no app code.
+
+#### Closed request with a failed automatic read
+
+Marta taps **Cancelar** on the stale 8 September 2027 Delivery request after it was cancelled elsewhere. The cancellation receives HTTP 409 `shift_swap_closed`. During the automatic refresh the shifts read succeeds and the requests read fails once. Both apps hide the stale card and show **Solicitud cerrada**, **Esta solicitud de cambio ya no se puede cancelar.** and **Entendido**.
+
+After **Entendido**, both keep the loaded assignments visible and show **No se pudieron actualizar los turnos**, **Se muestran los últimos turnos cargados** and centered **Reintentar**. **Reintentar** only reads Turnos. When the read succeeds, the error card disappears and **Actividad reciente** shows the matching request as **Cancelada**, with the original 8 and 29 September assignments preserved. It presents no second dialog.
+
+`turnos-solicitud-cerrada-fallo-recarga.html` compares all three states on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough recorded one rejected cancellation, one failed automatic read, one successful manual retry and zero external writes. **Entendido** made no read or submission. Temporary fixtures were removed. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the visual review changed no app code.
+
+## Shift-swap request after the only candidate declines on 28 November
+
+The maintainer approved the history card polish. The next paired capture `turnos-cambio-sin-disponibles.png` shows **Turnos → Solicitudes de cambio → Tus solicitudes** for Marta's 8 September 2027 Delivery. Pablo is the only candidate and the local request already records his **No puedo** response.
+
+Both apps display **Enviada a 1 socio. Esperando respuesta.** and enable **Cancelar solicitud**. The text continues to indicate a pending reply after the candidate has answered. Marta remains responsible for the 8 September shift and the request remains open.
+
+The iPhone 17 walkthrough on iOS 26.5 used mock sign-in and a local request repository. One focused Android API 35 instrumented test used the production header and Turnos route. The comparison submitted zero commands.
+
+## Outgoing shift-swap card polish on 28 November
+
+The iOS **Tus solicitudes** card fills its available content width and uses the Regüerta outlined secondary button for **Cancelar solicitud**. The painted card grew from about 256 to 338 pt on iPhone 17 with iOS 26.5. Both clients center the action in the card. The paired capture is `turnos-cambio-sin-disponibles-pulido.png`.
+
+The local checks kept the request open, the cancellation action available and the responsible shift on 8 September. Both rehearsals submitted zero commands. Android Debug, lint and the two focused instrumented checks at 100% and 200% text passed. iOS Debug and strict SwiftLint passed. At the largest iOS text size, scrolling exposed the complete label on two centered lines. This presentation change used focused validation.
+
+## Shift-swap status after all candidates decline on 28 November
+
+In **Tus solicitudes**, iOS and Android show **No hay socios disponibles** when every invited shift has a **No puedo** reply or the request has no candidates. Each reply matches both the member and the offered shift. The waiting text remains while an invited shift has no reply. The request stays open and **Cancelar solicitud** remains available.
+
+The paired capture `turnos-cambio-sin-disponibles-mensaje.png` shows Marta's open 8 September request after Pablo declined. Both clients show the new copy with the cancellation button enabled. The iPhone 17 simulator on iOS 26.5 and the Android API 35 emulator used local data and submitted zero commands. Android's focused route check also confirmed the waiting copy with another unanswered turn from the same member and the no-availability copy with an empty candidate list. It passed at 100% and 200% text size.
+
+iOS Debug and SwiftLint passed. The `fast-unit` lane passed 950 tests with one skip, including the regression for matching an exact candidate and shift. The `ui-smoke` lane passed four tests. Android Debug and the instrumented build passed, with 556 unit tests, two focused instrumented runs and zero lint errors.
+
+The Android outgoing card now uses the secondary surface, as the history card and the iOS outgoing card do. The outlined **Cancelar solicitud** button uses the primary surface on both clients, so the fill stands out from the card. The adjustment applies to the card in **Tus solicitudes**. The paired capture is `turnos-cambio-cancelar-fondo.png`. Android Debug and lint passed. Two focused runs on API 35 verified the card in light and dark mode with zero submitted commands. The light capture matches the iOS fill and surrounding card colors.
+
+## Shift-swap with two available members on 28 November
+
+The maintainer approved the outgoing card contrast and moved to **Turnos → Solicitudes de cambio → Socios disponibles** with two available members for the same request. Marta's original Delivery shift is 8 September 2027. Both clients show Ana's 22 September offer first and Pablo's 15 September offer second, in the order of the replies. Each card has the same exchange wording and a centered **Confirmar cambio** button. Both options fit in the first viewport at standard text size.
+
+The iOS cards use the secondary surface and less internal spacing. Android uses the primary surface with elevation and more internal spacing. The paired capture `turnos-cambio-varias-respuestas.png` shows the two choices before Marta confirms either one.
+
+The iPhone 17 simulator on iOS 26.5 used the normal mock-auth route. The Android API 35 check used the production Turnos route and shell header. Both used the same local data, verified both names, date pairs and actions, and submitted zero commands.
+
+## Market board after a confirmed swap on 29 November
+
+The maintainer moved from the two available members to **Turnos → Mercado** after a reciprocal swap. The local example exchanges Marta's original 4 September 2027 assignment with Pablo's 11 September assignment. **Actividad reciente** shows the original date, **Aplicada**, and Pablo as the selected member. **Mis próximos turnos** shows 11 September for Marta.
+
+The board shows Pablo, Lucía and Diego on 4 September and Marta, Ana and Elena on 11 September. In both apps the two shifts say **Confirmado**. The iOS board highlights Marta's name in green. Android uses the same text color for the three names and requires more scrolling to reach the bottom of the second card.
+
+The paired captures are `turnos-mercado-cambio-confirmado.png` for the history and next shift and `turnos-mercado-cambio-confirmado-tablon.png` for both rosters. The iPhone 17 iOS 26.5 normal mock-auth route and focused Android API 35 check used the same local fixture. Both walkthroughs verified the new roster and submitted zero commands.
+
+## Read-only coverage offer on 29 November
+
+The maintainer moved from the confirmed Market swap to **Turnos → Coberturas de turnos → Ver oferta**. The local example shows the offer to Marta for Beatriz's 8 September 2027 Delivery. The case is read-only while the overview remains available. Both apps show **Pendiente de respuesta**, Marta as the recipient, the 2 September deadline at 13:00 Madrid time and Beatriz as the absent member.
+
+Both detail cards end with **Esta solicitud es de solo lectura. Actualiza antes de continuar.** The heading retains the back and refresh actions. The case offers no accept or reject action. iOS separates the offer data and warning with dividers. Android groups the same text using spacing. The paired capture is `cobertura-solo-lectura.png`.
+
+The normal iPhone 17 iOS 26.5 mock-auth route and focused Android API 35 check opened the offer from the same notice and returned to the overview. Both used local data and submitted zero commands.
+
+## Administrative offer label on 29 November
+
+Both clients show **Oferta enviada por administración** in the case detail once an offer from an administrator is present in the administrative phase. The line identifies who sent the offer, including when the case is read-only. The status, deadline and available actions still follow the case state. An open case awaiting administrative action keeps its phase label.
+
+The paired capture `cobertura-oferta-administracion.png` shows the Spanish copy in one line in both apps on the same read-only offer. Android Debug and lint passed with zero lint errors. The 556 unit tests and two focused API 35 instrumented runs passed. The latter checked the label at standard and 200% text, including the reserve offer and the open administrative phase. The local walkthroughs submitted zero commands.
+
+On iPhone 17 with iOS 26.5, the new line wrapped fully at the largest accessibility text size. SwiftLint and Debug passed. The `fast-unit` lane passed 950 tests with one skip and `ui-smoke` passed all four tests.
+
+## Expired coverage offer from the recipient view on 29 November
+
+The maintainer moved to the same Delivery offer for Marta one minute after the 2 September 2027 deadline at 13:00 Madrid time. The recipient opens **Consultar cobertura actualizada** and sees **La oferta ha caducado**. Both apps keep the recipient, the deadline, **Oferta enviada por administración**, and Beatriz as the absent member. The recipient can return or refresh. Closing the expired offer is an administrative action.
+
+The overview still presents **Pendiente de respuesta** on the case row while the stored offer remains open. The detail calculates expiry and still labels the timestamp **La oferta caduca**. The paired captures are `cobertura-oferta-caducada-aviso.png` for the overview and `cobertura-oferta-caducada-destinataria.png` for the detail.
+
+The iPhone 17 iOS 26.5 walkthrough opened the normal mock-auth route. The focused Android API 35 instrumented check used the production route. Both used the same local writable case, verified the expired heading and absence of the response actions, and returned to the overview with zero submitted commands.
+
+## Change request wording and expiry on 29 November
+
+Both apps call the message sent to a candidate a **solicitud de cambio** in the Coverage detail, notice, forms, confirmation dialogs and help text. **Expira el** introduces the response deadline. The administrative attribution reads **Solicitud de cambio enviada por administración**. The cancellation and decline confirmations distinguish the message sent to a candidate from the underlying coverage request.
+
+The case row and detail now show **La solicitud de cambio ha expirado** as soon as the visible request reaches its deadline. The same server-anchored time applies while the screen is open. A case with recipient details withheld keeps its existing status. The notice uses **Ver solicitud de cambio** while the request is active and **Consultar cobertura actualizada** after expiry.
+
+The close confirmation uses **Cerrar** beside **Volver**, with the request named in the title. The detail action remains **Cerrar solicitud de cambio**, separate from cancellation of the coverage request.
+
+The paired captures `cobertura-solicitud-cambio-activa.png`, `cobertura-solicitud-cambio-expirada.png` and `cobertura-solicitud-cambio-listado.png` use the same local example for Marta. The pending and expired details keep the existing layout. The expired detail and its list row show the same status.
+
+Android Debug, 556 unit tests and eight focused API 35 checks passed. Lint reported zero errors. The focused checks covered the active and expired recipient, the administrator, expiry while the list was open and a case without visible recipient details. At 200% text the close dialog stacks its actions and scrolling reaches its full message.
+
+On iPhone 17 with iOS 26.5, the normal mock-auth list updated the request and notice at expiry while open. The active recipient's decline action wrapped across two lines, and the administrative close and cancel actions had matching widths. The close confirmation did not open in that iOS fixture, so its updated primary label was checked in source. Debug and SwiftLint passed. The `fast-unit` lane passed 950 tests with one skip and `ui-smoke` passed all four tests. The rehearsals submitted zero commands.
+
+## Short Coverage button labels on 29 November
+
+Both clients use **Ver oferta**, **Rechazar oferta** and **Cerrar oferta** for the actionable controls. The close confirmation uses **Cerrar oferta** beside **Volver**. The title of the decline confirmation remains **Rechazar solicitud de cambio**. The details and status use **solicitud de cambio** and the date is introduced by **Expira el**.
+
+The paired captures `cobertura-boton-ver-oferta.png`, `cobertura-botones-oferta.png` and `cobertura-boton-cerrar-oferta.png` show the notice and detail buttons on one line at standard text size. iOS Debug, SwiftLint and the normal mock-auth notice and detail walkthrough passed. The revised close dialog label was checked in source and compilation on iOS. Android Debug, lint and two focused API 35 instrumented checks passed, including one-line button layouts in the notice, both details and the closing dialog. The rehearsals used local fixtures and submitted zero commands. This text-only follow-up used focused validation.
+
+## Coverage detail after the recipient declines on 29 November
+
+The maintainer moved from the short offer buttons to the recipient view after a decline. The local example shows Beatriz's 8 September 2027 Delivery vacancy reopened at revision 4. Marta's original notice still reads **Consultar cobertura actualizada** and opens the current case. Both clients show **Vacante abierta**, Beatriz as the absent member, and **Resolución administrativa**. The case stays open for administration and the recipient can return or refresh.
+
+iOS places **Socio ausente** and **Beatriz** at opposite ends of one row and separates the blocks with dividers. Android puts both on one line and uses spacing to separate the blocks. The paired captures are `cobertura-tras-rechazar.png` for the detail and `cobertura-tras-rechazar-listado.png` for the overview.
+
+The normal mock-auth iPhone 17 iOS 26.5 route and focused Android API 35 check opened the same prior notice and returned to the overview. Both used the saved post-decline state and submitted zero commands.
+
+## Uncovered shift and pending assignment labels on 29 November
+
+Both clients label an open coverage case **Turno sin cubrir** in the overview and detail. When administration still needs to find a replacement, the open detail says **Pendiente de asignación**. It uses the existing localized assignment label. Other selection phases describe the next step of their own process, and the administrative offer keeps its sender attribution.
+
+The paired captures `cobertura-turno-sin-cubrir.png` and `cobertura-turno-sin-cubrir-listado.png` show the same saved post-decline case. iOS Debug, SwiftLint and the local iPhone 17 iOS 26.5 walkthrough passed. Android Debug, lint and one focused API 35 instrumented check passed. That check also covered the reserve phase, the administrative offer and historical states. The walkthroughs submitted zero commands. This presentation-only change used focused validation.
+
+## Initial shift board loading on 29 November
+
+The maintainer moved to **Turnos** during the initial board read with no cached assignments. Both clients show **Cargando turnos…** below **Mis próximos turnos** and again in a card below the **Reparto / Mercado** selector. The first viewport contains no assignment rows or empty-state message while loading.
+
+After the data arrives, both loading messages disappear. With **Reparto** still selected, both clients show Marta's 8 September and Pablo's 15 September 2027 assignments and the action on Marta's row. The paired captures are `turnos-carga-inicial.png` and `turnos-carga-inicial-completada.png`.
+
+The iPhone 17 iOS 26.5 normal mock-auth route used a local repository with its first read held until release. The focused Android API 35 instrumented check published the same state transition to the production Turnos route and header. Both used local data and submitted zero commands.
 
 ## Single loading message in Shifts on 29 November
 
@@ -172,182 +1835,4079 @@ On iPhone 17 with iOS 26.5, switching segments during the held read kept one loa
 
 The updated paired captures are `turnos-carga-un-aviso.png` and `turnos-carga-un-aviso-completada.png`.
 
+### Reparto during a pending refresh with previously loaded assignments
+
+`turnos-recarga-en-curso.html` compares reopening Turnos while the test repository holds the refresh of the populated Reparto board. Both apps show one **Cargando turnos…** card below the selector and temporarily hide the previous rows, personal summary and **Solicitar cambio**. Switching to Mercado and back during the wait kept the same read in flight and showed the loading card in both segments.
+
+On iPhone 17 with iOS 26.5 and Android API 35, completing the held read showed the 8 and 22 September 2027 Delivery rows and restored the summary and action. Both apps used local data and submitted zero commands. Validation was limited to the two native walkthroughs because no app code changed. Both temporary fixtures were removed.
+
+#### Previously loaded shifts stay visible during refresh
+
+`turnos-actualizando-tablero.html` shows **Mis próximos turnos**, the single **Actualizando turnos…** card and the previously loaded 8 and 15 September rows during a held refresh on both apps. The shift card's action becomes available when the read finishes. The initial loading card still says **Cargando turnos…** when there are no previously loaded assignments.
+
+The paired iPhone 17 iOS 26.5 and Android API 35 walkthroughs switched to Mercado and back during the refresh without starting another read or showing a premature empty message. Completing the single read replaced 15 with 22 September, cleared the notice and enabled **Solicitar cambio**. Both used local reads and made zero writes.
+
+Both walkthroughs also verified the initial-loading and cached-refresh-failure states. The Android refresh walkthrough passed at 200% text size. SwiftLint, 1,089 iOS unit tests and four UI smoke tests passed, with one opt-in unit test skipped. Android lint, 698 unit tests and 37 connected tests passed, with five connected tests skipped. Both temporary native fixtures were removed.
+
+## Initial shift board read failure on 29 November
+
+The maintainer approved the single loading message and moved to **Turnos** after the first load fails without prior assignments. Both clients show **Algunos datos no se pudieron actualizar. Puedes seguir usando la información disponible.** iOS puts the message in the bottom Regüerta banner with a close button. Android uses its bottom snackbar. Neither screen offers an inline retry action.
+
+While the notice is shown and after it disappears, the personal summary shows pending assignments and the board says **Todavía no hay turnos de Reparto planificados.** That copy is the same as the loaded empty board. Reopening **Turnos** after making the local source available restored Marta's 8 September and Pablo's 15 September Delivery shifts.
+
+The iPhone 17 iOS 26.5 normal mock-auth route cancelled the first bootstrap read on entry, failed the route read, then succeeded on reopening. Android API 35 exercised production shift actions and Turnos UI in a focused local harness. The initial read and its automatic retry failed before the snackbar appeared, and the third read succeeded. Both checks submitted zero commands.
+
+The paired captures are `turnos-fallo-carga.png`, `turnos-fallo-carga-despues.png` and `turnos-fallo-carga-recuperada.png`.
+
+## Persistent board load failure and retry on 29 November
+
+Both Turnos routes use a Regüerta card with **No se pudieron cargar los turnos** and a centered **Reintentar** under the turn-type selector. The route entry and retry show the board error using this card. During another read the same area shows the loading message. Once a read succeeds the personal summary and selected board display the returned data, including the normal empty message for an empty successful read.
+
+The failure state belongs to the current session and refresh owner. A failed read keeps the last downloaded assignments. The retry card stays visible after failure and the selected segment can show any existing rows below it. Without earlier assignments the screen omits the personal summary. The automatic retry policy and the feedback from reads initiated elsewhere retain their separate behavior.
+
+The paired captures `turnos-reintentar-carga.png` and `turnos-reintentar-carga-recuperada.png` show the same initial failure and the two Delivery shifts after retry. The button is centered at standard text size. The local checks verified readable titles and reachable actions at the largest iOS accessibility text size and at 200% on Android.
+
+Android Debug, 559 unit tests and lint passed with zero lint errors. Three API 35 instrumented runs passed, including the failure and retry flow at standard and enlarged text, cached board scrolling and the existing board accessibility check. A queued automatic retry never showed a false empty board. The focused tests verified recovery, a successful empty feed and a replaced or cancelled read.
+
+On iPhone 17 with iOS 26.5, the error stayed on screen until the manual retry. The button triggered the current route read and brought back both rows. The check also covered the loaded empty Market segment and a later failed refresh with cached Delivery rows. iOS Debug, strict SwiftLint, 951 fast-lane tests and all four UI smoke tests passed. One opt-in unit test was skipped. The ownership tests cover a current failure, a successful empty result and cancelled or replaced reads. The rehearsals submitted zero commands.
+
+### Reparto retains its earlier assignments after a failed reload
+
+`turnos-fallo-con-turnos-guardados.html` compares a failed read when reopening Turnos with two previously loaded Reparto dates. Both apps show **No se pudieron cargar los turnos** and **Reintentar** above the existing 8 and 15 September 2027 rows. **Solicitar cambio** remains available for Marta's 8 September lead assignment. The Android capture was scrolled to show the selector, message and both rows together on the compact emulator. All fit in the initial iPhone 17 viewport.
+
+One tap on **Reintentar** removed the notice and replaced 15 September with 22 September on iOS 26.5 and Android API 35. Both used local reads and submitted zero commands. Validation was limited to the two native walkthroughs because no app code changed. Both temporary fixtures were removed.
+
+#### Refresh failure notice above previously loaded shifts
+
+`turnos-actualizacion-fallida.html` shows **No se pudieron actualizar los turnos** with **Se muestran los últimos turnos cargados** below it on both apps. The green card keeps **Reintentar** centered above the two previously loaded Reparto rows. The compact Android capture was scrolled to show the full notice and both rows.
+
+The paired iPhone 17 with iOS 26.5 and Android API 35 walkthroughs verified that switching to an empty Mercado segment shows **No se pudieron cargar los turnos** without the cached-data explanation. Switching back restores the Reparto copy and rows without another read. **Reintentar** replaced 15 September with 22 September and removed the notice. Both runs submitted zero commands and wrote no data.
+
+SwiftLint, 1,089 iOS unit tests and four UI smoke tests passed, with one opt-in unit test skipped. Android lint, 698 unit tests and 37 connected tests passed, with five connected tests skipped. The Android walkthrough also passed at 200% text size. Both temporary fixtures were removed.
+
+## Empty Reparto and Mercado after a successful read on 29 November
+
+The maintainer approved the board retry and moved to the result of a successful read with zero assignments across both shift types. Both apps show **Pendiente de asignación** for Delivery support, Delivery lead and Market in **Mis próximos turnos**. The card below the selector says **Todavía no hay turnos de Reparto planificados.** or **Todavía no hay turnos de Mercado planificados.**, according to the active segment.
+
+The paired captures `turnos-vacios-reparto.png` and `turnos-vacios-mercado.png` show the same empty result. The normal mock-auth iPhone 17 iOS 26.5 route published an empty board from a held local read. The focused Android API 35 check used production shift actions, route and header with empty local repositories. Both switched segments and verified the loaded empty view with zero submitted commands.
+
 ## Empty board without the personal summary on 29 November
 
 Both clients omit **Mis próximos turnos** when the complete board has zero assignments. The selector and the empty card for its active segment are visible. The summary is shown when either segment contains assignments, including when the selected segment is empty.
 
 The paired captures `turnos-vacios-sin-resumen-reparto.png` and `turnos-vacios-sin-resumen-mercado.png` show the two empty segments. The normal iPhone 17 iOS 26.5 walkthrough and one focused Android API 35 check verified the empty state and that the summary remains visible when Market is selected and only Delivery has assignments. Both used local data and submitted zero commands. Debug on both platforms and SwiftLint passed. This visibility-only change used focused validation.
 
-## Centered Shifts board headings on 30 November
+## Unconfirmed shift-swap send on 29 November
 
-Both apps center **Solicitudes de cambio** and **Mis próximos turnos** with the same typography. The local paired review showed this alignment on iPhone 17 with iOS 26.5 and Android API 35.
+The maintainer moved from the empty board to **Solicitar cambio de turno** when a create attempt returns no confirmation. The local example uses Marta's 8 September 2027 Delivery assignment, Pablo's 22 September assignment and the reason **Compromiso personal**. Both clients leave the form open and retain the reason.
 
-## Bylaws consultation and PDF
+iOS shows **El servicio de cambios de turno no está disponible temporalmente. Inténtalo más tarde.** It disables **Enviar solicitud** for this draft and reads the board and requests again. Android shows **No se pudo actualizar el cambio de turno. Inténtalo de nuevo.** and enables **Enviar solicitud** again. Both controls retain these states after the notice disappears. The iOS uncertainty remains for the draft because the returned requests cannot identify the specific create attempt.
+
+The paired captures `turnos-cambio-envio-incierto.png` and `turnos-cambio-envio-incierto-despues.png` show the initial notice and the remaining form. The normal mock-auth iPhone 17 iOS 26.5 route and the focused Android API 35 check exercised the production form and submit action, backed by local repositories. Each registered one local create attempt, zero published requests and zero external writes.
+
+## Checking an unconfirmed shift-swap send on 29 November
+
+Both clients keep the submitted reason and display **Envío sin confirmar** with **Comprobar envío**. The create action is disabled for that shift while the attempt remains unresolved. **Ver estado** lets the requester consult the same attempt again from the board while a confirmed open request has not already appeared there.
+
+The check reads the server's current requests and only reports an open request for the same requester and shift. It does not republish data into the board or retry creation. Because the server assigns the request ID and does not expose a client attempt identifier, finding an open request reports its existence. An empty or failed read leaves the create action blocked. A definitive rejection follows the existing error path so the user can correct the form.
+
+The local Android emulator exercise preserved the submitted reason on return through **Ver estado** and exercised an empty read, a failed read and a matching open request after one intercepted send attempt. Each check left the send control disabled. Debug, 565 unit tests, the targeted instrumented exercise and the board accessibility smoke passed. Lint reported zero errors with 146 warnings and two hints.
+
+The iPhone 17 simulator reproduced the same three results and restored **Compromiso personal** from **Ver estado**. Its local journal recorded one intercepted create attempt and three additional reads for the manual checks. Both exercises used local fixtures. The paired captures are `turnos-comprobar-envio.png` and `turnos-comprobar-envio-encontrado.png`.
+
+On iPhone 17 with iOS 26.5, `ui-smoke` passed all four checks and the final `fast-unit` run passed 954 tests with one skipped. The new tests exercise manual response states, ownership on sign-out and the distinction between a structured rejection and an ambiguous response.
+
+The maintainer accepted the paired submission status and check.
+
+## Definitive shift-swap send rejection on 29 November
+
+The next comparison used Marta's 8 September 2027 Delivery shift, Pablo's 22 September shift and **Compromiso personal** again. The local board still showed an eligible candidate when Marta opened the form. The command double then returned the definite `no_shift_swap_candidates` rejection, which represents a server check finding no eligible member at send time.
+
+Both apps keep the form and reason editable and enable **Enviar solicitud** again. iOS shows **No hay candidatos disponibles que cumplan los requisitos para este cambio de turno.** in the bottom banner. Android shows **No se pudo actualizar el cambio de turno. Inténtalo de nuevo.** in a snackbar. The notices disappear from the form. Neither app shows the unconfirmed submission card.
+
+The paired captures are `turnos-cambio-rechazo.png` with the notice and `turnos-cambio-rechazo-despues.png` after it disappears. The normal mock-auth iPhone 17 iOS 26.5 route and a focused Android API 35 instrumented check used local doubles. Each exercised one intercepted send attempt, verified that the reason could still be edited and produced zero external writes.
+
+## Shared shift-swap rejection dialog on 29 November
+
+The Regüerta error dialog replaces the transient notice on both clients. **No se pudo enviar la solicitud** explains that no members are available when that is the reason. Other definitive rejections ask the member to check the shift details. **Entendido** closes the dialog and returns to the editable draft. The unconfirmed submission still uses the existing status card and read-only check.
+
+The form uses matching introduction and audience copy for Delivery and Market in Spanish and English. The paired capture is `turnos-cambio-rechazo-dialog.png`. It uses the same local rejection scenario, with Marta's 8 September Delivery shift and the reason **Compromiso personal**.
+
+Both local walkthroughs opened the dialog from a form with the reason keyboard active. The keyboard closed, the home controls were blocked and the action was reachable at AX5 on iPhone 17 and 200% on Android API 35. The text catalogs match in both languages.
+
+The intercepted command counts stayed at one after **Entendido** in both runs. New regression checks cover definitive rejection, keeping the draft editable and fencing an old result after closing and reopening the editor. Android Debug, 567 unit tests and three focused instrumented runs passed. Lint reported no errors.
+
+The iOS 26.5 simulator passed 955 tests in `fast-unit` with one skipped, four `ui-smoke` tests and strict SwiftLint. The Android API 35 `connectedDebugAndroidTest` lane passed 30 tests with five opt-in rehearsal tests skipped. The Android lane used the English app locale expected by the wider suite, then restored the original locale. The paired capture exercised Spanish on both platforms.
+
+The maintainer accepted the paired dialog and moved on to the next Shifts screen.
+
+## Applied shift swap from the unselected member on 29 November
+
+The next comparison shows **Turnos → Solicitudes de cambio → Actividad reciente** from Pablo's account. It continues the example with two available members. Marta's original Delivery shift is 8 September 2027. She chooses Ana's 22 September shift. After the exchange, Ana leads on 8 September, Pablo still leads on 15 September, and Marta leads on 22 September.
+
+Both clients show **Aplicada**, **Cambio confirmado con: Ana Admin** and **Entendido** in the history card for Marta's 8 September request. The card uses the same language for Pablo as for the requester. **Mis próximos turnos** appears in the first viewport on both clients and identifies Pablo as support on 8 September and lead on 15 September. The history card leaves Pablo's own outcome implicit, and the section description still invites responding or confirming when it contains history only.
+
+The paired capture is `turnos-cambio-otro-socio.png`. The iPhone 17 iOS 26.5 walkthrough used normal mock sign-in. The focused Android API 35 instrumented check passed. Both clients used local data, left **Entendido** available and sent zero commands.
+
+## Clear shift-swap history result on 29 November
+
+Both clients use **Cambio confirmado** for an applied request. Each member who exchanged a shift sees the other member's name. An unselected member sees who exchanged their shifts and **Conservas tu turno**. In Pablo's example the card says that Marta and Ana exchanged their shifts, and **Mis próximos turnos** shows his 15 September assignment.
+
+If the selected member cannot be identified, the card shows the confirmed status without attributing the exchange. If the directory lacks a member name, the card omits the line that needs that name and uses the recorded identities to determine the viewer's role. **Cancelada** remains the status for cancelled requests.
+
+The paired capture is `turnos-cambio-texto.png`. Both clients show the full card and Pablo's 15 September assignment together at standard text size. The four changed strings match in Spanish and English. Android Debug, 567 unit tests, two focused instrumented checks and 30 connected tests passed on API 35. Five opt-in connected tests were skipped and lint reported zero errors. The focused checks covered all three viewer roles, missing names and selection identifiers, and the reachability of **Entendido** at 200% text size.
+
+On iPhone 17 with iOS 26.5, the standard and AX5 walkthroughs showed the updated card without sending commands. The AX5 viewport reached the full confirmed result and **Entendido** by scrolling. Strict SwiftLint and four `ui-smoke` checks passed. `fast-unit` passed 957 tests with one skipped, including the role-specific result and incomplete-selection checks.
+
+## Confirmed shift-swap card without the reminder on 29 November
+
+The maintainer asked to remove **Conservas tu turno**. The history card now shows **Cambio confirmado** and the role-specific description of the exchange. Pablo sees that Marta and Ana exchanged their shifts and can see his next assignment in **Mis próximos turnos**.
+
+The updated pair is `turnos-cambio-sin-recordatorio.png`. Both local walkthroughs reached the card with Pablo's lead assignment on 15 September and zero commands. Android Debug, lint and the focused checks at 100% and 200% text size passed.
+
+iOS Debug and strict SwiftLint passed. `fast-unit` passed 957 tests with one skipped, including the existing role-specific description checks. Both clients used focused interface verification for the removal of a single line.
+
+The maintainer accepted the shorter card and continued the Shifts review.
+
+## After offering a shift swap on 29 November
+
+Pablo opens Marta's request for the 8 September 2027 Delivery shift. Both clients show that his offered shift is 15 September and display **Puedo** and **No puedo**. One **Puedo** tap in each client records his availability. The local readback keeps the request open for Marta to decide.
+
+As this is the only request visible to Pablo, the **Solicitudes de cambio** section disappears on both clients. The next-shift summary still shows him as support on 8 September and lead on 15 September. The board retains all three assignments. Neither client showed separate success feedback to Pablo. Returning to **Turnos** left the answered request out of his inbox.
+
+The paired captures are `turnos-despues-puedo-antes.png` and `turnos-despues-puedo.png`. The normal iPhone 17 iOS 26.5 mock-auth walkthrough and the focused Android API 35 instrumented test each recorded one response on the exact requested candidate shift and zero external writes.
+
+### Puedo while awaiting acknowledgement
+
+`turnos-puedo-en-curso.html` compares **Te piden cambio** as Ana responds to Marta's 8 September 2027 Delivery request with availability for her 15 September shift. While the local response is held, both apps keep the request visible and disable **Puedo** and **No puedo** at their original widths. The labels stay the same and the controls blend into the card. The outline of **No puedo** is more visible on iOS. Neither app indicates which response is being sent.
+
+On iPhone 17 with iOS 26.5 and Android API 35, touching either button again added no submission, refresh or stored response while the first command was pending. Releasing it produced one local availability response and one automatic refresh. Both showed **Respuesta registrada**. Marta's request stayed open and the assignments were preserved. The temporary capture fixtures were removed, with zero external writes. The full suites were skipped because the review changed no app code.
+
+#### Buttons while sending a response
+
+Both apps use **Enviando…** and the same neutral disabled fill as **Confirmando…** for the pressed action in **Te piden cambio**. The other button retains **Puedo** or **No puedo**. The two buttons remain disabled, centered and equally wide. The sending name for assistive technology is **Enviando respuesta**. Android keeps the response state and the submission guard during a refresh of the same authorized session.
+
+`turnos-respuesta-enviando.html` compares the two actions on iPhone 17 with iOS 26.5 and Android API 35. Each action keeps its position while sending. The standard-size label fits on one line on both clients.
+
+With each response held, tapping either control again added no submission or read. Releasing it recorded the selected response once, refreshed Turnos and kept Marta's request open. **Puedo** showed **Respuesta registrada**. **No puedo** returned to the board. The fixtures made no external writes and were removed. The Android walkthroughs also passed in dark appearance and at 200% text. With enlarged text on both clients, including **Puedo** at AX5 on iOS, the equal-width actions stacked and their labels fit.
+
+On iOS, strict SwiftLint passed for the five affected Swift files. `fast-unit` passed 1,105 tests with one skipped and all four `ui-smoke` tests passed. Android passed 711 unit tests and lint. Its API 35 connected suite passed 39 tests with five skipped. `git diff --check` passed.
+
+#### Backgrounds for both response buttons
+
+`turnos-respuestas-fondos.html` compares the available actions and the two sending states on iPhone 17 with iOS 26.5 and Android API 35. **Puedo** uses the filled primary button and **No puedo** uses the outlined secondary button when available. Both use the neutral **Cancelando…** fill while disabled. The secondary outline remains visible and **Enviando…** identifies the button that was pressed.
+
+The paired native walkthroughs verified matching button widths, complete labels at standard text size and one simulated submission per action. Touching either disabled button did not repeat the submission. The temporary capture fixtures were removed and made no external writes.
+
+The dark appearance check confirmed the same neutral fill on both disabled buttons on iOS after **Puedo** and on Android after either response. Strict SwiftLint passed for the affected iOS view. The iOS `fast-unit` suite passed 1,105 tests with one skipped and `ui-smoke` passed four tests. Android passed 711 unit tests and lint. Its API 35 connected suite passed 39 tests with five skipped. `git diff --check` passed.
+
+#### Green palette for response buttons
+
+Both apps derive the muted green disabled fill from the secondary surface and subtle outline. It replaces the previous gray fills used by **Puedo**, **No puedo**, **Confirmando…**, **Cancelando…**, the read-only reserve actions and the sold-out **Añadir** action. Android also uses the Regüerta outline for shared secondary buttons, including **No puedo** when it is available. The shapes and action hierarchy follow the existing button variants.
+
+The paired captures in `turnos-botones-paleta-verde.html` show the available and sending appearances on iPhone 17 with iOS 26.5 and Android API 35. The walkthroughs ran in light and dark mode. Both response buttons stayed disabled and repeated taps made no second submission. Android also verified the outline on **Solicitar cambio** and the disabled **Añadir** action with zero stock. Its text and icon use the semantic surface foreground to preserve readability on the new fill.
+
+On iOS, strict SwiftLint passed for the five changed files, `fast-unit` passed 1,105 tests with one skipped, and `ui-smoke` passed all four tests. Android passed 711 unit tests and `lintDebug`. The connected suite passed 39 tests with five skipped in the local setup. The color catalog check and `git diff --check` passed, and the temporary fixtures were removed.
+
+## Response recorded dialog after Puedo on 29 November
+
+After the acknowledgement for **Puedo**, both clients present the Regüerta information dialog **Respuesta registrada**. It explains that the exchange is pending until the requester confirms it. The dialog stays visible when the request leaves the recipient's inbox. **Entendido** closes the dialog and returns to the board.
+
+The acknowledgement belongs to the original Shifts screen and session. Reopening the board and refreshing a response that was already recorded do not trigger the dialog. The existing failure paths remain responsible for unacknowledged responses.
+
+The paired capture is `turnos-respuesta-registrada.png`, using Pablo's 15 September availability for Marta's 8 September request. The title, body and action match in Spanish and English. Android Debug, 569 unit tests, four focused runs and 30 connected tests passed on API 35. The five opt-in connected tests were skipped and lint reported no errors. The focused fixture exercised standard and 200% text, readback, dismissal and reentry, a declined request and an old route or session.
+
+The iPhone 17 iOS 26.5 fixture showed the complete dialog at standard and AX5 text sizes. A tap on the background back control left it open. **Entendido** closed it at AX5, and reentry left the dialog dismissed. Both clients counted one local response, left the request open and made no external writes. Strict SwiftLint passed, `fast-unit` passed 959 tests with one skipped, and `ui-smoke` passed four checks.
+
+The final iOS focused run passed all six cases for successful and failed readback, failed submission, decline, route ownership and sign-out.
+
+The maintainer accepted the response dialog and continued the Shifts review.
+
+### Puedo acknowledged before a failed refresh
+
+Ana responds **Puedo** to Marta's request for the 8 September 2027 Delivery shift. Both apps receive a successful acknowledgement, remove the answered card from **Te piden cambio** and show **Respuesta registrada**. The dialog says **El cambio queda pendiente hasta que la persona que lo solicitó lo confirme.** The next board refresh fails while reading requests. The last assignments remain visible with **No se pudieron actualizar los turnos**, **Se muestran los últimos turnos cargados** and centered **Reintentar**.
+
+The paired captures in `turnos-puedo-fallo-recarga.html` show the dialog, the card after **Entendido** and the board after **Reintentar**. Both apps also show **Algunos datos no se pudieron actualizar. Puedes seguir usando la información disponible.** iOS hides this general notice under the dialog and shows it after **Entendido**. In the iOS walkthrough it was still visible after a successful manual refresh. Android first retries automatically. When that read also fails, the notice appears dimmed behind the open dialog. It becomes fully visible if **Entendido** is tapped before it expires.
+
+The iPhone 17 with iOS 26.5 and Android API 35 native walkthroughs each recorded one local response and one successful acknowledgement. **Reintentar** made a read without another response. The request remained open with Ana available and the assignments were preserved. The temporary fixtures were removed and no external writes were made. Full suites were skipped because the review changed no app code.
+
+#### Retry card after an acknowledged availability response
+
+Both apps keep the **Respuesta registrada** dialog after an acknowledged **Puedo**. If the automatic refresh fails, **Entendido** dismisses the dialog and reveals the shared green card with **Respuesta registrada**, **No se pudo actualizar la lista** and centered **Reintentar**. The card is the only feedback for the failed refresh. **Reintentar** reads the board and removes the card when the list reflects the saved response for the same request, candidate and shift.
+
+The paired captures in `turnos-puedo-respuesta-registrada-reintentar.html` show the dialog, the card after **Entendido** and the recovered board on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough recorded one successful local response and one successful manual refresh. **Entendido** dismissed the dialog without another read or response. The request stayed open for the requester and the assignments were preserved. The temporary fixtures were removed and no external writes were made.
+
+Both unit suites exercised the shared card for **Puedo** and **No puedo**, repeated read failures and exact response reconciliation. On iOS, strict SwiftLint passed and `fast-unit` passed 1,106 tests with one skipped. The four `ui-smoke` tests passed after restarting the simulator following a test runner launch failure. Android passed 713 unit tests and `lintDebug`. Its connected suite passed 39 tests with five skipped in the local setup. `git diff --check` passed.
+
+### Puedo after the requester cancels the swap
+
+`turnos-puedo-solicitud-cancelada.html` compares Ana tapping **Puedo** for Marta's 8 September 2027 Delivery request while her screen still shows it as open. The local service has cancelled the same request and rejects the response as closed. iOS presents **Este cambio de turno ya no está actualizado. Actualiza e inténtalo de nuevo.**. Android presents **No se pudo actualizar el cambio de turno. Inténtalo de nuevo.**. Both keep the earlier card in **Te piden cambio** with both response actions available.
+
+Returning to **Turnos** reads the current state and shows one **Cancelada** entry in **Actividad reciente**. Ana remains assigned to the 15 September Delivery shift. The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs each attempted one simulated response, stored zero responses and made zero remote writes. The temporary fixtures were removed. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the comparison changed no app code.
+
+#### Shared dialog and wider response actions
+
+When either response encounters a closed request, both clients show **Solicitud cerrada** and **Esta solicitud de cambio ya no admite respuestas.** in the shared Regüerta dialog. **Cerrar** dismisses the dialog and leaves the current card visible. **Actualizar** reads the board. In the cancellation scenario that read shows the same request as **Cancelada** in **Actividad reciente** and leaves Ana's assignment unchanged.
+
+The incoming request card centers **Puedo** and **No puedo** at equal widths. At the standard text size the single card has room for 140 pt on iOS and 140 dp on Android per button. The carousel keeps its compact cards, and the actions stack with accessibility text.
+
+On Android API 35, **Puedo** followed by **Actualizar** sent one response attempt and performed one board read. **No puedo** followed by **Cerrar** sent one response attempt and added no reads. No responses or external writes were recorded. At 200% text size the response and dialog actions stacked. All 704 unit tests and lint passed. The connected suite passed 38 tests with five skipped.
+
+On the iPhone 17 with iOS 26.5, **Actualizar** read the assignments and requests once and showed a single **Cancelada** entry. **Cerrar** left the card visible and added no reads. The dialog stayed open when the background back button was tapped, and its text and both actions were reachable at AX5. The walkthroughs recorded no response or external writes. The temporary fixtures were removed from both source trees.
+
+On iOS, strict SwiftLint passed for the ten affected files. The `fast-unit` lane passed 1,095 tests with one skipped, and all four `ui-smoke` tests passed. The iOS walkthrough used **Puedo**. The parameterized unit test also covers **No puedo**. The visual comparison covers the single-card layout.
+
+The paired captures are under **Aviso** and **Botones** in `turnos-respuesta-solicitud-cerrada.html`.
+
+### Availability saved before confirmation is lost
+
+The local scenario saves Ana's **Puedo** response for Marta's 8 September 2027 Delivery request, offering Ana's 15 September turn. The transport then fails before the client receives confirmation. The same request stays open with one available candidate response and both original shift assignments.
+
+On iPhone 17 with iOS 26.5, the automatic read removes the answered request from **Te piden cambio**. The banner says **El servicio de cambios de turno no está disponible temporalmente. Inténtalo más tarde.**. Closing it adds no read. On Android API 35, **No se pudo actualizar el cambio de turno. Inténtalo de nuevo.** appears with the earlier request and both response actions still enabled. Returning through the normal menu reads the current list once and removes the answered request from that section. The history has no entry in either client because the request is still open.
+
+`turnos-puedo-sin-confirmacion.html` compares the initial feedback and the refreshed board. Each native walkthrough recorded one attempted submission and one local response with no acknowledgement, resend or external write. The temporary fixtures were removed from the source trees. Full suites were skipped because this comparison changed no app code.
+
+#### Shared dialog after lost response confirmation
+
+Both apps use the Regüerta dialog **No se pudo confirmar la respuesta** with **Comprueba si se registró tu respuesta.**. The first automatic read starts after the transport failure. **Comprobar** stays disabled while a read is in progress and makes a read when enabled. **Cerrar** dismisses the notice. Neither action submits the response again.
+
+A read that finds Ana's exact **Puedo** response on the open request changes the dialog to **Respuesta registrada**. The new message explains that the requester still has to confirm the exchange. The assignment on 15 September remains with Ana, and the request no longer appears in **Te piden cambio** for her.
+
+The paired captures in `turnos-dialogo-respuesta-puedo.html` show the uncertainty and the confirmed response in iOS and Android. The native manual verification recorded one **Puedo** submission and one local response per platform. The first automatic read left the response unconfirmed and **Comprobar** made one read that recovered it. The fixtures used local data and made no external writes.
+
+On Android API 35, an independent run recovered the response automatically. Closing during a read kept the previously shown response controls disabled, and the completed read did not display a new dialog. Both dialog actions remained reachable at 200% text. Unit tests passed all 707 cases, lint passed, and the connected suite passed 38 tests with five skipped.
+
+The iPhone 17 with iOS 26.5 exercised the failed automatic read and recovery by **Comprobar**, automatic confirmation and dismissal while a read was pending. Tapping the disabled check action added no read. The pending read did not display a new dialog after dismissal. The Swift tests also cover authorization and visit changes, and later omission of a request whose final state had already been read. Strict SwiftLint passed for the seven affected files and `fast-unit` passed 1,097 tests with one skipped.
+
+All four iOS `ui-smoke` tests passed. The iOS visual walkthrough used standard text because the simulator did not apply the attempted AX5 change to the running dialog. The temporary capture fixtures were removed from both source trees and `git diff --check` passed.
+
+### Shift-swap confirmation awaiting a response
+
+`turnos-confirmar-en-curso.html` compares **Socios disponibles** immediately after Marta presses **Confirmar** to exchange her 8 September 2027 Delivery shift with Ana's 15 September shift. While the local response is held, both apps keep Ana's card and the original dates visible. The disabled control still reads **Confirmar** and has little visual separation from the card. Neither app shows a progress indicator or a label that describes the pending action.
+
+The iPhone 17 with iOS 26.5 and Android API 35 native walkthroughs each registered one submission after two taps and no new reads, acknowledgement or effect while the response was held. Releasing it produced one local exchange and one automatic refresh, followed by **Cambio confirmado** with Marta's 15 September assignment. The fixtures made no external writes and were removed. The full suites were skipped because the review changed no app code.
+
+#### Button while confirming the exchange
+
+Both apps reuse the neutral disabled fill from **Cancelando…** and the centered 140 pt/dp reference width for **Confirmando…**. The status belongs to the exact request and candidate being sent. Other candidates retain **Confirmar** while the existing mutation guard prevents another submission. The selected button's accessibility label is **Confirmando cambio**.
+
+`turnos-confirmando-pulido.html` compares the two clients in light and dark appearance. On iPhone 17 with iOS 26.5 and Android API 35, the label fit on one line at the standard text size. A second tap sent no command. Releasing the simulated response produced one local exchange and showed **Cambio confirmado** on each client. The temporary capture fixtures were removed.
+
+Both walkthroughs also verified the pending label with two Market candidates who share a shift ID. The selected candidate showed **Confirmando…** and the other kept **Confirmar**. This verifies the presentation identity. The exchange command still carries the shift ID, which the service uses to resolve the candidate. At 200% text on Android, the label and dates remained visible. At AX5 on iOS, the centered button grew to fit the full label and the ellipsis moved to a second line.
+
+On iOS, strict SwiftLint passed for the eleven touched Swift files, `fast-unit` passed 1,105 tests with one skipped, and all four `ui-smoke` tests passed. Android passed 711 unit tests and lint. Its API 35 connected suite passed 39 tests with five skipped. `git diff --check` passed.
+
+### Confirming when the selected member is no longer available
+
+Marta opens **Socios disponibles** for her 8 September 2027 Delivery request and sees Ana's 15 September shift. The local service changes Ana's response before Marta presses **Confirmar**. It returns **409** with `available_response_required` before applying the exchange. iOS shows **Este cambio de turno ya no está actualizado. Actualiza e inténtalo de nuevo.**. Android shows **No se pudo actualizar el cambio de turno. Inténtalo de nuevo.**. Both keep Ana's earlier card and **Confirmar** visible and enabled until another read.
+
+Returning to **Turnos** reads the latest state once. The same open request appears in **Tus solicitudes** with **No hay socios disponibles** and **Cancelar**. The option to confirm disappears and Marta and Ana retain their original assignments.
+
+`turnos-confirmar-socio-no-disponible.html` compares the rejection and the updated board. The native walkthroughs on iPhone 17 with iOS 26.5 and Android API 35 each recorded one rejected attempt, zero applied exchanges and zero external writes. The temporary capture fixtures were removed from both source trees and `git diff --check` passed. Full suites were skipped because the comparison changed no app code.
+
+#### Shared dialog and wider requester actions
+
+Both apps show **Socio no disponible** and **La persona elegida ya no está disponible para este cambio.** in the Regüerta dialog when the service rejects confirmation because the selected member is no longer available. **Cerrar** dismisses the notice and leaves the board visible. **Actualizar** reads the latest assignments and requests. An existing board read keeps that action disabled until it can start a fresh read.
+
+**Confirmar** in **Socios disponibles** and **Cancelar** or **Cancelando…** in **Tus solicitudes** use centered controls with a 140 pt/dp reference width at standard text size. Narrower cards constrain the available width and enlarged text can use the space in the card.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs each sent one rejected confirmation, applied no exchange and made no external writes. **Actualizar** performed one additional read and removed Ana's option. Both retained the same open request, **No hay socios disponibles** and the original assignments. The captures in `turnos-dialogo-socio-no-disponible.html` compare the dialog and both controls.
+
+Closing the notice kept the cached option visible and issued no read. The Android walkthrough also kept the notice open while an existing read was running, then issued one fresh read on **Actualizar**. Both dialog actions remained reachable at 200% text. **Cancelando…** measured 140 dp in the standard Android walkthrough.
+
+Android passed all 709 unit tests and lint. The connected suite passed 38 tests with five skipped on API 35. The native capture fixture was removed before the connected suite.
+
+iOS strict SwiftLint passed for the eight affected files, `fast-unit` passed 1,101 tests with one skipped, and all four `ui-smoke` tests passed. The focused tests cover the exact rejection, an unrelated conflict, stale route or session feedback, dismissal, and a refresh requested while a read is already running. At AX5, both request buttons expanded within their cards with complete labels. The dialog's actions remained reachable and **Actualizar** performed the same read-only recovery. The iOS capture fixture was removed and `git diff --check` passed.
+
+### Confirming after the offered shift is reassigned
+
+Marta opens **Socios disponibles** for her 8 September 2027 Delivery request. Ana still has a saved **Puedo** for 15 September. Before Marta taps **Confirmar**, the service fixture reassigns that offered shift to Pablo. The service returns `shift_assignments_changed` before applying the exchange.
+
+iOS shows **Este cambio de turno ya no está actualizado. Actualiza e inténtalo de nuevo.** Android shows **No se pudo actualizar el cambio de turno. Inténtalo de nuevo.** Both appear at the bottom of the screen and leave Ana's option and **Confirmar** enabled. Neither app refreshes automatically after the rejection. Returning to Turnos performs one read and shows the updated assignments. Ana's earlier **Puedo** still appears in **Socios disponibles** with **Confirmar** enabled.
+
+The paired captures in `turnos-confirmar-turno-reasignado.html` show the rejection, the board after the message clears and the board after returning to Turnos. On iPhone 17 with iOS 26.5 and Android API 35, each native walkthrough recorded one rejected confirmation attempt, zero applied exchanges and zero external writes. The temporary fixtures were removed. The full suites were skipped because the review changed no app code.
+
+#### Shared dialog after a confirmation with changed assignments
+
+Both apps omit a confirmation option when the loaded assignments show that one of the members no longer holds the corresponding shift. When **Confirmar** reaches the service before the reassignment is visible, the HTTP 409 `shift_assignments_changed` response immediately removes the rejected option, starts a read-only refresh of Turnos and opens the Regüerta dialog **Turno no disponible** with **Ha cambiado la asignación de uno de los turnos. Este cambio ya no se puede confirmar.**. **Entendido** dismisses the dialog.
+
+A stale or failed read keeps the rejected option hidden. Other eligible candidates remain available. When no eligible member remains, the original open request appears in **Tus solicitudes** with **No hay socios disponibles** and **Cancelar**. The displayed number of members contacted still reflects the original request.
+
+`turnos-confirmar-turno-no-disponible.html` compares the dialog and the updated board on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough recorded one rejected confirmation, one automatic refresh, zero applied exchanges and zero external writes. **Entendido** triggered no further read or submission. Both boards showed Pablo on 15 September with the original request still open. Android also verified that Ana's option disappeared before the automatic read returned. Both temporary capture fixtures were removed.
+
+Android passed 719 unit tests, lint and 39 connected tests with five skipped on API 35. iOS passed strict SwiftLint, 1,112 `fast-unit` tests with one skipped and all four `ui-smoke` tests on iPhone 17 with iOS 26.5. `git diff --check` passed.
+
+### Confirming after the requester cancels on another device
+
+Marta opens **Socios disponibles** for her 8 September 2027 Delivery request. Ana still has a saved **Puedo** for 15 September. A cancellation from another device reaches the local fixture before Marta taps **Confirmar**. The service rejects the attempt with HTTP 409 `shift_swap_closed` before applying the exchange.
+
+iOS shows **Este cambio de turno ya no está actualizado. Actualiza e inténtalo de nuevo.** in a dismissible bottom notice. Android shows **No se pudo actualizar el cambio de turno. Inténtalo de nuevo.** in a temporary bottom notice. Both keep Ana's card and **Confirmar** available with the previously loaded data. The rejection does not trigger a board read.
+
+Returning to **Turnos** reads the latest assignments and requests once. The same request then appears as **Cancelada** in **Actividad reciente**, with no remaining action to confirm. Marta and Ana keep their 8 and 15 September assignments, respectively.
+
+`turnos-confirmar-solicitud-cancelada.html` compares the rejection and the updated board on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough recorded one rejected confirmation, zero applied exchanges and zero external writes. The temporary fixtures were removed. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the comparison changed no app code.
+
+#### Shared dialog after confirming a cancelled request
+
+The service uses HTTP 409 `shift_swap_closed` for both cancelled and applied requests. On this definitive rejection of **Confirmar**, the clients retire the open options for that request and start a fresh read of Turnos. A stale or failed read keeps those options hidden.
+
+A read that confirms **Cancelada** for the same request shows the Regüerta dialog **Solicitud cancelada** with **La solicitud de cambio ya se había cancelado.**. **Entendido** dismisses the notice and leaves the refreshed board visible. An already applied exchange still uses **Cambio confirmado**. If the read cannot verify the final status, **Solicitud cerrada** explains that the change can no longer be confirmed.
+
+`turnos-confirmar-dialogo-solicitud-cancelada.html` compares the dialog and **Actividad reciente** after **Entendido** on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough recorded one rejected confirmation, one automatic refresh, zero applied exchanges and zero external writes. **Entendido** triggered no further read or submission. Marta and Ana kept their original assignments. The Android walkthrough also held the fresh read to verify immediate removal and exercised a stale open snapshot to verify that the actions stay hidden.
+
+iOS passed strict SwiftLint, 1,113 `fast-unit` tests with one skipped and all four `ui-smoke` tests. The focused checks cover cancellation, stale and failed reads, a different request ID, leaving the screen and an already applied exchange with unrelated history.
+
+Android passed 723 unit tests, lint and 40 connected tests with five skipped on API 35. The Compose checks cover feedback ownership when actions overlap and retaining the exact applied result through a later stale snapshot. Both temporary capture fixtures were removed. `git diff --check` passed.
+
+### Confirming after the exchange was applied on another device
+
+Marta still sees Ana's 15 September 2027 Delivery offer for her 8 September shift. Before she taps **Confirmar**, the same request has been applied from another device. The local service returns HTTP 409 `shift_swap_closed` before applying any change from this tap. The next read returns the same request as applied, with Ana on 8 September and Marta on 15 September.
+
+Both clients remove the stale offer before the read completes. The automatic read opens the existing **Cambio confirmado** dialog with **Tu nuevo turno: 15 sept 2027**, **Intercambiaste tu turno con Ana Socia.** and **Entendido**. The first client action is a rejected confirmation. The successful exchange belongs to the simulated second device.
+
+After **Entendido**, both boards show Ana responsible on 8 September with Marta as helper, and Marta responsible on 15 September. Both shifts show **Confirmado**, matching the status written for changed assignments by the service. The old **Confirmar** action stays hidden.
+
+`turnos-cambio-confirmado-otro-dispositivo.html` compares the dialog and updated board on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough held the automatic read long enough to verify that the old offer disappeared first. Each recorded one rejected confirmation, one automatic refresh, one exchange seeded from the simulated second device and no applied exchange or external write from the first device. **Entendido** made no further read or submission. The temporary fixtures were removed. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the comparison changed no app code.
+
+### Confirming after a Delivery offer falls inside the 14-day cutoff
+
+Marta requests an exchange of her 8 September 2027 Delivery shift. Ana has already answered **Puedo** for her 15 September shift. Both shifts are scheduled for 12:00 Madrid time. The fixture starts at 11:59 on 1 September and moves to 12:01 before the service processes **Confirmar**. Ana's shift is then less than 14 days away, so the service rejects the attempt with HTTP 409 `shift_swap_candidate_expired`. The two assignments, open request and stored response remain intact.
+
+iOS shows **Este cambio de turno ya no está actualizado. Actualiza e inténtalo de nuevo.** Android shows **No se pudo actualizar el cambio de turno. Inténtalo de nuevo.** Both appear at the bottom of the screen and leave **Confirmar** enabled. Neither app refreshes automatically after the rejection. Reopening **Turnos** with the client clock also set to 12:01 reads both repositories once. Both apps still show Ana's offer and **Confirmar** in **Socios disponibles**.
+
+`turnos-confirmar-fuera-de-plazo.html` compares the rejection and the board after reentry. On iPhone 17 with iOS 26.5 and Android API 35, each walkthrough recorded one rejected confirmation, zero applied exchanges and zero external writes. The temporary fixtures were removed. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the comparison changed no app code.
+
+#### Shared dialog after the offered shift passes its cutoff
+
+Both apps use the stored shift timestamp and the service’s inclusive cutoff when presenting available offers and accepting a tap on **Confirmar**. A stale tap rejected locally, or a definitive HTTP 409 `shift_swap_candidate_expired`, retires the exact request and candidate option, opens the Regüerta **Turno fuera de plazo** dialog and starts one read of Turnos. For a Delivery exchange, it explains **Para confirmar un cambio de Reparto, deben faltar al menos 14 días para el turno ofrecido.**. The notice uses a general explanation for Market or unknown shift types.
+
+The original request stays open. If no eligible option remains, it appears in **Tus solicitudes** with **No hay socios disponibles** and **Cancelar**. Another candidate who still meets the threshold remains available. A stale or failed read does not restore an option already rejected, and **Entendido** dismisses the notice without a read or a submission.
+
+`turnos-dialogo-fuera-de-plazo.html` compares the dialog and the updated board on iPhone 17 with iOS 26.5 and Android API 35. Each server-rejection walkthrough recorded one rejected confirmation, one automatic joint read and no exchange or external write. Both kept the original assignments and open request. **Entendido** made no further read or submission.
+
+Both clients also re-evaluate the offer on return to the foreground. In the native checks, the cutoff passed while Turnos was in the background. Resuming the same screen removed **Confirmar** without a tap, additional board read, or submission.
+
+Android passed 726 unit tests, lint and 42 connected tests with five skipped on API 35. The focused checks cover the inclusive Delivery and Market boundaries, missing shift dates, alternative candidates, the exact HTTP rejection, the explanation for each shift type and resuming the same screen. The native walkthroughs covered a server rejection and a stale button tap after the local clock passed the cutoff. The latter made no apply attempt.
+
+iOS passed strict SwiftLint, 1,116 `fast-unit` tests with one skipped and all four `ui-smoke` tests on iPhone 17 with iOS 26.5. The focused checks cover local and remote expiry, the inclusive cutoff, older reads, preservation of a second eligible candidate and the explanation captured at submission. Both platforms removed their temporary fixtures. `git diff --check` passed.
+
+#### Market offer after the offered shift starts
+
+Marta requests an exchange of her 25 September 2027 Market shift. Ana has offered her 11 September shift. Luisa and Javier have both answered **No puedo**. The offered shift starts at 12:00 Madrid time. When Marta taps **Confirmar**, the clients still display the offer at 11:59 while the local service moves to 12:01. It rejects the command with HTTP 409 `shift_swap_candidate_expired`.
+
+Both apps show **Turno fuera de plazo**, **El turno ofrecido ya no está disponible para este cambio.** and **Entendido**. One automatic read removes Ana's option. After **Entendido**, the 25 September request remains in **Tus solicitudes** with **No hay socios disponibles** and **Cancelar**. The Market segment stays selected and both teams keep their original assignments.
+
+`turnos-mercado-fuera-de-plazo.html` compares the dialog and updated board on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough recorded one rejected confirmation, one automatic joint read, zero exchanges and zero external writes. **Entendido** made no further read or submission. The temporary fixtures were removed. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the visual review changed no app code.
+
+#### Another Market date remains available
+
+Ana offers her 11 and 18 September 2027 Market shifts for Marta's 25 September shift. Both offers appear in **Socios disponibles** before Marta selects the 11 September option. The service clock is 12:01 on 11 September and rejects that exact **Confirmar** attempt with HTTP 409 `shift_swap_candidate_expired`. The automatic read returns both of Ana's stored responses and the existing assignments.
+
+Both apps show **Turno fuera de plazo** and withdraw the 11 September option. After **Entendido**, Ana's 18 September card remains in **Socios disponibles**, with **Confirmar** enabled and both dates of the proposed exchange visible. Marta's 25 September request remains open and the teams retain their original assignments.
+
+`turnos-mercado-otra-opcion-disponible.html` compares the dialog and remaining offer on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough recorded one attempt for 11 September, one automatic joint read, zero attempts for 18 September and zero external writes. **Entendido** made no additional read or submission. Temporary fixtures were removed. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the visual review changed no app code.
+
+#### Confirming the remaining Market offer
+
+After the 11 September offer expires, Marta closes **Turno fuera de plazo** and confirms Ana's remaining offer for 18 September. The local service accepts that selection and applies the same request once. In both apps, the automatic read shows **Cambio confirmado**, **Tu nuevo turno: 18 sept 2027** and **Intercambiaste tu turno con Ana Socia.**.
+
+After **Entendido**, Marta is on 18 September with Luisa and Javier, and Ana is on 25 September with Pablo and Beatriz. Both rows show **Confirmado**. The 11 September team remains Ana, Luisa and Javier. The Android walkthrough scrolls to the 25 September row to verify the complete team.
+
+`turnos-mercado-confirmacion-segunda-opcion.html` compares the confirmation and the settled board on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough recorded one rejection for the 11, one acknowledged application for the 18, one local exchange effect, one joint read after each command and zero external writes. **Entendido** made no further read or submission in either dialog. The temporary fixtures were removed. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the visual review changed no app code.
+
+#### Market confirmation from Ana's account
+
+Ana opens Turnos at 12:01 Madrid time on 11 September 2027 with the same applied request. Both apps show **Cambio confirmado**, **Tu nuevo turno: 25 sept 2027**, and **Intercambiaste tu turno con Marta Socia.**. After **Entendido**, both initially display Delivery. Selecting Market shows Ana on the 11th and the 25th, and Marta on the 18th. **Mis próximos turnos** includes Ana's 11 September assignment because the summary includes the current local day.
+
+On reentry in the same session, neither app repeats the dismissed dialog. iOS preserves the selected Market segment. Android starts in Delivery. The assignments and the success dialog agree across both platforms.
+
+`turnos-mercado-confirmacion-ana.html` compares the dialog, Market board and reentry on iPhone 17 with iOS 26.5 and Android API 35. **Entendido** and the segment change made no additional reads or submissions. The walkthroughs recorded zero commands and zero external writes. Temporary fixtures were removed. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the visual review changed no app code.
+
+#### Selected segment on Android reentry
+
+The Android home route owns the Turnos selector for the current member and session. Leaving the board and opening it again keeps the previously selected **Reparto** or **Mercado** segment. A new session starts in **Reparto**. The Turnos visit still owns its feedback and the board reads once when reentered.
+
+The Android API 35 walkthrough opened the same applied exchange as Ana, dismissed **Cambio confirmado**, selected **Mercado** and returned through Home. Turnos reopened on **Mercado**, without replaying the dialog. It also kept **Reparto** when it was selected before leaving, and reset to **Reparto** after the session changed. The fixture recorded one joint read per visit and zero writes. `turnos-mercado-seleccion-conservada.html` compares that Android reentry with the previous iPhone 17 capture of the same journey.
+
+Android passed 731 unit tests, lint and 42 connected tests on API 35 with five skipped. The accessibility regression retained **Mercado** on return from the swap form and verified the **Reparto** default when the session changes. The temporary capture fixture was removed and `git diff --check` passed.
+
+#### Requesting a Market swap after the shift starts
+
+Ana opens the Market board at 12:01 Madrid time on 11 September 2027, one minute after her shift starts. Both clients keep the 11 September row visible and omit **Solicitar cambio**. The future 25 September assignment still offers **Solicitar cambio**. **Mis próximos turnos** includes the 11 September assignment through the current day.
+
+`turnos-mercado-solicitar-cambio-hora-inicio.html` compares the two rows on iPhone 17 with iOS 26.5 and Android API 35. The iOS capture uses the prior walkthrough at the same simulated time. The Android button reads the emulator clock directly, so the fresh Android walkthrough also set the emulator to 12:01 for the check. The previous Android capture used the current device date alongside the simulated 2027 board, which explains the action shown there. Both walkthroughs submitted zero requests. The temporary fixture was removed, emulator settings were restored and `git diff --check` passed. Full suites were skipped because the visual review changed no app code.
+
+A separate Android walkthrough opened Market at 11:59 and kept the same board open while the emulator clock advanced to 12:01. The 11 September row retained the enabled **Solicitar cambio** action and tapping it opened the form for that shift. No request was submitted. This differs from opening the board after the start time, and was checked only on Android. The temporary fixture and emulator clock and settings were restored afterward.
+
+#### Android removes the request action at the start time
+
+The Android board schedules the next start of a shift for which the signed-in member could request a change. At the effective start it removes **Solicitar cambio** while leaving that shift on the board. The clock is checked again before preparing the draft and navigating, so a queued tap cannot open the form after the cutoff. The read-only **Ver estado** action remains available for an earlier submission.
+
+`turnos-android-solicitar-cambio-inicio.html` compares the same Market screen immediately before and after 12:00 on Android API 35. The walkthrough caught the button disappearing without navigation or a board read, verified that opening the expired shift was rejected, and kept **Solicitar cambio** available for 25 September. A separate emulator clock advance also removed the action with the board open. Both used local data and made zero external writes. The temporary fixtures and emulator settings were restored.
+
+Android passed 732 unit tests, lint and 43 connected tests on API 35 with five skipped. The focused checks cover the start-time boundary while the board stays open, a queued tap that cannot open the form and continued access to **Ver estado**. `git diff --check` passed.
+
+#### Submitting an open form after the Market shift starts
+
+Ana opens the 11 September 2027 Market swap form at 11:59 Madrid time and types **Compromiso personal**. She keeps the form open and taps **Enviar solicitud** at 12:01, after the 12:00 start. iOS checks the effective time on the tap and leaves the form open without feedback or a command. Android sends one command to the local service, which returns HTTP 409 `shift_in_past` before storing a request. Android shows **No se pudo enviar la solicitud**, **Revisa los datos del turno antes de volver a intentarlo.** and **Entendido**.
+
+Both platforms retain the draft with **Enviar solicitud** enabled after the interaction. Neither adds a request. `turnos-mercado-formulario-tras-inicio.html` compares the result on iPhone 17 with iOS 26.5 and Android API 35. The walkthroughs recorded zero external calls or writes and no board read on the send tap. The temporary fixtures and Android emulator settings were restored. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the visual review changed no app code.
+
+#### Open form disables submission at the shift start
+
+The open form keeps the reason and shows **El turno ya ha pasado** in a green card above disabled **Enviar solicitud** from the effective start. Both apps check the time on the tap and again before calling the create repository. A send that expires while queued releases only its own pending state. Earlier submissions remain available for status checking.
+
+On Android API 35, Ana opened the 11 September 2027 Market form at 11:59 Madrid time and entered **Compromiso personal**. The notice appeared just after 12:00 with the draft intact. Neither touching the disabled button nor calling the guarded handler attempted a create; the clock and fixture were restored. The Android checks passed with 733 unit tests, clean lint, and 44 connected tests with five skipped. The connected suite passed on repetition after a timeout in an unrelated coverage test.
+
+On iPhone 17 with iOS 26.5, the same draft changed to the expired state when the isolated clock reached 12:00. The typed reason remained visible and touching the disabled action attempted no create. `turnos-formulario-inicio-bloqueado.html` compares the two forms at the start. The native walkthroughs used synthetic data and contacted no shared service.
+
+The iOS `fast-unit` and `ui-smoke` lanes and focused SwiftLint passed. The deadline regression covers a tap at equality and queued sends with and without a loaded feed. The receipt regression verifies that a submission already in doubt can still be checked after the shift starts.
+
+#### Received Market swap after one candidate shift starts
+
+At 12:01 Madrid time on 11 September 2027, Ana opens **Te piden cambio** with **Mercado** selected. Marta's 25 September request remains open with **Compromiso personal** as the reason and no recorded responses. Ana has one option at 12:00 that day and another on 18 September. Both apps show **Puedo** and **No puedo** enabled for the already started 11 September shift. A horizontal swipe exposes the 18 September option with both actions still enabled.
+
+The iPhone 17 iOS 26.5 and Android API 35 synthetic walkthroughs captured both cards in `turnos-mercado-responder-tras-inicio.html`. Neither sent a response, changed an assignment or accessed shared services. The temporary fixtures and Android clock were restored. The focused native walkthroughs and `git diff --check` cover this UI comparison. Full suites were skipped because the review changed no app code.
+
+#### Started candidate shift leaves Te piden cambio
+
+When the effective start arrives, only that candidate's exact card leaves **Te piden cambio**. The other option stays visible and responsive. Both clients recheck the start when either response is tapped and before calling the repository. Aging out a queued response before dispatch releases its pending state. The clock transition issues no response or refresh and preserves status checking for responses already sent.
+
+On Android API 35 and iPhone 17 with iOS 26.5, Ana kept **Turnos → Mercado** open across 12:00 Madrid time on 11 September. The 11 September card disappeared and the 18 September card kept **Puedo** and **No puedo**. iOS also verified that periodic updates preserve the horizontal position, and that the headings disappear if the last option expires. The walkthroughs recorded no response, clock-triggered refresh or external write. They restored the fixtures and Android emulator clock. The resulting screens are paired in `turnos-mercado-candidatura-vencida.html`.
+
+At this checkpoint the iOS board row for 11 September still showed its separate **Solicitar cambio** action until the board redrew. Its form-opening guard used current time. The incoming response projection refreshed independently. The [iOS board follow-up](#ios-removes-the-request-action-at-the-start-time) covers that separate button.
+
+Android passed 734 unit tests, lint, and 45 connected tests with five skipped. The deadline regression covers either response at equality, a queued response after the offered shift disappears from the feed, and a future Delivery response within the 14-day confirmation window.
+
+iOS passed 1124 fast unit tests with one skipped, four UI smoke tests and focused SwiftLint. Its deadline regression also verifies that an already dispatched response can complete and reconcile after the shift starts. `git diff --check` passed.
+
+#### iOS removes the request action at the start time
+
+The iOS row updates **Solicitar cambio** using the effective start clock while preserving the board and row identities. The action's spacing disappears with the button. **Ver estado** still follows the prior submission, and a stale tap on **Solicitar cambio** checks the current time before opening the form.
+
+On iPhone 17 with iOS 26.5, Ana kept **Mercado** selected at 11:59 while the local fixture clock reached 12:00 Madrid time on 11 September 2027. The 11 September row retained the same assignments and lost its action without navigation or rereading the board. The 25 September action remained enabled. The expired row returned to the same height as a row opened after the start. `turnos-cuadrante-inicio-ios-android.html` pairs that iOS result with the previous Android API 35 walkthrough of the same shift and effective time.
+
+Returning to the same foreground session after the start also showed the shorter row with **Mercado** selected. At enlarged system text, the row retained its scrolled position when the action disappeared. The native fixture recorded zero commands and zero additional reads for the deadline or reactivation.
+
+iOS passed 1125 fast unit tests with one skipped, four UI smoke tests and focused SwiftLint. The deadline regression covers Market and a rescheduled Delivery shift at equality, keeps the started row visible and opens another shift's form through the same gate. `git diff --check` passed.
+
+#### Unanswered Market request after the original shift starts
+
+Marta opens **Tus solicitudes** at 11:59 Madrid time for her Market shift of 11 September 2027, due to start at 12:00. Ana is the only candidate, with a shift on 18 September and no recorded answer. Both apps show **Enviada a 1 socio. Esperando respuesta.** and **Cancelar**. With the board still open at 12:01, both retain that same status and the enabled action.
+
+After returning to Turnos in the same session, both apps keep **Mercado** selected and show **El turno ya ha pasado** in the same card with **Cancelar** available. The clock advance triggers no board read. Reentry reads the board and requests once. The request remains open with both assignments unchanged.
+
+`turnos-mercado-tus-solicitudes-tras-inicio.html` compares the two states on iPhone 17 with iOS 26.5 and Android API 35. The walkthroughs ran with local fixtures, did not tap **Cancelar** and sent zero commands or external writes. The temporary fixtures and clock overrides were restored. The focused native walkthroughs and `git diff --check` cover this comparison. Full suites were skipped because the review changed no app code.
+
+#### Tus solicitudes updates at the effective start
+
+The status in **Tus solicitudes** now uses the displayed effective start, including a rescheduled Delivery shift, and retains an authoritative rejection that the shift has passed. At the start, the same waiting card shows **El turno ya ha pasado** and keeps **Cancelar**. The update only changes presentation. The existing **Confirmar** eligibility and cancellation ownership still govern their actions.
+
+On iPhone 17 with iOS 26.5 and Android API 35, Marta kept Turnos open on **Mercado** while the fixture crossed 12:00 Madrid time on 11 September 2027. Both cards switched from **Enviada a 1 socio. Esperando respuesta.** to **El turno ya ha pasado**. **Cancelar** stayed enabled and both assignments remained visible. The same visit recorded no clock-triggered read or command, and the fixture remained open without answers. `turnos-mercado-tus-solicitudes-inicio-corregido.html` compares the corrected screens. Both temporary fixtures and emulator settings were restored.
+
+Android passed 735 unit tests, lint, and 46 connected tests with five skipped. The focused connected test also verifies that **Cancelar** continues to target the same request after the status updates.
+
+iOS passed 1126 fast unit tests with one skipped, four UI smoke tests and focused SwiftLint. The deadline regressions check Market at equality, a later effective Delivery start and the previously recorded service rejection. `git diff --check` passed.
+
+#### Market offer visible after the original shift starts
+
+Marta opens **Socios disponibles** at 11:59 Madrid time for her Market shift of 11 September 2027, due to start at 12:00. Ana already answered **Puedo** with her 18 September shift. At 12:01, with Turnos still open, both apps keep Ana’s offer and an enabled **Confirmar** button.
+
+After returning to Turnos in the same session, both apps keep **Mercado** selected, omit the offer and show the open request in **Tus solicitudes** with **El turno ya ha pasado** and **Cancelar**. The clock transition triggered no read. Reentry reads the board and requests once. The existing response and original assignments remain intact.
+
+`turnos-mercado-socios-disponibles-tras-inicio.html` compares the two states on iPhone 17 with iOS 26.5 and Android API 35. The walkthroughs ran with local fixtures and recorded no **Confirmar** or **Cancelar** taps, commands or external writes. They restored the fixtures and simulator settings. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the review changed no app code.
+
+#### Market offer leaves Socios disponibles at the original start
+
+The effective start moves the original open request to **Tus solicitudes** with **El turno ya ha pasado** and **Cancelar**. The update removes its confirmation buttons in the current visit and keeps its stored responses. It produces no command or read. The apps check the effective deadline again at the tap and before applying the exchange. A queued attempt that crosses the deadline releases its own operation without creating a receipt for an unknown result. The existing recovery for a past stored date or service rejection still applies.
+
+On Android API 35, Marta kept Turnos open on **Mercado** while the fixture crossed 12:00 Madrid time on 11 September 2027. Ana's 18 September offer left **Socios disponibles** and the original request retained **Cancelar**. The lifecycle recorded one initial joint read and no clock-triggered read, dialogue, command or write. The temporary fixture and emulator clock were restored.
+
+Android passed 736 unit tests, lint, and 46 connected tests with five skipped. The focused cases cover Market at equality, an earlier effective Delivery start, multiple offers on one request, and a queued confirmation whose original shift disappears from the current feed.
+
+On iPhone 17 with iOS 26.5, the same offer left **Socios disponibles** at 12:00 with **Mercado** still selected. **Cancelar** remained enabled and both assignments were unchanged. Moving the fixture clock back restored the same offer, and reaching the start again removed it, without a new read. No command, effect or external write occurred. `turnos-mercado-socios-disponibles-inicio-corregido.html` compares the two clients.
+
+iOS passed 1128 fast unit tests with one skipped, four UI smoke tests and focused SwiftLint. The regressions verify an exact-boundary tap, a queued apply when the current feed loses the original shift, and reconciliation of an apply already sent before the start. `git diff --check` passed.
+
+#### Received Market swap after the original shift starts
+
+Ana opens **Te piden cambio** at 11:59 Madrid time for Marta's 11 September 2027 Market shift. Ana's own option is 18 September and she has yet to answer. At 12:01, after Marta's 12:00 start, iOS and Android retain the same card with both dates, **Compromiso personal** and the enabled **Puedo** and **No puedo** actions. Reentering Turnos in the same session keeps **Mercado** selected and shows the same card and buttons.
+
+`turnos-mercado-recibida-original-iniciado.html` compares the open visit at 12:01 on iPhone 17 with iOS 26.5 and Android API 35. The time advance caused no reload. Reentry fetched the board and requests once. The request stayed open and unanswered, with zero button taps, commands or external writes. The temporary fixtures and simulator settings were restored. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the review changed no app code.
+
+#### Received Market swap leaves Te piden cambio at the original start
+
+The incoming request disappears at the effective start of the requested shift, including when the candidate's shift is still upcoming. Both clients check the original and candidate dates at the tap and before dispatch. A stale **Puedo** or **No puedo** at equality and a queued response past its deadline issue no command. A queued attempt uses the known assignments if the latest feed omits one. Other requests and the tracking of responses already sent remain available.
+
+On Android API 35, Ana kept **Mercado** selected as Marta's 11 September 2027 shift reached 12:00 Madrid time. The incoming card and its response actions disappeared in the same visit, and Ana's 18 September assignment stayed visible. The clock transition triggered no dialog, read, response or write. The temporary fixture and emulator clock were restored.
+
+On iPhone 17 with iOS 26.5, the same card disappeared with **Mercado** still selected and both assignments intact. The section headings disappeared when the last card left. Moving the fixture clock back restored the card, and reaching the start again hid it without another read. `turnos-mercado-recibida-original-inicio-corregido.html` compares the two clients.
+
+Android passed 737 unit tests, lint, and 46 connected tests with five skipped. The focused cases cover both actions at the effective start, a shifted Delivery date, a queued response missing the original shift from the current feed, and another request using the same candidate shift.
+
+iOS passed 1129 fast unit tests with one skipped, four UI smoke tests and focused SwiftLint. The regressions verify both actions at equality, queued dispatch with either feed present or the original assignment temporarily absent, and reconciliation of an answer sent before either shift starts. `git diff --check` passed.
+
+#### Cancelling a Market request after the original start
+
+At 12:01 Madrid time on 11 September 2027, Marta taps **Cancelar** on her open request in **Tus solicitudes**, which shows **El turno ya ha pasado**. Ana had answered **Puedo** with her 18 September shift. Both apps stay on **Mercado**. The successful read-back moves the request to **Actividad reciente**, with the 11 September date, **Solicita: Marta Socia**, **Motivo: Compromiso personal** and **Cancelada**. The history entry is the visible confirmation.
+
+`turnos-mercado-cancelada-tras-inicio.html` compares the result on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough made one cancellation in the local fixture, followed by one joint read. It preserved both shift assignments and the saved answer, and issued no other command or external write. The temporary fixtures and simulator settings were restored. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the review changed no app code.
+
+#### Cancelled Market request from the candidate's account
+
+Ana opens **Mercado** at 12:01 Madrid time after Marta's 11 September 2027 request has been cancelled. Both apps show one **Actividad reciente** card with **11 sept 2027**, **Solicita: Marta Socia**, **Motivo: Compromiso personal** and **Cancelada**. The card has no actions. Ana's 18 September assignment remains in **Mis próximos turnos**. Scrolling the board reaches her enabled **Solicitar cambio** action for the 18th.
+
+`turnos-mercado-cancelada-desde-ana.html` compares the history on iPhone 17 with iOS 26.5 and Android API 35. The walkthroughs start with the cancelled fixture and its single saved answer. They observe the assignments and available action and issue no command or external write. The temporary fixtures and simulator settings were restored. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the review changed no app code.
+
+#### Unconfirmed Market submission after the original shift starts
+
+Marta submits a change request at 11:59 Madrid time for her Market shift at 12:00 on 11 September 2027. The local fixture returns an unavailable result and stores no request. After returning to Turnos at 12:01, Marta can still open **Ver estado** on the 11 September row. Both apps show **Solicitar cambio de turno**, retain the read-only **Compromiso personal** reason and display **Envío sin confirmar**. **Enviar solicitud** is disabled and **Comprobar envío** is available.
+
+`turnos-mercado-ver-estado-tras-inicio.html` pairs the reopened screen from iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough made one simulated send and left the attempt unresolved. Opening **Ver estado** issued no read or send. The walkthroughs did not press **Comprobar envío** and made no external writes. The temporary fixtures and simulator settings were restored. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the review changed no app code.
+
+#### Read-only submission status
+
+**Ver estado** opens **Estado de la solicitud** in both apps. The screen shows the date, **Motivo** when a reason was entered and the **Envío sin confirmar** card with **Comprobar envío**. The request instructions, recipient explanation and send button appear on **Solicitar cambio de turno**, which is still the screen for a new request. The status title stays in place during the read-only check and when its result is displayed.
+
+`turnos-mercado-estado-de-la-solicitud.html` compares the result at 12:01 on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough used the same saved reason and one simulated send at 11:59. Both showed the normal title and send action when creating the request. Opening the saved status after the shift started issued no extra read or mutation. Temporary fixtures and simulator settings were restored.
+
+Android passed 737 unit tests, lint and 47 connected tests on API 35 with five skipped. The focused connected checks cover the missing reason, all check results and keeping the board action unavailable while the original send is in progress.
+
+iOS passed strict SwiftLint, 1,129 `fast-unit` tests with one skipped and all four `ui-smoke` tests on iPhone 17 with iOS 26.5. The native status screen also showed the full title and reason at large accessibility sizes, with **Comprobar envío** reachable by scrolling. `git diff --check` passed.
+
+#### Open request found after the Market shift starts
+
+At 12:01 on 11 September 2027, Marta opens **Ver estado** for the Market request whose submission was unconfirmed at 11:59. **Comprobar envío** finds an open request for Marta and the 11 September shift. Both apps show **Hay una solicitud abierta para este turno.** below **Envío sin confirmar** and leave **Comprobar envío** available. The check reads requests once and records its result without updating Turnos.
+
+On Android, returning to Turnos reads the board and requests. The card appears in **Tus solicitudes** with **El turno ya ha pasado** and **Cancelar**, and the row no longer shows **Ver estado**. On iOS, returning shows the cached board and retains **Ver estado**. Leaving Turnos and opening it again reads the board and requests, shows the same outgoing card and removes **Ver estado**.
+
+`turnos-mercado-comprobar-solicitud-encontrada.html` compares the result and the first return to Turnos on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough used one simulated send and one manual check. It left the request open without another send, a cancellation or an external write. The temporary fixtures and simulator settings were restored. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the review changed no app code.
+
+#### Found submission and refreshed board
+
+Both apps title the positive result **Solicitud encontrada** and explain **Hay una solicitud abierta para este turno.** The status card still offers **Comprobar envío**. On iOS, **Volver** from **Estado de la solicitud** starts the usual Turnos refresh and keeps the selected segment, matching Android. The request appears in **Tus solicitudes** as soon as the board reads it, with **El turno ya ha pasado** and **Cancelar**. The board row drops **Ver estado**.
+
+`turnos-mercado-solicitud-encontrada-actualizada.html` pairs the native iPhone 17 with iOS 26.5 and Android API 35 captures. Each walkthrough used one simulated send and one manual check. The first return triggered a single joint read without another check, a send, a cancellation or an external write. Both kept **Mercado** selected. The temporary fixtures and simulator settings were restored.
+
+Android passed 737 unit tests, lint and 47 connected tests on API 35 with five skipped. The connected suite passed on retry after an intermittent clock receiver teardown failure in the first run.
+
+iOS passed strict SwiftLint, 1,130 `fast-unit` tests with one skipped and all four `ui-smoke` tests on iPhone 17 with iOS 26.5. The focused test covers the shared Back action after a successful check and before checking. In both paths Turnos refreshes once and keeps **Mercado** selected. `git diff --check` passed.
+
+#### Failed board refresh after finding the request
+
+At 12:01 on 11 September 2027, Marta sees **Solicitud encontrada** and returns to Turnos. The board read of swap requests fails. Both apps keep **Mercado** selected, show the earlier assignments and leave **Ver estado** available for the 11 September shift. A single card reads **No se pudieron actualizar los turnos**, **Se muestran los últimos turnos cargados** and **Reintentar**. iOS presents the card after the return read fails. In Android the automatic retry also fails in this walkthrough.
+
+After one tap on **Reintentar**, the joint read returns the same open request. Both apps remove the error card and **Ver estado** and show **El turno ya ha pasado** and **Cancelar** under **Tus solicitudes**. The walkthroughs each used one simulated send and one **Comprobar envío**. **Reintentar** read Turnos without checking again, resending, cancelling or writing to an external service.
+
+`turnos-mercado-recarga-fallida-tras-comprobar.html` pairs the failure and recovery on iPhone 17 with iOS 26.5 and Android API 35. Temporary fixtures and simulator settings were restored. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the review changed no app code.
+
+#### Two open Market requests after one shift starts
+
+At 12:01 on 11 September 2027, Marta has two open Mercado requests with Ana as the only candidate and no replies. **Tus solicitudes** shows **El turno ya ha pasado** for the 11 September shift and **Enviada a 1 socio. Esperando respuesta.** for 25 September. Both cards offer **Cancelar**. The first request was sent later, so both clients show it first. The longer status puts the second action lower in the carousel.
+
+`turnos-mercado-dos-solicitudes.html` pairs iPhone 17 with iOS 26.5 and Android API 35 at standard text size. iOS shows both cards and actions on entry. On the compact Android emulator, one horizontal swipe exposes the whole second card without another read. Both requests stayed open and neither walkthrough issued a command or wrote data. The temporary fixtures and simulator settings were restored. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the review changed no app code.
+
+#### Aligned outgoing request cards
+
+When **Tus solicitudes** has multiple cards, both clients measure their content at the existing card width and use the height of the tallest card for the row. The date and status stay at the top. **Cancelar** aligns at the bottom, including when a longer status belongs to an offscreen card. One card uses its natural height.
+
+`turnos-mercado-solicitudes-alineadas.html` compares Marta's two cards on iPhone 17 with iOS 26.5 and Android API 35. The walkthroughs also verified the complete texts and aligned buttons at accessibility size AX5 on iOS and 200% font size on Android, with both buttons reachable by scrolling. Advancing the iOS clock to the next shift start shortened the status and the shared height without another read. Neither walkthrough cancelled a request. Temporary fixtures and simulator settings were restored.
+
+iOS passed scoped SwiftLint, 1,130 `fast-unit` tests with one skipped and all four `ui-smoke` tests on iPhone 17 with iOS 26.5. The Android connected layout test verifies alignment at 100% and 200%, including an offscreen third card and a reduction in height when the longest status becomes shorter.
+
+Android passed 737 unit tests, lint and 48 connected tests on API 35 with five skipped. The connected suite passed on its third run after intermittent failures in a Coverage acceptance test and a clock receiver teardown test. The alignment test passed in each run. `git diff --check` passed.
+
+#### Cancelling one of two open Market requests
+
+At 12:01 on 11 September 2027, Marta presses **Cancelar** for her started shift in the two-card Mercado carousel. After the acknowledgement and read-back, both apps show the 25 September request at full width in **Tus solicitudes**, with **Enviada a 1 socio. Esperando respuesta.** and the only **Cancelar** action. The 11 September request appears directly below, under **Actividad reciente**, with Marta's name, **Compromiso personal** and **Cancelada**. Both cards fit on screen together. The history entry provides the confirmation.
+
+`turnos-mercado-una-solicitud-cancelada.html` compares the result on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough made one local cancellation of the 11 September request and one joint read-back. The 25 September request and all three shift assignments remained intact. The walkthroughs made no other command or external write. Temporary fixtures and simulator settings were restored. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the review changed no app code.
+
+#### Open and cancelled Market requests from Ana's account
+
+At 12:01 on 11 September 2027, Ana opens Mercado after Marta has cancelled her 11 September request. **Te piden cambio** shows **Marta Socia**, **Su turno: 25 sept 2027**, **Tu turno: 18 sept 2027**, **Motivo: Compromiso personal** and the enabled **Puedo** and **No puedo** actions. **Actividad reciente** shows the 11 September request, Marta's name and reason, and **Cancelada**, with no response action. Both cards fit on screen together, and Ana's assignment remains on 18 September.
+
+`turnos-mercado-solicitudes-desde-ana.html` pairs iPhone 17 with iOS 26.5 and Android API 35. The walkthroughs start with one cancelled request and one unanswered open request. Neither issued a command or wrote data. Temporary fixtures and simulator settings were restored. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the review changed no app code.
+
+#### Availability response alongside a cancelled Market request
+
+At 12:01 on 11 September 2027, Ana presses **Puedo** on Marta's request for 25 September, offering her 18 September shift. Both apps show **Respuesta registrada**, **El cambio queda pendiente hasta que la persona que lo solicitó lo confirme.** and **Entendido**. The notice uses the shared info dialog on each platform. Android's dialog takes more vertical space in the captured viewport.
+
+After **Entendido**, the answered request leaves **Te piden cambio**. The 11 September card remains **Cancelada** in **Actividad reciente** and Ana's next Mercado turn remains on 18 September. Marta's 25 September request remains open with exactly one availability response. The board keeps its three assignments.
+
+`turnos-mercado-respuesta-de-ana.html` pairs iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough included one simulated response and one joint read-back. **Entendido** dismissed the dialog without another read or command. Neither walkthrough used an external service or changed a shift assignment. Temporary fixtures and simulator settings were restored. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the review changed no app code.
+
+#### Available candidate alongside a cancelled Market request
+
+At 12:01 on 11 September 2027, Marta opens Mercado after Ana has offered her 18 September shift. **Socios disponibles** shows a full-width card for **Ana Socia** with **Intercambiar**, **su turno del 18 sept 2027**, **con tu turno del 25 sept 2027** and centered **Confirmar**. **Actividad reciente** shows the 11 September request as **Cancelada**, with Marta's name and reason. Both cards are fully visible together on both clients.
+
+`turnos-mercado-ana-disponible.html` pairs iPhone 17 with iOS 26.5 and Android API 35. The walkthroughs start with one cancelled request, one open request and the recorded response for Ana's 18 September assignment. The button was available and was not pressed. Neither walkthrough issued a command or external write. Temporary fixtures and simulator settings were restored. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the review changed no app code.
+
+#### Confirmed exchange alongside a cancelled Market request
+
+At 12:01 on 11 September 2027, Marta confirms Ana's offer. Both apps show **Cambio confirmado**, **Tu nuevo turno: 18 sept 2027**, **Intercambiaste tu turno con Ana Socia.** and **Entendido**. The read-back shows Marta on 18 September, Ana on 25 September, and both rows marked **Confirmado**. The 11 September team is unchanged and **Actividad reciente** keeps the cancelled request as its only card. The applied request is represented by the dialog. **Mis próximos turnos** includes the current calendar day, so the 11 September assignment still appears in the summary during this walkthrough.
+
+`turnos-mercado-cambio-confirmado-marta.html` pairs iPhone 17 with iOS 26.5 and Android API 35. The extra board captures show the confirmed 18 September assignment. The smaller Android viewport leaves 25 September below the frame, and the fixture verifies Ana's assignment and status. Each walkthrough made one exact simulated application and one joint read-back. **Entendido** dismissed the dialog without another read or command. Neither walkthrough used an external service. Temporary fixtures and simulator settings were restored. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the review changed no app code.
+
+#### Confirmed exchange and cancelled history from Ana's account
+
+Ana opens Turnos at 12:01 on 11 September 2027 after the exchange has been applied. Both apps show **Cambio confirmado**, **Tu nuevo turno: 25 sept 2027**, **Intercambiaste tu turno con Marta Socia.** and **Entendido** as soon as the board reads the result. After closing the dialog and selecting **Mercado**, both show Ana's next Mercado turn on 25 September and the 11 September request as **Cancelada** in **Actividad reciente**. The confirmed rows show Marta on 18 September and Ana on 25 September, with the original 11 September team intact.
+
+`turnos-mercado-cambio-confirmado-ana-cancelada.html` pairs iPhone 17 with iOS 26.5 and Android API 35. The walkthroughs start from the recorded exchange and cancellation. **Entendido** and the segment change initiated neither a read nor a command. No external writes were made. Temporary fixtures and simulator settings were restored. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the review changed no app code.
+
+### Confirming after the offered member is deactivated
+
+Marta opens **Socios disponibles** for her 8 September 2027 Delivery request. Ana still has a saved **Puedo** for 15 September. Both shifts remain eligible by date. The local service has deactivated Ana's account before Marta presses **Confirmar**. It rejects the command with HTTP 409 `shift_swap_participant_inactive` before applying the exchange. Marta remains active and both assignments, the open request and the stored answer remain intact.
+
+iOS shows **Este cambio de turno ya no está actualizado. Actualiza e inténtalo de nuevo.** Android shows **No se pudo actualizar el cambio de turno. Inténtalo de nuevo.** The bottom notices leave Ana's offer and **Confirmar** available on both clients. Neither client performs an automatic read after the rejection.
+
+Returning to **Turnos** reads both shifts and requests once. The request remains open with Ana's saved answer and her card still shows **Confirmar**. This read does not update the member directory.
+
+`turnos-confirmar-socia-inactiva.html` compares the rejection and board after reentry on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough recorded one rejected confirmation, zero applied exchanges and zero external writes. The temporary fixtures were removed. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the comparison changed no app code.
+
+#### Shared dialog after an inactive-participant rejection
+
+On the definitive HTTP 409 `shift_swap_participant_inactive` for **Confirmar**, both apps retire the selected member's options in the same request and start one fresh read of Turnos. They show the Regüerta dialog **Socio no disponible** with **La persona elegida ya no está disponible para este cambio.**. The service reports that the operation was rejected without identifying which profile failed the active-member check. The apps retain the rejection for this request and member without inferring an account state from the cached directory.
+
+The original request stays open. If no eligible option remains, it appears in **Tus solicitudes** with **No hay socios disponibles** and **Cancelar**. Other candidates and other requests remain eligible. A stale or failed read does not restore the retired options. **Entendido** dismisses the notice without another read or submission.
+
+`turnos-dialogo-socia-inactiva.html` compares the dialog and updated board on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough recorded one rejected confirmation, one automatic joint read, zero applied exchanges and zero external writes. Both kept the original assignments and open request. **Entendido** made no further read or submission.
+
+Android passed 729 unit tests, lint and 42 connected tests with five skipped on API 35. The focused checks cover the exact rejection, a stale snapshot with an additional offer from the same member, preservation of other options and a board read after leaving the visit.
+
+iOS passed strict SwiftLint, 1,117 `fast-unit` tests with one skipped and all four `ui-smoke` tests on iPhone 17 with iOS 26.5. The focused checks cover rejection mapping, failed and stale reads, other candidates and requests, and leaving the visit. Both temporary fixtures were removed. `git diff --check` passed.
+
+### Confirming after the requested shift has passed
+
+Marta opens **Socios disponibles** for her 8 September 2027 Delivery request. Ana still has a saved **Puedo** for 29 September. Both shifts are scheduled for 12:00 Madrid time. The fixture starts at 11:59 on 8 September, and advances to 12:01 by the time the service handles **Confirmar**. Ana's shift remains more than 14 days away. The service rejects the attempt with HTTP 409 `shift_in_past` because Marta's shift has passed. The two assignments, open request and stored response remain intact.
+
+iOS shows **Este cambio de turno ya no está actualizado. Actualiza e inténtalo de nuevo.** Android shows **No se pudo actualizar el cambio de turno. Inténtalo de nuevo.** Both bottom notices leave **Confirmar** enabled and neither triggers an automatic read. Reopening **Turnos**, with the app clock also at 12:01, reads shifts and requests once. Both apps still show Ana's offer and **Confirmar** under **Socios disponibles**.
+
+`turnos-confirmar-turno-original-pasado.html` compares the rejection and board after reentry on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough recorded one rejected confirmation, zero applied exchanges and zero external writes. The temporary fixtures were removed. The native walkthroughs and `git diff --check` passed. Full suites were skipped because the comparison changed no app code.
+
+#### Shared dialog after the requested shift has passed
+
+At this checkpoint both apps used the requested shift's stored timestamp to remove confirmation options after that shift started. At equality the confirmation remained eligible. The [live cutoff at the original start](#market-offer-leaves-socios-disponibles-at-the-original-start) later added the inclusive effective start. A stale **Confirmar** tap past the stored date or an HTTP 409 `shift_in_past` rejection retires all options for that request and starts one fresh read of Turnos. The Regüerta dialog shows **El turno ya ha pasado** and **Ya no puedes confirmar el cambio para ese turno.**.
+
+The open request appears in **Tus solicitudes** with **El turno ya ha pasado** and **Cancelar**. A stale or failed read keeps its confirmation options hidden. Other requests and terminal history retain their actions and presentation. **Entendido** dismisses the notice without another read or submission.
+
+`turnos-dialogo-turno-original-pasado.html` compares the dialog and updated board on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough recorded one rejected confirmation, one automatic joint read, zero applied exchanges and zero external writes. Reopening Turnos kept **Confirmar** hidden, with the original assignments and open request available to cancel. **Entendido** made no further read or submission.
+
+An additional iOS walkthrough advanced the clock while **Confirmar** was still visible. The same dialog appeared, Turnos refreshed once and the app made no attempt to submit the exchange.
+
+On iPhone 17 with iOS 26.5, scoped SwiftLint passed, `fast-unit` passed 1,119 tests with one skipped, and all four `ui-smoke` tests passed. Android passed 731 unit tests, lint and 42 connected tests on API 35, with five skipped. The temporary capture fixtures were removed from both source trees and `git diff --check` passed.
+
+### Exchange applied before its confirmation is lost
+
+Marta presses **Confirmar** in **Socios disponibles** to exchange her 8 September 2027 Delivery shift with Ana's 15 September shift. The local service applies the exchange once and then loses the response to the client. The same request records Ana as the selected candidate, with Ana responsible on 8 September and Marta on 15 September.
+
+iOS reads the result automatically and shows **Cambio confirmado** with Marta's 15 September shift and Ana's name. After **Entendido**, the board shows the current assignments and the earlier notice appears again: **El servicio de cambios de turno no está disponible temporalmente. Inténtalo más tarde.**. Android initially shows **No se pudo actualizar el cambio de turno. Inténtalo de nuevo.** and keeps **Confirmar** available on the earlier card. Returning to **Turnos** reads the result once, shows the same confirmation dialog and removes that card. **Entendido** dismisses the dialog and leaves the updated board visible on both apps.
+
+`turnos-cambio-aplicado-sin-confirmacion.html` compares the initial feedback, the confirmation and the state after dismissal. The iPhone 17 with iOS 26.5 and Android API 35 native walkthroughs each recorded one attempted submission and one simulated exchange, with no repeat submit or external writes. The temporary capture fixtures were removed from both source trees and `git diff --check` passed. Full suites were skipped because the comparison changed no app code.
+
+#### Shared dialogs for uncertain exchange confirmation
+
+Both apps use **No se pudo confirmar el cambio** and **Comprueba si se aplicó el cambio de turno.** while a read has yet to confirm an uncertain submission. **Cerrar** dismisses that notice. **Comprobar** reads Turnos without submitting the exchange again and stays disabled while an automatic or manual read is in progress. The request remains protected from a repeated confirmation even if the notice is dismissed.
+
+When the board reads the applied exchange, it shows the existing **Cambio confirmado** dialog with Marta's 15 September shift and Ana's name. **Entendido** shows the updated board with Ana on 8 September and Marta on 15 September. The previous transport notice does not appear after dismissal.
+
+The paired captures in `turnos-confirmacion-cambio-dialogos.html` compare the uncertainty, the confirmed exchange and the updated board after **Entendido**. Each native walkthrough recorded a single submission, a single local exchange and zero external writes. The first automatic read failed on iOS and returned the earlier snapshot on Android, allowing both walkthroughs to exercise **Comprobar**. The manual check used one read and recovered the stored exchange. **Entendido** performed no additional read.
+
+Additional native walkthroughs recovered the exchange through the automatic read and dismissed the uncertainty while that read was pending. Both clients presented the applied exchange once the existing read completed. On Android the cached **Confirmar** action stayed disabled after **Cerrar**, and both dialog actions were reachable at 200% text.
+
+On iPhone 17 with iOS 26.5, strict SwiftLint passed for the six affected files, `fast-unit` passed 1,104 tests with one skipped, and all four `ui-smoke` tests passed. Android passed 710 unit tests and lint. Its API 35 connected suite passed 39 tests with five skipped, including the new check that resolves the dialog only for the matching applied request. The temporary capture fixtures were removed from both source trees and `git diff --check` passed.
+
+### Exchange acknowledged before a failed refresh
+
+Marta confirms the exchange with Ana and both clients receive a successful acknowledgement. When the following board refresh fails, both hide **Socios disponibles** and **Confirmar**, retain **Mis próximos turnos** with the last loaded assignments, and show **No se pudieron actualizar los turnos**, **Se muestran los últimos turnos cargados** and **Reintentar**. Both also show the general notice **Algunos datos no se pudieron actualizar. Puedes seguir usando la información disponible.** Android displays the notice after its automatic retry fails.
+
+On both apps **Reintentar** reads once and recovers **Cambio confirmado** with Marta's 15 September 2027 shift and Ana's name. **Entendido** reveals the updated board with Marta supporting Ana on 8 September and leading on 15 September. On iOS, the general notice reappears after **Entendido** if it was still visible when Marta retried. In the Android walkthrough the notice expired before the manual retry.
+
+`turnos-cambio-confirmado-fallo-recarga.html` compares the failed refresh and the recovered confirmation on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough recorded one local exchange, with no second submission or external write. The temporary capture fixtures were removed. The full suites were skipped because the review changed no app code.
+
+#### Retry card after an acknowledged exchange
+
+When the board refresh after **Confirmar** fails, Turnos keeps the last loaded assignments and presents the existing **Reintentar** card as the sole failure feedback on both apps. The acknowledgement still hides **Confirmar**. Android retains its automatic retry before the card appears. The change is scoped to the refresh owned by an acknowledged exchange.
+
+`turnos-cambio-confirmado-solo-tarjeta.html` compares the failed refresh, **Cambio confirmado** after the manual retry and the updated board after **Entendido**. The iPhone 17 with iOS 26.5 and Android API 35 native walkthroughs each captured the card without a lower notice and verified that **Entendido** leaves the updated assignments without restoring the notice. Each recorded one local exchange, one manual read after the failed refresh and zero external writes. The temporary capture fixtures were removed.
+
+On iOS, strict SwiftLint passed for the three affected files. `fast-unit` passed 1,105 tests with one skipped, and all four `ui-smoke` tests passed. Android passed 711 unit tests and lint. The API 35 connected suite passed 39 tests with five skipped. Both unit suites include the acknowledged exchange regression and `git diff --check` passed.
+
+## After declining a shift swap on 29 November
+
+Pablo presses **No puedo** on Marta's request for the 8 September 2027 Delivery shift. Each client records one `unavailable` response for Pablo's 15 September shift. The local request stays open, with Ana's reply still pending.
+
+The **Solicitudes de cambio** section disappears because the answered request was the only one shown to Pablo. The settled screen shows the original assignments, including his 15 September lead shift. On both clients the disappearance of the request is the only visible acknowledgement. Returning to **Turnos** keeps that request out of his inbox.
+
+The paired capture is `turnos-despues-no-puedo.png`. The normal iPhone 17 iOS 26.5 mock-auth walkthrough and the focused Android API 35 instrumented test used local data and sent zero external commands.
+
+The maintainer moved on to the requester's notice for an available response.
+
+### No puedo saved before confirmation is lost
+
+`turnos-no-puedo-sin-confirmacion.html` compares a saved **No puedo** response from Ana for Marta's 8 September 2027 Delivery request when the local transport loses its acknowledgement. On iOS, an automatic refresh reads the saved response and removes the card from **Te piden cambio**. The first captured state already shows the refreshed list and the lower notice **El servicio de cambios de turno no está disponible temporalmente. Inténtalo más tarde.** Closing the notice adds no read.
+
+On Android, the snackbar says **No se pudo actualizar el cambio de turno. Inténtalo de nuevo.** The previous card and both enabled response buttons stay visible after the notice disappears. Reopening **Turnos** reads the current data and removes the answered request. Neither client presents a response confirmation dialog in this scenario.
+
+The iPhone 17 with iOS 26.5 and Android API 35 native walkthroughs each recorded one local response and no second submission or external write. Marta's request remained open and the shift assignments were preserved. The temporary capture fixtures were removed. The full suites were skipped because the review changed no app code.
+
+#### Shared check for an unacknowledged decline
+
+Both apps now refresh Turnos automatically and use the same Regüerta dialog as **Puedo**. **No se pudo confirmar la respuesta** asks the user to check whether their answer was recorded. **Comprobar** only reads the board and is disabled during an ongoing read. **Cerrar** dismisses the notice and keeps both response actions locked while the outcome remains uncertain. When an open request contains the exact candidate's saved decline, the card leaves **Te piden cambio** and the dialog shows **Respuesta registrada** with **Has indicado que no puedes hacer el cambio de turno.**
+
+The paired captures in `turnos-no-puedo-dialogo-comprobar.html` show the initial dialog, the verified response and the locked card after **Cerrar**. The iPhone 17 with iOS 26.5 and the Android API 35 emulator verified automatic recovery, a failed automatic read followed by a successful **Comprobar**, and dismissal before the response was confirmed. Each walkthrough submitted the response once to local fixtures. Later reads never submitted it, and returning to Turnos recovered the list without reopening the dismissed dialog. The request remained open and the shifts were preserved.
+
+After the decline is verified, Android keeps **Respuesta registrada** open if a later read omits the request. The iOS presentation still derives the confirmation from the visible snapshot and can dismiss it when that request is omitted.
+
+On iOS, strict SwiftLint passed for the seven affected Swift files, `fast-unit` passed 1,105 tests with one skipped, and `ui-smoke` passed four tests. On Android, 711 unit tests and `lintDebug` passed, and the connected suite passed 39 tests with five skipped in the local setup. The temporary fixtures were removed.
+
+### No puedo acknowledged before a failed refresh
+
+Ana responds **No puedo** to Marta's request for the 8 September 2027 Delivery shift. Both apps receive a successful acknowledgement and remove the answered card from **Te piden cambio**. The following refresh fails while reading requests. The last assignments stay visible with **No se pudieron actualizar los turnos**, **Se muestran los últimos turnos cargados** and **Reintentar**. The screen also shows the general notice **Algunos datos no se pudieron actualizar. Puedes seguir usando la información disponible.** Android shows it after the automatic retry also fails.
+
+The paired captures in `turnos-no-puedo-fallo-recarga.html` show the failure and the board after **Reintentar**. A single manual refresh on each app recovers the list with no second submission, no change to the assignments and no confirmation dialog. In the iOS walkthrough, the prior general notice was still visible after recovery. Closing it added no read. On Android, the temporary notice had expired before the manual refresh.
+
+The iPhone 17 with iOS 26.5 and Android API 35 native walkthroughs each recorded one local submission and one successful acknowledgement. Marta's request remained open with Ana's saved decline. Neither fixture contacted the remote service. The temporary fixtures were removed. The full suites were skipped because the review changed no app code.
+
+#### Retry card after an acknowledged decline
+
+Both apps show **Respuesta registrada** above **No se pudo actualizar la lista** in the green card after an acknowledged **No puedo** and a failed board refresh. **Reintentar** is centered and reads the board. The card is the only feedback for that failed refresh. The answered request stays out of **Te piden cambio** and the last assignments remain visible. Another failed read or a stale snapshot keeps the card until the read contains the saved response for the same request, candidate and shift.
+
+The paired captures in `turnos-respuesta-registrada-reintentar.html` show the single card and the recovered board on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough recorded one successful local response, recovered the board with a manual read, and kept the request open and the assignments intact. An additional iOS walkthrough verified that a failed manual read keeps the same card and that the next read recovers it. The walkthroughs made no external writes.
+
+On iOS, strict SwiftLint passed for the changed Swift files, `fast-unit` passed 1,106 tests with one skipped and `ui-smoke` passed all four tests. Android passed 714 unit tests and `lintDebug`. The connected suite passed 39 tests with five skipped in the local setup. The regression checks cover failed and stale retries and replacement reads. The temporary fixtures were removed and `git diff --check` passed.
+
+### No puedo rejected after the candidate's shift is reassigned
+
+Ana presses **No puedo** on Marta's open 8 September 2027 Delivery request while Turnos still lists Ana's 15 September shift. The service fixture already assigns the 15 September shift to Pablo. The command returns the definitive `invalid_shift_swap_candidate` rejection before recording a response.
+
+iOS shows **Ya no tienes permiso para cambiar este turno.** Android shows **No se pudo actualizar el cambio de turno. Inténtalo de nuevo.** Both appear at the bottom of the screen. The **Te piden cambio** card remains visible with **Puedo** and **No puedo** enabled. Closing the notice on iOS or letting it expire on Android leaves the same card and triggers no board refresh.
+
+The paired captures in `turnos-no-puedo-turno-reasignado.html` show the notices and the board afterward. The iPhone 17 with iOS 26.5 and Android API 35 native walkthroughs each recorded one rejected attempt, zero saved responses and zero external writes. The temporary fixtures were removed. The full suites were skipped because the review changed no app code.
+
+#### Shared dialog and board refresh for a reassigned turn
+
+Both apps omit a response option when its loaded shift is assigned to another member. A definitive `invalid_shift_swap_candidate` rejection after **Puedo** or **No puedo** immediately removes the exact request, member and offered-shift option and starts a fresh read of Turnos. The Regüerta dialog shows **Turno no disponible** and **Tu turno ya no está disponible para esta solicitud de cambio.** **Entendido** dismisses it without an extra read. A failed or outdated read cannot restore the rejected option within the same membership and environment. Other eligible options stay visible.
+
+The paired captures in `turnos-turno-no-disponible.html` show the dialog and the updated board on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough recorded one rejected **No puedo** attempt, one automatic refresh and zero saved responses or external writes. The updated board showed Pablo assigned on 15 September with the rejected option gone. The Android walkthrough also kept the read pending to verify that the option was already gone before the new data arrived. The temporary fixtures were removed.
+
+The focused regressions exercise both response actions, failed and stale reads, other still-eligible options, and unrelated rejection codes. On iOS, strict SwiftLint passed, `fast-unit` passed 1,109 tests with one skipped, and all four `ui-smoke` tests passed. Android passed 716 unit tests and `lintDebug`. Its connected suite passed 39 tests with five skipped in the local setup. `git diff --check` passed.
+
+## Available shift-swap response notification on 29 November
+
+The next screen is **Notificaciones** in Marta's session. The local fixture mirrors the backend's `shift_swap_available` event after Pablo responds **Puedo**. Both apps display **Socio disponible para cambio**, **Un socio puede realizar el cambio solicitado.**, the date **01 septiembre 2027** and the default bell icon.
+
+iOS displays **No leída** and an orange dot above the card. Android displays an orange unread envelope inside the card. The event has no shift detail or swap request reference, so the card is informational on both platforms. The member name and exchange choices are available in **Turnos → Socios disponibles**.
+
+The paired capture is `avisos-socio-disponible.png`. The iPhone 17 iOS 26.5 walkthrough used the normal mock-auth shell. The focused API 35 check opened the production Notifications route from the shell. Both used one unread local event addressed to Marta and made no external changes.
+
+## Notification card surfaces and dates on 29 November
+
+Both clients show the date above the title inside the notification card. Unread notifications use the secondary surface and read notifications use the primary surface, with the same subtle outline. The accessibility semantics expose the read state directly. The date, title and message are grouped with their corresponding card. Notifications that can open shift details retain their action and load the detail in place.
+
+The paired captures are `notificaciones-card.png` and `notificaciones-card-oscuro.png`. Each shows Marta's unread available-response notice followed by a previously read unavailable-response notice. Both clients use the same light and dark palette surfaces.
+
+Pixel samples from both devices match the unread and read palette values `#DDE5C0` and `#F2F8E1` in light mode and `#1A2B1B` and `#0F1D0D` in dark mode. Android local checks in both themes verified the grouped read state, the date inside the card, and shift-detail loading and opening. Debug, 569 unit tests and 30 connected tests passed on API 35 with five opt-in tests skipped. Lint reported zero errors.
+
+On iPhone 17 iOS 26.5, the accessibility tree in both themes grouped date, title and message and exposed **No leída** or **Leída** as the card's value. Debug and strict SwiftLint passed. `fast-unit` passed 959 tests with one skipped, including five existing authorized shift-detail presentation cases. All four `ui-smoke` checks passed.
+
+The maintainer accepted the notification card styling and moved on to the shift detail from a notification.
+
+## Shift detail opened from a notification on 29 November
+
+Marta opens **Notificaciones → Turnos actualizados → Consultar el turno actualizado**. The notice shows its send date, 1 September 2027, inside the card. Pressing the action inserts the current shift detail in the same card. Both apps show **Responsables: Marta Miembro** and **Ayudante: Pablo Productor**.
+
+The shift summary displays **Reparto · 8 sept 2027** on iOS and **Reparto · 08 septiembre 2027** on Android. The card retains its unread surface while the list is open. The paired captures are `notificacion-ver-turno-antes.png` and `notificacion-ver-turno.png`.
+
+The normal iPhone 17 iOS 26.5 mock-auth route and a focused Android API 35 shell and controller check used local repositories. Each recorded exactly one detail read for the notice and Marta, with zero external operations.
+
+## Expand and collapse the notification shift detail on 30 November
+
+Both clients use a dedicated **Consultar turno actualizado** button inside the protected notification card, with a down chevron while collapsed and an up chevron while expanded. The button stays visible during loading and while showing the details below it. The date, title and message remain a separate group with the read state. The button has its own collapsed or expanded accessibility state.
+
+Expanding requests the current authorized detail, and collapsing discards the displayed detail or the ownership of a pending read. A late result cannot reopen a collapsed card. The deep-link entry still opens the detail directly, and the notice remains on the same screen.
+
+The paired captures are `notificacion-desplegable.png` and `notificacion-desplegable-abierta.png`, with the same protected Reparto notification to Marta. Android Debug, 571 unit tests, 30 connected tests and the focused fixture passed on API 35. Five opt-in tests were skipped and lint reported zero errors. The fixture checked the independent 48 dp button, both disclosure states, closing in flight and discarding an older result while the new read was pending.
+
+The iPhone 17 iOS 26.5 walkthrough verified the independent 44 pt button and the read state on the metadata. Collapsing kept the detail read count at one. Reopening fetched the same notice once more. SwiftLint and all four `ui-smoke` checks passed. `fast-unit` passed 961 tests with one skipped, including a late result after collapse and a reopened detail with a newer revision.
+
+The maintainer accepted the disclosure and moved on to the detail load failure.
+
+## Notification shift detail load failure on 30 November
+
+Marta presses **Consultar turno actualizado** on the protected Delivery notice. The local detail repository returns an unavailable error. Both clients collapse the card and leave the same button available. The notice retains its date, message and unread state.
+
+Both clients show **Algunos datos no se pudieron actualizar. Puedes seguir usando la información disponible.** as temporary feedback at the bottom. iOS provides a close control and Android uses a snackbar. When the notice disappears, the card is still collapsed with the down chevron.
+
+The paired captures are `notificacion-detalle-fallo.png` and `notificacion-detalle-fallo-despues.png`. The normal iPhone 17 iOS 26.5 route and the focused Android API 35 check each made one local detail read for Marta, with zero retries or external writes.
+
+## Notification detail error dialog on 30 November
+
+Both clients present **No se pudo consultar el turno** in the Regüerta error dialog when the current authorized notification detail read fails. The original message is the dialog body and **Entendido** closes it. The card stays collapsed with **Consultar turno actualizado** available. Closing the dialog does not read the detail again.
+
+The failure belongs to the active detail read and notification visit. A result from a collapsed card, an abandoned route or a previous session cannot display the new dialog. The notification permission alert keeps its existing priority.
+
+The Android API 35 fixture exercised the same failure at standard and 200% text sizes and counted one read per walkthrough. Debug, 574 unit tests, the two focused checks and the final 30 connected tests passed with five opt-in tests skipped. Lint reported zero errors.
+
+The paired capture is `notificacion-detalle-dialogo.png`. The normal iPhone 17 iOS 26.5 route showed the same title, body and action at standard and AX5 text sizes, with scrolling at AX5. A tap on the background back control left the dialog open. **Entendido** restored the collapsed unread card after one detail read, without extra reads or writes.
+
+SwiftLint and all four iOS `ui-smoke` checks passed. The final `fast-unit` run passed 964 tests with one skipped. The focused coverage verifies active detail failure, passive dismissal, stale failures after route or session exit, and permission-alert priority on entry from a notification.
+
+The maintainer accepted the detail error dialog and continued with the dense Market board review.
+
+## Six-week Market board on 30 November
+
+The review opens **Turnos → Mercado** as Marta with six planned Saturdays from 4 September through 9 October 2027. The next Market in the board is 4 September. **Mis próximos turnos** shows 11 September as Marta's next assignment. Both clients show the same three members on each date and show **Solicitar cambio** in Marta's rows on 11 September and 2 October. iOS highlights Marta's name in green. On Android her swap action identifies her rows.
+
+Both clients reach 2 and 9 October by scrolling. In the October captures, iOS has scrolled the summary and selector out of view. Android keeps them visible above the board. The paired captures are `mercado-seis-semanas.png` and `mercado-seis-semanas-octubre.png`.
+
+The normal iPhone 17 iOS 26.5 route and the focused Android API 35 checks used the same local calendar with zero commands. The Android check at 200% reached the 11 September swap action by scrolling. The iOS AX5 walkthrough reached the three members and the full two-line 2 October swap action.
+
+The maintainer accepted the board review and opened Marta's Market swap form.
+
+## Market shift-swap form on 30 November
+
+The review opens **Solicitar cambio de turno** from Marta's 11 September 2027 Market assignment. Both clients show the same date, optional reason and **La solicitud se enviará a socios con turnos futuros de Mercado.** The paired captures are `solicitar-cambio-mercado.png` and `solicitar-cambio-mercado-teclado.png`.
+
+With **Compromiso personal** typed and the keyboard open, iOS keeps **Enviar solicitud** visible. The action lies below the visible area on the compact Android viewport. On return, iOS keeps **Mercado** selected. The Android navigation fixture returned to its default **Reparto** segment, consistent with the form replacing the board and its local selection in the normal shell.
+
+The normal iPhone 17 iOS 26.5 walkthrough and the focused Android API 35 check used the same local schedule, discarded the draft on return and submitted zero commands.
+
+The maintainer accepted the form review and continued with the screen shown after a successful submission.
+
+## Market shift-swap submission on 30 November
+
+Both clients submitted Marta's 11 September 2027 Market request with **Compromiso personal**. The local repository acknowledged one request on each client and returned the same open request with two eligible members and no replies. No live request or cancellation was made.
+
+After acknowledgement and refresh, **Turnos → Solicitudes de cambio → Tus solicitudes** shows **11 sept 2027**, **Enviada a 2 socios. Esperando respuestas.** and a centered **Cancelar solicitud** button. The card confirms the send above the board selector. The date is the only shift identifier in the card. iOS retains **Mercado**. In the Android navigation fixture, the board returns to **Reparto** while keeping the card visible. The iPhone 17 iOS 26.5 walkthrough and the focused Android API 35 check are paired in `cambio-mercado-enviado.png`.
+
+## Horizontal shift-swap cards on 30 November
+
+The maintainer requested that the outer frame be removed and that **Solicitudes de cambio** and **Mis próximos turnos** share the same centered heading style. Both use the previous request heading typography. The existing categories, their order and their individual card surfaces are preserved.
+
+A category with multiple cards scrolls horizontally and shows part of the next card. A single card uses the full available width. The initial wider layout showed one and a half cards on iPhone 17 and about 1.44 cards on the compact Android emulator at standard text size. The cards use the shared 12 pt/dp gap. Incoming cards with two actions stack them when the cards share a horizontal row. iOS widens its cards at accessibility sizes to fit the cancellation label at AX5.
+
+The waiting card uses the secondary **Cancelar** button. Its spoken name includes the date when the shift is available. The fixture shows Marta's two open Market requests on **11 sept 2027** and **2 oct 2027**. The paired captures before and after a swipe are `carrusel-solicitudes.png` and `carrusel-solicitudes-desplazado.png`.
+
+The iPhone 17 iOS 26.5 walkthrough reached the October card at standard text and AX5, with **Cancelar** on one line. The October action sent the expected request ID to the local double. The Android API 35 focused walkthrough verified the swipe and October action at standard and 200% text. Both fixtures kept **Mercado** selected and used local callbacks with no live cancellation. iOS passed 964 fast unit tests, four UI smoke tests and SwiftLint. Android passed 574 unit tests, 30 connected tests and lint with zero errors.
+
+### Comparing 180 and 200 pt/dp
+
+Both clients rendered two waiting Market requests with each exact width at standard text size, paired in `solicitudes-180.png` and `solicitudes-200.png`. At 180, nearly all of the second card is visible on iPhone 17 and about three quarters on the compact Android emulator. At 200, about four fifths and slightly more than half are visible, respectively.
+
+The first card fits its date and **Cancelar** on one line and its status on two lines at both widths. At 180, the first sentence fits on the first line. At 200, **Esperando** also fits there. The temporary layouts used local data.
+
+The maintainer chose 180 pt/dp for the compact layout and for the break between sentences in the waiting status.
+
+The regular layout uses 180 pt/dp for multiple cards, bounded by the viewport. A single card fills the available width. iOS retains its wider layout at accessibility text sizes. Android uses the previous wider layout from 130% text size.
+
+The final code rendered the paired screenshots in `solicitudes-180-definitivo.png` using the same local Market requests. The iPhone 17 iOS 26.5 check measured 180 pt at standard and XXXL. The compact Android API 35 check measured 180 dp at standard and 220 dp at 200%. Both checks retained the single-line **Cancelar** action. The Android check swiped to October, verified its cancellation target and made no live request. iOS passed 964 fast unit tests, four UI smoke tests and SwiftLint. Android passed 574 unit tests, 30 connected tests and lint with zero errors.
+
+## Market swap received with two options on 30 November
+
+The maintainer accepted the 180 pt/dp width and continued with **Te piden cambio** from Pablo's account. The local fixture shows one request by Marta for her Market shift on **11 sept 2027**, with **Compromiso personal** as the reason. Pablo can offer his **4 sept** or **18 sept** shift. Both cards repeat the request details and give their own option equal-width **Puedo** and **No puedo** buttons in a column.
+
+iOS shows almost both cards at once and uses the green secondary surface. Android uses a lighter card surface and more vertical space. A horizontal swipe shows the 18 September option in full on each client. The paired captures are `cambio-mercado-recibido.png` and `cambio-mercado-recibido-desplazado.png`.
+
+The iPhone 17 iOS 26.5 mock-auth walkthrough and the focused Android API 35 instrumented check kept **Mercado** selected and sent no replies.
+
+### Compact response buttons for received swaps
+
+The follow-up gives multiple cards in **Te piden cambio** a width of 220 pt/dp at standard text size. **Puedo** and **No puedo** sit side by side at equal widths and keep their full touch targets. The layout can stack the buttons when the available space or system text size requires it. Android uses the secondary green surface and its paired text color.
+
+The same Pablo and Marta fixture shows both buttons on one line inside the first card. The second option can be brought fully into view by swiping. The paired captures are `cambio-mercado-recibido-pulido.png` and `cambio-mercado-recibido-pulido-desplazado.png`.
+
+The iPhone 17 iOS 26.5 walkthrough measured two 96 × 48 pt buttons at standard text size and reached both stacked buttons at AX5. The compact Android API 35 check measured two buttons of about 89 × 48 dp, verified the stacked layout at 200%, and checked the two responses against their local candidate shift IDs. The walkthroughs sent no live replies. iOS passed 964 fast unit tests, four UI smoke tests and SwiftLint. Android passed 574 unit tests, 30 connected tests and lint with zero errors.
+
+Both apps shorten the offered date label to **Tu turno** in Spanish and **Your shift** in English. The Spanish labels for **4 sept 2027** and **18 sept 2027** each take one line at standard text size. A focused visual check on both clients records the copy in `tu-turno-recibido.png`.
+
+### Requester and shift labels in received cards
+
+The heading **Te piden cambio** supplies the context for the requester's name. Each card shows that name followed by **Su turno** for the requested shift and **Tu turno** for the recipient's option. The name can wrap. The new requester-date label is specific to received cards.
+
+With multiple cards, the standard layout uses 240 pt/dp and two equal 96 × 48 pt/dp buttons. The fixture name **Marta Fernández de la Vega** fits on one line at standard text size. The paired captures are `sus-turnos-recibido.png` and `sus-turnos-recibido-desplazado.png`.
+
+The iPhone 17 iOS 26.5 AX5 and compact Android API 35 200% walkthroughs showed the complete name on multiple lines and both response buttons stacked. Android's focused checks also verified the response targets for the two candidate dates. Both walkthroughs used local data with zero live writes. iOS passed 964 fast unit tests, four UI smoke tests and SwiftLint. Android passed 574 unit tests, 30 connected tests and lint with zero errors.
+
+## Two dates offered by the same member on 30 November
+
+The maintainer approved the received layout and continued with **Socios disponibles** from Marta's account. The local request for Marta's **11 sept 2027** Market shift contains two available replies from Pablo for **4 sept 2027** and **18 sept 2027**. Both apps show Pablo on each card, explain the exchange in a sentence, and give each option its own **Confirmar cambio** button.
+
+The buttons wrap to two lines at standard text size in both 180 pt/dp cards. iOS uses the green secondary surface and shows almost both cards initially. Android uses the lighter card surface and reveals the whole second option when swiped. The paired captures are `mercado-dos-opciones-pablo.png` and `mercado-dos-opciones-pablo-desplazado.png`.
+
+The iPhone 17 iOS 26.5 walkthrough and the focused Android API 35 check kept **Mercado** selected and submitted zero commands.
+
+### Three-line exchange summary for available options
+
+Both apps use 240 pt/dp for multiple cards in **Socios disponibles**. The summary starts with **Intercambiar**, shows **su turno del** with the date offered by the other member, and ends with **con tu turno del** and the date of the original request. The visible action is **Confirmar** and its accessible name is **Confirmar cambio**. Android uses the green secondary card surface.
+
+With standard text, the summary takes exactly three lines and **Confirmar** fits on one. Pablo's 4 and 18 September dates each appear above Marta's 11 September date. The paired captures are `mercado-opciones-pulidas.png` and `mercado-opciones-pulidas-desplazado.png`.
+
+The iPhone 17 iOS 26.5 AX5 and Android API 35 200% checks showed the full dates with wrapping and **Confirmar** on one line. The Android focused check verified the second button's candidate shift ID through a local callback. Both walkthroughs used local data with zero live writes. iOS passed 964 fast unit tests, four UI smoke tests and SwiftLint. Android passed 574 unit tests, 30 connected tests and lint with zero errors.
+
+## Confirmed Market swap from the selected member on 30 November
+
+The maintainer accepted the proposal layout and moved to Pablo's view after Marta selects the **4 sept 2027** option. In **Actividad reciente**, both apps show **11 sept 2027**, **Cambio confirmado**, **Intercambiaste tu turno con Marta Fernández de la Vega.** and the outlined **Entendido** button. **Mis próximos turnos** shows Pablo's new Market date on **11 sept 2027**.
+
+On the Market board, Marta, Lucía and Diego are confirmed for **4 sept**. Pablo, Ana and Elena are confirmed for **11 sept**. Pablo still appears in the planned **18 sept** fixture row. Android requires more vertical scrolling to see the two confirmed rows. The paired captures are `cambio-confirmado-pablo.png` and `cambio-confirmado-pablo-tablon.png`.
+
+The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 check used the same local applied request and submitted zero commands.
+
+### Custom dialog for the confirmed Market swap
+
+Both apps present **Cambio confirmado** in the Regüerta dialog on **Turnos**. The body shows the result for the signed-in member, the original request date and any reason that was provided. In Pablo's fixture it says **Intercambiaste tu turno con Marta Fernández de la Vega.**, **Turno: 11 sept 2027** and **Motivo: Compromiso personal**.
+
+**Entendido** acknowledges the displayed result for the active session. It closes the dialog and leaves the board visible with the updated Market assignment. Pending results are presented one at a time. The two local captures are `cambio-confirmado-dialogo.png` and `cambio-confirmado-dialogo-entendido.png`.
+
+The focused checks covered the participant's wording, competing feedback, sequential pending results and local dismissal. The board still shows Pablo on **11 sept 2027** after **Entendido**. iOS passed 967 fast unit tests, four UI smoke tests and SwiftLint. Android passed 574 unit tests, 30 connected tests and lint with zero errors.
+
+### New assignment in the confirmed swap dialog
+
+The confirmation starts with **Tu nuevo turno** and the date the signed-in member received. The exchange result follows on the next line. Pablo sees **11 sept 2027** and Marta sees **4 sept 2027**. A member who did not exchange a shift sees who exchanged their shifts. The reason is omitted. When a date cannot be resolved, the dialog uses the available human-readable result.
+
+The paired capture `cambio-confirmado-simple.png` shows the revised copy from Pablo's account. The focused Android check also covered the requester's new date, an unselected participant, a missing shift and incomplete selection data. iOS passed 968 fast unit tests, four UI smoke tests and SwiftLint. Android passed 574 unit tests, 30 connected tests and lint with zero errors.
+
+## Confirmed swap notification on 30 November
+
+The maintainer accepted the simplified Turnos dialog and continued to Pablo's **Notificaciones**. Both apps show the unread general notice with **01 septiembre 2027**, the exchange icon, **Cambio de turno confirmado** and **Se ha aplicado un cambio de turno.** The date is when the example exchange was confirmed. The notice is informational, and Pablo's new Market date is available in **Turnos**.
+
+The paired capture `aviso-cambio-confirmado.png` uses a local event with the same broadcast payload shape as the Functions output. The normal iPhone 17 iOS 26.5 walkthrough and the focused Android API 35 check kept the notice unread and performed zero external writes.
+
+## Updated Market team on Home on 30 November
+
+On 7 September 2027 at 10:00 Madrid time, **Inicio** shows **Semana 36** and **Mercado · Sáb 11** on both platforms. The responsible members appear in the same order: **Pablo Productor**, **Ana Admin** and **Elena Socia**. The weekly summary uses a green background and a more compact grid on iOS. Android uses dividers and taller rows. The producer and news entries use different local fixture data.
+
+The paired capture is `inicio-mercado-actualizado.png`. The iPhone 17 iOS 26.5 walkthrough and the focused Android API 35 check both used the app's Market summary with identical shift assignments and recorded zero external writes.
+
+### Order buttons and weekly grid on Home
+
+On iOS, **Mi pedido** is filled and **Pedidos recibidos** has a green outline. Each button has its own surface and the two share the available width at standard text size. The buttons stack at accessibility text sizes, and labels and the order subtitle can wrap. On Android, the three rows use the Regüerta secondary surface in light and dark modes.
+
+The paired capture `inicio-botones-tabla.png` shows the Home actions and weekly grid at standard text size using the same example Market team. Both iOS buttons measured 181 × 82 pt in the standard iPhone 17 capture. At the largest accessibility size, both labels and the subtitle were visible in the vertical layout. Android API 35 verified the tinted rows in both themes. Android passed 574 unit tests and 30 connected tests, with 5 skipped. Lint reported zero errors.
+
+iOS 26.5 passed 968 unit tests, with 1 skipped, and all 4 UI smoke tests. The Home smoke check verified both order actions for the producer. SwiftLint passed for the changed Swift files.
+
+## Previous order opened from Home on 30 November
+
+On both clients, **Mi pedido** on **Inicio** displayed the subtitle **Ver último pedido** and opened **Mi último pedido** in consultation mode. The example for week 35 of 2027 shows the same **Huerta Norte** order, with two units of **Tomates** for **4,00 €** and one unit of **Lechugas** for **1,50 €**. The producer card shows **Total: 5,50 €** and the green bottom bar shows **Suma total pedido: 5,50 €**. The iOS card uses a subtle outline. The Android card has a green fill. The content is read-only.
+
+The paired capture is `mi-ultimo-pedido.png`. The normal iPhone 17 iOS 26.5 walkthrough and the focused Android API 35 instrumented check opened the route from Home, using matching local examples and the Tuesday 7 September 2027 consultation window. Both verified the previous week and recorded zero external writes. Temporary fixtures were removed.
+
+### Card background for the previous order on iOS
+
+The iOS producer card uses the same secondary green surface as the Coverage cards and the weekly grid on Home. The subtotal uses the palette's semantic red for contrast on that surface. The updated pair `mi-ultimo-pedido-fondo.png` shows the same order with the new iOS fill alongside the Android reference.
+
+The iPhone 17 iOS 26.5 simulator verified the card, both line items and totals in light and dark appearances using the same local order. The Debug build and strict SwiftLint on the four changed Swift files passed.
+
+## Received orders to prepare on 30 November
+
+**Pedidos recibidos** on **Inicio** opens **Pedidos a preparar** with **Por producto** selected. Both clients show **Lechugas** and **Tomates** with the same packaging and quantity. For tomatoes, iOS shows the total measure **2 kg** below the ordered quantity. Android names the ordered unit **cajas**. iOS uses a compact native segmented control. Android uses a taller selector with the app typeface.
+
+After selecting **Por regüertense**, both show Marta Miembro's **Pendiente** order with **1,50 €** and **4,00 €** line amounts, a **5,50 €** order subtotal and a **5,50 €** general total. The paired captures are `pedidos-recibidos-por-producto.png` and `pedidos-recibidos-por-reguertense.png`.
+
+The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 check both opened the real presentation from Home. The matched local order was already read and belonged to Pablo's producer account in week 35 of 2027. The captures did not change order status or write to external services.
+
+### Compact Android received-orders selector
+
+The visible Android tab track is **28 dp** at standard text size, down from **56 dp**. Each standard-size tab still has a **48 dp** touch target. The selector exposes each option as a tab and communicates which tab is selected. At 200% font size, both labels wrap to two complete lines and the targets expand to **94 dp**.
+
+The updated comparison is `pedidos-recibidos-selector-compacto.png`. Focused API 35 checks at 100% and 200% verified both tabs, selection semantics, and taps at the upper and lower edges of each touch target.
+
+Android passed 574 unit tests and lint with zero errors. The connected suite passed 30 tests with 5 skipped on a clean repeat after a Coverage administration test timed out on the first run.
+
+## Received-order history and week picker
+
+**Histórico de pedidos** in the Home menu opens the producer history at **2027 Semana 35**, **30 ago - 5 sept**, with **Por producto** selected. Both clients show the same **Lechugas** and **Tomates** as the earlier orders-to-prepare example. Android uses lilac product cards, a generic image placeholder and a taller tab selector. iOS uses green product cards and the basket placeholder.
+
+Both pickers offer weeks 33 through 35 and highlight week 35. iOS shows all three rows initially. Android initially shows weeks 34 and 35 and gives the wheel labels very low contrast in light appearance, including when captured with the app's native light theme. Cancel closes the picker and preserves week 35.
+
+The paired captures are `historial-pedidos-recibidos.png` and `historial-pedidos-recibidos-semanas.png`. The normal iPhone 17 iOS 26.5 walkthrough and focused Android API 35 check used the same local history through the producer menu and made zero external writes.
+
+### History title, cards and week picker
+
+Both clients show a fixed **Pedidos recibidos** title with the localized date range on its own line below. Moving between weeks 35 and 34 updates the range. The Android history now shares the compact received-order tabs and the green card color used in **Pedidos a preparar**. This applies in both **Por producto** and **Por regüertense**.
+
+The Android week sheet uses the app's green surfaces and Cabin Sketch. The native wheel highlights the selected date range and uses the palette's readable text color. At larger text sizes it can show a shorter week label on the wheel and put the selected date range on its own line. **Cancelar** preserves the current week.
+
+The updated pairs are `historial-pedidos-recibidos-pulido.png` and `historial-pedidos-recibidos-semanas-pulido.png`. The focused iPhone 17 iOS 26.5 and Android API 35 walkthroughs verified the separated title and date with the same local history as the baseline.
+
+The full date range remained visible at the largest iOS accessibility text size and at 200% on Android. The Android picker opened with its date range above the navigation bar, and both week arrows retained their width. The focused Android checks verified cancelling and committing a wheel selection with exactly one history read on commit.
+
+iOS passed 968 unit tests, with one skipped, all four UI smoke tests, and SwiftLint on seven changed files. Android passed 574 unit tests, 30 connected tests with five skipped, and lint with zero errors.
+
+### Inline week selector and icon actions
+
+In the Android product cards, the quantity and its unit share the same centered column. The inline week control uses flat, compact pale-green shapes for the arrows and week label. All three controls retain at least 48 dp of touch height at standard text size.
+
+The received-order week sheet on iOS is about 263 pt tall with standard text, down from 459 pt on the iPhone 17. It puts the cancel X at the upper left and the select checkmark at the upper right. With accessibility text sizes it reuses the adaptive native week wheel so the date and year can wrap across lines. Android puts the X at the upper right and the centered checkmark below the wheel. The buttons retain localized accessibility labels.
+
+The paired captures are `historial-pedidos-control-semana.png` and `historial-pedidos-selector-iconos.png`. The Android API 35 checks at standard and 200% text verified the centered amounts, reachable controls, cancellation and a committed change to week 34. The selected date range stayed visible at 200%.
+
+Android passed 574 unit tests, 30 connected tests with five skipped, and lint with zero errors.
+
+The iPhone 17 iOS 26.5 walkthrough verified cancelling and selecting a week at standard text size. At the largest accessibility size the wheel displayed full dates and successfully selected week 34. iOS passed 968 unit tests with one skipped, all four UI smoke tests, and SwiftLint on four changed files.
+
+### Week picker heading and Android confirmation label
+
+Both received-order history sheets show **Elige semana** as a localized heading. On iOS, it is centered between the cancel and confirm icons. On Android, the X stays at the upper right and the green **Seleccionar** button is centered below the wheel. The updated paired capture is `historial-pedidos-elige-semana.png`.
+
+The iPhone 17 iOS 26.5 and Android API 35 walkthroughs kept the heading and actions legible at standard and enlarged text sizes. iOS wrapped the heading to two lines at the largest accessibility size. Both walkthroughs verified cancelling and committing a week selection.
+
+iOS passed Debug and SwiftLint for the changed Swift files. Validation of the visual-only iOS change focused on the simulator and the two picker actions. Android passed 574 unit tests, 30 connected tests with five skipped, and lint with zero errors.
+
+### Standard Android week-sheet buttons
+
+The former close X used the rounded list-action button. The week sheet now uses the same plain Material icon button as Coverage and the delivery calendar, with a 48 dp touch target. The centered **Seleccionar** action uses the primary Regüerta button with its palette, typography and adaptive spacing.
+
+The updated pair is `historial-pedidos-selector-botones-reguerta.png`. Focused Android API 35 checks verified the heading, close and select actions at standard and 200% text. Cancelling retained the previous week. Confirming loaded the selected week.
+
+Android passed 574 unit tests, 30 connected tests with five skipped, and lint with zero errors.
+
+## Personal order history on 30 November
+
+**Todos mis pedidos** in the Home menu opens **Pedido 30 ago - 5 sept** in **2027 Semana 35** on both clients. The Huerta Norte example shows one piece of **Lechugas** for **1,50 €**, two boxes of **Tomates** for **4,00 €**, and **5,50 €** both in the supplier card and at the bottom of the screen.
+
+On iOS, the card is outlined. On Android it uses the secondary green background and the week controls are larger and elevated. The paired capture is `todos-mis-pedidos.png`.
+
+The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 check opened the history from the menu and verified the same local week and order. The fixtures used the personal history read paths and performed zero external writes.
+
+### Shared style for both order histories
+
+**Todos mis pedidos** has a fixed title on both platforms and shows the selected date range below it. The iOS producer card uses the same secondary green surface as **Mi último pedido**. The personal and received histories share the week controls and **Elige semana** sheet on each platform. iOS uses the compact detent and the X and checkmark. Android uses the flat week controls, the X at the upper right and the primary **Seleccionar** button.
+
+The updated paired captures are `todos-mis-pedidos-pulido.png` and `todos-mis-pedidos-selector.png`. Android API 35 verified the heading and picker at 100% and 200%, including cancellation, committing a week and the updated date range. At 200%, the existing Android card columns still break unit labels into several lines.
+
+The iPhone 17 iOS 26.5 walkthrough verified the green card, standard and enlarged week controls, cancellation and committing week 34. At the largest accessibility size the week label wraps so the full number stays visible. Android passed 574 unit tests, 30 connected tests with five skipped, and lint with zero errors.
+
+iOS passed 968 unit tests with one skipped, all four UI smoke tests, and SwiftLint on the changed Swift files.
+
+### Weekly personal order title
+
+The personal order screen title is **Mi pedido de la semana** on both platforms, with the selected dates directly below. The menu entry is **Todos mis pedidos**. The updated paired capture is `mi-pedido-de-la-semana.png`.
+
+For this copy change, Debug and lint passed on both platforms. The iOS 26.5 simulator and Android API 35 emulator verified the complete heading and date range at standard and enlarged text sizes. The Android focused check also moved to week 34 and confirmed the date updated below the same heading.
+
+## Producer product catalog on 30 November
+
+**Productos** in the Home menu opens **Mis productos** in the producer session. Both apps show **Lechugas** at **1,50 €** with 12 units in stock and **Tomates** at **2,00 €** with unlimited stock. The green cards display the same descriptions and edit and archive actions. Android shows taller cards and larger action icons. The bottom button reads **Añadir nuevo producto** on iOS and **Nuevo producto** on Android. The paired capture is `mis-productos.png`.
+
+The iPhone 17 iOS 26.5 walkthrough and the focused Android API 35 test used the same local catalog. Both checks opened the list and verified its contents. The editor stayed closed and the checks made zero external writes.
+
+### Standard add-product button
+
+The catalog button reads **Añadir producto** on both platforms. Android uses the standard Regüerta primary button from the week picker and keeps the wide, centered position at the bottom of the catalog. The updated paired capture is `mis-productos-anadir-producto.png`.
+
+The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 checks opened the editor and went back to the list without saving. At 200% text on Android, the label wraps onto two complete lines and the last card can be scrolled above the button.
+
+### Empty producer product catalog
+
+`mis-productos-vacio.png` pairs **Mis productos** after an acknowledged empty read for the same local producer on iPhone 17 with iOS 26.5 and compact Android API 35. Both show **Todavía no has creado ningún producto.** and a green **Añadir producto** at the bottom. iOS presents the message in a full-width card with a thin outline. Android uses a lilac card sized to the text.
+
+Both walkthroughs opened the blank form and returned to the empty catalog without saving. The focused connected Android test also checked that the blank form could not be submitted. The walkthroughs ran with local data and the product code was unchanged.
+
+After the visual review, Android adopted the same full-width, soft-green empty-state card as Community and Notifications. The updated `mis-productos-vacio-pulido.html` comparison pairs the existing iOS capture with a fresh compact Android API 35 capture. The focused Android test passed again, including opening the blank form and returning without saving.
+
+### Producer product catalog loading
+
+`mis-productos-cargando.html` compares **Mis productos** while waiting for the local producer catalog on iPhone 17 with iOS 26.5 and compact Android API 35. Both show a single **Cargando productos…** under the heading and keep **Añadir producto** visible at the bottom. iOS presents the notice in a full-width card with a thin outline. Android uses a lilac card sized to the text.
+
+The iPhone walkthrough and the focused Android connected test held the catalog read pending, then completed it with **Lechugas**. In both, the notice disappeared and the product appeared. Both walkthroughs used isolated local data without product writes.
+
+Android now uses the same full-width, soft-green card for loading and the empty state. `mis-productos-cargando-pulido.html` pairs the previous iOS capture with a fresh Android API 35 capture. The focused connected check again verified that **Añadir producto** is enabled during the load and that **Lechugas** replaces the loading notice once the read completes. All 632 Android unit tests and `lintDebug` passed.
+
+### Producer product catalog load failure
+
+`mis-productos-fallo-carga.html` pairs iPhone 17 with iOS 26.5 and compact Android API 35 after an initial catalog read fails with no previously loaded products. Both apps show **Todavía no has creado ningún producto.** and a temporary generic error that overlaps **Añadir producto**. iOS presents red text and a dismiss X. Android shows a dark snackbar. The empty-state card remains when the notice disappears.
+
+The focused iOS walkthrough and Android connected test used an isolated local repository. Reopening **Mis productos** from the menu submitted a fresh read on both platforms. On iOS the second rejection showed the notice again. On Android the second read succeeded and showed **Lechugas**. Neither walkthrough performed a product write.
+
+After the review, both platforms show **No se pudieron cargar los productos** in a neutral card with the primary **Reintentar** centered inside it. The failure card leaves **Añadir producto** accessible and retains any previously loaded product rows. The empty-state message is reserved for a successful read with no active products.
+
+`mis-productos-reintentar.html` pairs iPhone 17 with iOS 26.5 and compact Android API 35. The focused walkthroughs rejected the initial local read, tapped **Reintentar** from the error card, and showed **Lechugas** after that read completed. Unit regressions also verified that a successful empty retry clears the failure and that an obsolete operation cannot replace the current catalog state.
+
+iOS passed 1,031 fast unit tests with one skipped, all four UI smoke tests, and focused SwiftLint. Android passed 634 unit tests, `lintDebug`, and 32 connected tests with five skipped by their run conditions. The focused Spanish Android walkthrough also passed at 140% text. On iOS, the notice and button fit at XXXL and Accessibility 5.
+
+### New product form
+
+**Añadir producto** opens an empty form for the same producer on both platforms. Availability starts on, finite stock starts at zero, and the container and unit quantities start at one. The iPhone 17 fits all controls in the initial view, with the photo beside stock and the quantity fields beside their selectors. The Android API 35 emulator places the larger photo above stock, uses a lilac stock stepper, and puts the quantity fields and selectors on separate rows. The submit button reads **Añadir producto** on both platforms.
+
+The paired captures `formulario-anadir-producto.png` and `formulario-anadir-producto-final.png` show the initial view and the bottom of the form. Both local walkthroughs opened the form from the catalog and returned without saving or selecting a photo. The focused Android API 35 check passed.
+
+### Compact new product form
+
+Android shows the smaller photo beside availability and stock at standard text size. The stepper and unchecked switch use greens from the shared palette. Each quantity takes one third of the width available to its field pair, and the paired selectors take the remaining two thirds. The editor opts into the compact shared input treatment for its text fields and selectors. The clear action is offered when there is text.
+
+Both apps use the same labels and selector prompts in Spanish and English, including **Disponible**, **Envase**, **Unidad**, and **Precio (€)**. The updated paired captures are `formulario-anadir-producto-pulido.png` and `formulario-anadir-producto-pulido-final.png`.
+
+The iPhone 17 iOS 26.5 walkthrough verified the Spanish copy and existing field layout. The Android API 35 walkthrough verified the paired layout at 100% text and the stacked layout at 200%. It exercised stock adjustments, quantity editing and dropdown selection and verified that clearing a filled field keeps its height. The existing bulk-product UI checks also passed.
+
+### Product photo source
+
+Tapping the photo placeholder in **Añadir producto** opens **Selecciona el origen de la imagen** with **Galería** and **Cámara** on both platforms. On iPhone 17 with iOS 26.5, the native popover is attached to the photo with **Galería** above **Cámara**. On compact Android API 35, the Regüerta dialog is centered with **Cámara** above the primary **Galería** action. The local walkthroughs dismissed it by tapping outside on iOS and with Back on Android. Both returned to the editor without choosing an image or writing a product.
+
+### Product photo system picker
+
+`anadir-producto-galeria.html` compares the system picker opened through **Añadir producto** → photo placeholder → **Galería**. iPhone 17 with iOS 26.5 shows **Fotos** and **Colecciones**, while compact Android API 35 shows **Fotos** and **Álbumes**. Each platform shows its own limited-access notice and test photo library. iOS used the simulator's example photos and Android used the Regüerta sample image.
+
+Closing with the iOS X and Android system Back returned to the same draft with the photo placeholder intact. The Android connected test also verified that the entered product name was retained. Both checks ran with local data and made no photo selection, upload, or product write.
+
+### Product photo preview before saving
+
+`anadir-producto-foto-elegida.html` pairs iPhone 17 with iOS 26.5 and compact Android API 35 after selecting the same test JPEG through the native gallery. The photo replaces the placeholder beside **Disponible** and **Stock**. The remaining fields keep their initial values and the submit action remains disabled. Android briefly shows **Imagen subida.**, which overlaps the price and part of the unit selector. iOS shows the photo without a success notice.
+
+The focused iOS walkthrough and Android connected test used actual photo selection and the normal editor with a local upload double. Each verified the selected JPEG and the preview in the draft. Neither used remote storage or created a product.
+
+#### Android product photo confirmation dialog
+
+`foto-producto-confirmacion.html` shows the Regüerta dialog **Imagen subida** after choosing a product photo. Its message is **La foto se ha añadido al borrador.** **Aceptar** closes the dialog and keeps the selected photo and draft values. The previous transient confirmation is replaced by this dialog.
+
+The focused Android API 35 walkthrough chose the local test JPEG from **Galería**, confirmed that the dialog appeared, and verified the photo and form after **Aceptar**. Opening another product draft did not replay the dialog. The test simulated the upload and wrote no product data.
+
+Android passed 636 unit tests, `lintDebug`, and 32 connected tests with five skipped by their run conditions. The unit regressions cover successful, failed, and superseded uploads.
+
+### Product photo upload failure
+
+`anadir-producto-fallo-foto.html` compares **Añadir producto** after the same test JPEG is selected through **Galería** and its upload is rejected locally. On iPhone 17 with iOS 26.5, the red **No se pudieron guardar los cambios** banner overlaps the submit button. On compact Android API 35, the temporary **No se pudo subir la imagen.** notice overlaps the price and unit controls.
+
+Both focused walkthroughs preserved **Calabacines**, **De la huerta**, and the existing photo placeholder. Dismissing the iOS banner or waiting for the Android notice to disappear left **Cámara** and **Galería** available from the photo field. The Android connected test passed. Both walkthroughs verified the selected JPEG and rejected the upload before any remote operation or product write.
+
+#### Shared product photo upload error dialog
+
+A rejected upload from the active product editor opens the Regüerta error dialog **Error al subir la foto**, with **No se pudo subir la foto del producto** and **Aceptar**. Acknowledging the dialog keeps the prior photo and the rest of the draft. Uploads superseded by a new choice, editor visit, or session cannot show a stale error.
+
+`anadir-producto-dialogo-fallo-foto.html` compares the dialog on iPhone 17 with iOS 26.5 and Android API 35. The focused walkthroughs selected the same JPEG through **Galería** and rejected the upload locally. Both showed the dialog and returned to the draft with **Calabacines**, **De la huerta**, and the existing placeholder intact. Both could reopen the photo source picker. No remote upload or product write occurred.
+
+iOS passed 1,035 fast unit tests with one skipped, all four UI smoke tests, and SwiftLint. Android passed 640 unit tests, `lintDebug`, and 32 connected tests with five skipped by their run conditions.
+
+### New product in the catalog after saving
+
+`producto-creado.html` pairs iPhone 17 with iOS 26.5 and compact Android API 35 immediately after creating **Calabacines** from **Añadir producto**. Both apps return to **Mis productos** and briefly highlight the new card above **Lechugas**. The card shows **De la huerta**, **2,50 €**, and **Stock sin límite**. Android also displays **Producto creado.**, which temporarily covers **Añadir producto**. The iOS button remains visible during the highlight.
+
+The focused iOS walkthrough and Android connected test filled the normal editor with **Pieza** and **unidad**, each with quantity one. Each made one in-memory write for the new product ID and verified that the catalog displayed the new and existing items after saving. No remote write was used.
+
+#### Shared product creation confirmation and outline
+
+Both apps return to **Mis productos** and show the Regüerta **Producto creado** dialog with **El producto se ha añadido a tu catálogo.** and **Aceptar**. Accepting reveals the saved product and starts the same green outline as **Usuarios**, inset 2 pt on iOS and 2 dp on Android. The background keeps its normal fill. `producto-creado-dialogo.html` shows the dialog and the outlined card in separate views for iPhone 17 with iOS 26.5 and Android API 35.
+
+The focused walkthroughs verified one in-memory save and the highlighted **Calabacines** card after accepting. On Android the card kept its position when already visible. With the new card outside the viewport, accepting scrolled it above the floating **Añadir producto** button. iOS pixel comparison confirmed the same card fill before and after the outline expired. The unit regressions covered rejection and stale confirmation ownership.
+
+iOS passed 1,033 fast unit tests with one skipped and all four UI smoke tests. The final reuse of the shared **Aceptar** localization passed a Debug build and SwiftLint. Android passed 638 unit tests, `lintDebug`, and 32 connected tests with five skipped by their run conditions. Both focused Android cases passed, with the offscreen case succeeding on retry after an initial fixture timeout.
+
+### Editing an existing product
+
+The edit action on **Lechugas** opens **Editar producto** on both clients. The same local listing prefills the name, description **Pieza**, active availability, finite stock of 12, quantity one and editable price **1,5** under **Precio (€)**. The action at the end is **Guardar producto**. The paired captures are `editar-producto.png` and `editar-producto-final.png`.
+
+Both display **Selecciona envase** for the missing container. With **Pieza** stored as the legacy unit, Android displays that value. iOS displays **Selecciona medida** because the saved unit is outside the current supported measure list, and the underlying draft preserves the stored value. The iPhone 17 iOS 26.5 walkthrough and the focused Android API 35 check returned from the form without saving.
+
+### Editing a common purchase
+
+`editar-compra-comun.html` compares **Editar producto** for **Arroz integral**, a local seasonal common purchase with one **Paquete**, one **kilo** and a price of **3,50 €**. For the common-purchase manager without the producer role, both apps show **Compra común** enabled and **Estacional** selected. iOS presents **Puntual** and **Estacional** side by side in its native segmented control and uses the system font for these two options and the toggle label. Android shows an outlined **Tipo compra común** field with **Estacional** and **Puntual** in its dropdown. The button **Guardar producto** is enabled in both apps.
+
+On iPhone 17 with iOS 26.5 and Android API 35, the focused walkthroughs switched between **Puntual** and **Estacional** in the draft with zero writes. Separate local accounts with both the common-purchase manager flag and the producer role opened the same editor with **Guardar producto** available and the common-purchase controls hidden. The Users editor currently adds the producer role when enabling common-purchase management. The catalog editor currently evaluates the two attributes separately and shows the controls only when the producer role is absent. Both focused Android connected checks passed.
+
+### Required product editor selections
+
+The **Guardar producto** and **Añadir producto** actions require a container and a unit from the displayed options. **A granel** uses its automatic weight unit, so the unit selector is hidden. Unknown historic values now display the selection prompt in both clients. The editor reads those values without rewriting them.
+
+The paired screenshots `editar-producto-guardar-deshabilitado.png` and `editar-producto-guardar-habilitado.png` show **Lechugas** before and after choosing **Pieza** as its container and **unidad** as its measure. The iPhone 17 iOS 26.5 walkthrough and the focused Android API 35 check verified that choosing only the container leaves the button disabled and choosing **A granel** enables it without a separate unit choice. Both used local data and made zero writes.
+
+iOS passed 972 unit tests with one skipped, all four UI smoke tests, and focused SwiftLint. Android passed 576 unit tests, lint, and its focused API 35 walkthrough.
+
+### Editing a bulk product
+
+`editar-producto-a-granel.html` compares the same existing **Zanahorias** listing in **Editar producto**. **Disponible** and **Stock sin límite** are enabled. Both apps show **A granel**, a minimum of **0,5 kg**, a maximum of **2 kg** and a step of **0,25 kg**. The weight price appears as **3,5** under **Precio (€)** on both platforms. **Guardar producto** is enabled.
+
+On iPhone 17 with iOS 26.5, the three weight fields fit in one row and the save action is visible on entry. The container picker also shows a faint duplicate of its selected value. On compact Android API 35 at 360 × 640 dp, the weight fields stack and the price and save action are visible after scrolling. The comparison shows the Android editor on entry and after scrolling alongside the full iOS editor.
+
+Both walkthroughs opened the existing listing from **Mis productos** using an isolated local repository and made zero product writes. The focused Android connected check passed. The review used the current app code.
+
+#### Bulk price unit and adaptive Android weight fields
+
+Both apps label the price **Precio (€/kg)** when **A granel** is selected and **Precio (€)** for packaged products. The same condition controls the weight fields and the price label in the add and edit forms.
+
+`editar-producto-a-granel-precio-kilo.html` compares the same **Zanahorias** on iPhone 17 with iOS 26.5 and Android API 35. Android uses one row of three equal-width weight fields at 360 dp and standard text size. It stacks the fields if the labels and values need more width or the system font scale reaches 130%. The focused Android walkthroughs verified the row at 360 dp, the stacked arrangement at 320 dp and at 200% text size on 360 dp, and the packaged price label. iOS verified both price labels when changing the container in **Añadir producto** and **Editar producto**, and the bulk label at enlarged text size. Both used isolated local products.
+
+iOS passed 1,036 fast unit tests with one skipped, all four UI smoke tests and SwiftLint. Android passed 641 unit tests, `lintDebug`, and 32 connected tests with five skipped by their run conditions. The Android connected regression verifies that changing **A granel** to **Caja** changes the price label in the same form.
+
+### Product container selector
+
+`selector-envase.html` compares the open **Envase** selector on **Editar producto** for the same **Zanahorias** listing. Both menus offer **A granel**, **Botella**, **Bote**, **Caja**, **Ecocesta**, **Garrafa**, **Lata**, **Malla**, **Manojo**, **Paquete**, and **Pieza** in that order. The producer with an assigned parity can select **Ecocesta**.
+
+On iPhone 17 with iOS 26.5, the native menu fits all the options, including the selectable **Selecciona envase** placeholder, and marks **A granel** with a check. On compact Android API 35, the Material 3 menu initially shows seven options and scrolls to the remaining ones. The selected value appears in the field below the open list.
+
+The iOS walkthrough dismissed by tapping outside. The focused Android check reached the last option and dismissed with Back. Both kept **A granel** and the price of **3,50 €/kg** in the draft and made zero product writes. The Android connected check passed.
+
+#### Compact Android container selector and selection mark
+
+The Android **Envase** menu uses a check in the app's primary color to show the selected container. The selected state is also exposed to accessibility services. Rows use 40 dp at standard text size and the regular, flexible Material sizing with enlarged text.
+
+`selector-envase-compacto.html` pairs the existing iPhone 17 reference and the updated Android API 35 menu at 360 × 640 dp. Eight option labels are fully visible from **A granel** to **Malla** when it opens, compared with seven before. The focused walkthroughs reached all eleven options, verified the check moving to **Caja** after selection and reopening, and dismissed with Back. The second walkthrough verified 48 dp rows and a visible check at 200% text size. Both used the same local **Zanahorias** draft and made zero product writes.
+
+Android passed 641 unit tests, `lintDebug`, and 32 connected tests with five skipped by their run conditions. The connected regression checks the selected state after changing the container to **Caja** and reopening the menu.
+
+### Product unit selector
+
+`selector-unidad.html` compares the open **Unidad** selector for **Zanahorias** after choosing **Caja** in the local draft. Both apps show **centilitro**, **gramo**, **kilo**, **litro** and **unidad** in the same order. iOS marks **kilo** in the menu and adds the selectable **Selecciona medida** row. On compact Android the five units fit in the initial menu and the current value appears in the field below it.
+
+The iPhone 17 with iOS 26.5 walkthrough and the Android API 35 connected check closed the selector with **kilo** still selected and **3,50 €** in the draft. The local test catalog still showed **A granel** when reopened after leaving the editor. The Android connected check passed and both walkthroughs made zero product writes.
+
+#### Regüerta typography in the iOS product selectors
+
+The native SwiftUI menu picker uses system-rendered item titles. The shared iOS product picker now uses the anchored SwiftUI popover pattern from **Notificaciones** for **Envase** and **Unidad**. The options use Cabin Sketch and the selected option is marked in green. The visible field uses the existing Regüerta input design. The selection buttons and the prompt retain their existing draft behavior. [Apple MenuPickerStyle reference](https://developer.apple.com/documentation/swiftui/menupickerstyle) · [Apple UIMenuElement reference](https://developer.apple.com/documentation/uikit/uimenuelement).
+
+`selectores-producto-fuente-ios.html` compares the two popovers on iPhone 17 with iOS 26.5. **Unidad** fits all options at standard text size. **Envase** scrolls to the remaining options when the space above its field is limited.
+
+The focused walkthrough opened both menus by tapping their chevrons, dismissed by tapping outside, changed and cleared container and unit selections locally, and reopened the same product with its original draft. With enlarged text it scrolled the **Envase** list and selected the last item, **Pieza**. The walkthrough made zero product writes. iOS passed 1,036 fast unit tests with one skipped, all four UI smoke tests and SwiftLint.
+
+### Archived product in the catalog
+
+Tapping **Archivar** on **Lechugas** moves it directly to **Archivados** in both apps. **Tomates** remains active. The archived card retains the price and edit action and displays **Archivado** in its stock position. Both briefly highlight the moved card. Android also shows **Producto archivado.** in a snackbar.
+
+The paired screenshot is `producto-archivado.png` and the Android feedback screenshot is `producto-archivado-aviso-android.png`. The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 check used the real catalog and archive actions against isolated in-memory repositories. Each recorded one archive of the example product.
+
+#### Catalog with archived products only
+
+`mis-productos-solo-archivados.html` compares **Mis productos** with one archived **Zanahorias** listing and zero active listings. Both show **Todavía no has creado ningún producto.** immediately above **Archivados**. The notice describes an empty catalog while the gray card below it shows **Zanahorias**, **De la huerta**, **3,50 €** and **Archivado**. The edit pencil and **Añadir producto** are available on both clients.
+
+The iPhone 17 with iOS 26.5 walkthrough and compact Android API 35 connected check opened the archived product editor with **A granel** and **Precio (€/kg)**. Returning without saving showed the same archived card. Both used isolated local fixtures and made zero product writes. The focused Android connected check passed.
+
+### Product archive confirmation
+
+The trash icon opens the shared Regüerta dialog **¿Archivar producto?** with the product name, **Cancelar**, and the red **Archivar** action. **Cancelar** leaves the example product active. Confirming archives it once. Archived cards use a neutral gray surface in both themes while their price, status, and edit action remain legible.
+
+The paired captures are `confirmar-archivo-producto.png` and `producto-archivado-fondo-gris.png`. The iPhone 17 iOS 26.5 walkthrough and Android API 35 checks verified cancellation and a single confirmed archive in local memory. Android also passed the walkthrough at 200% text, where the actions stack, and rejected a stale catalog product after switching producers.
+
+iOS passed 974 unit tests with one skipped, four UI smoke tests, and focused SwiftLint. Android passed 577 unit tests, lint, two focused archive checks, and 30 connected tests with five opt-in cases skipped.
+
+### Product archive failure
+
+`fallo-archivar-producto.png` pairs iPhone 17 with iOS 26.5 and compact Android API 35 after confirming **Archivar** for **Lechugas** and rejecting that write in the local repository. Both show the same **No se pudieron guardar los cambios** text. iOS presents a bottom banner with red text and an X. Android presents a transient dark snackbar. Both notices overlap **Añadir producto**.
+
+The focused Android connected test verified one rejected archive attempt, both products unchanged in the local repository and catalog, and the archive action reachable after the snackbar expired.
+
+The iPhone 17 walkthrough recorded exactly one rejected archive request for the local product. **Lechugas** and **Tomates** remained in the active catalog, the archive action was still available, and **Añadir producto** remained enabled after the notice disappeared. Both walkthroughs ran against isolated local fixtures. The product code was unchanged.
+
+#### Shared product archive error dialog
+
+Both apps show the Regüerta error dialog **No se pudo archivar el producto**, with **Inténtalo de nuevo.** and **Cerrar** over **Mis productos**. Closing returns to the catalog with the product still active and available to archive again. The dialog belongs to the catalog visit that submitted the action.
+
+`dialogo-fallo-archivar-producto.png` pairs the iPhone 17 with iOS 26.5 and compact Android API 35 after confirming **Archivar** for **Lechugas** and rejecting the first write. Both captures show the same wording and full-screen dimming in Spanish, light appearance and standard text size.
+
+The focused compact Android API 35 walkthrough rejected an initial archive of **Lechugas** in the local repository and showed the dialog on the catalog. It verified that both products stayed active and that **Cerrar** restored the archive and edit actions. A second confirmation succeeded in the test repository and moved **Lechugas** to **Archivados**.
+
+The focused iPhone 17 walkthrough rejected the first archive, closed the dialog and verified that **Lechugas** and **Tomates** stayed active. A second confirmation reached a fresh archive attempt in the test repository. The archive regression verifies that a late response from a departed catalog visit cannot show the dialog and that the rejected attempt retains the previous highlight. The final iOS `fast-unit` suite passed 1,029 tests with one skipped. All four `ui-smoke` tests passed and SwiftLint found zero violations.
+
+Android passed 631 unit tests and 32 connected tests, with five skipped by their run conditions. Lint found zero errors. The archive regression verifies that a rejection preserves the product, invokes the catalog notice once and permits another submission.
+
+### Product edit save failure
+
+`fallo-guardar-producto.png` pairs iPhone 17 with iOS 26.5 and compact Android API 35 after changing **Lechugas** to **Lechugas de invierno** in **Editar producto** and rejecting **Guardar producto** locally. Both editors preserve the draft and show **No se pudieron guardar los cambios**. The iOS notice has an X and overlaps part of the price field and the upper edge of the save button. The Android snackbar covers the button label while visible. The Android capture was scrolled to reach the save button.
+
+Both focused walkthroughs verified two rejected attempts with the same name, a reachable save action after the notice, and **Lechugas** in the catalog after leaving the editor. The Android connected test and native iOS walkthrough passed with their temporary local fixtures. The product code was unchanged.
+
+#### Shared product save error dialog
+
+Both apps show the Regüerta error dialog **No se pudieron guardar los cambios**, with **Inténtalo de nuevo.** and **Cerrar**, when the product editor cannot persist a save. Closing returns to the same draft with the save action available. A late failure can only notify the editor visit that submitted it.
+
+`dialogo-fallo-guardar-producto.png` pairs iPhone 17 with iOS 26.5 and compact Android API 35 after rejecting a save of **Lechugas de invierno**. Both captures show the same wording and full-screen dimming in Spanish, light appearance and standard text size.
+
+The focused compact Android API 35 walkthrough rejected a save of **Lechugas de invierno** in the local repository and showed the dialog on **Editar producto**. **Cerrar** restored the editor with the changed name and enabled save action. The next local save succeeded, returned to the catalog and showed the updated name.
+
+The focused iPhone 17 walkthrough submitted with the software keyboard visible and verified that it closes when the dialog appears. The dialog blocks the underlying back button. **Cerrar** retained the edited name, and a second save reached the local test repository with the same draft. The regression checks that a failed save keeps the draft and can be retried, and that leaving the catalog or changing the editor fences off a late rejection. The iOS `fast-unit` suite passed 1,030 tests with one skipped, and all four `ui-smoke` tests passed.
+
+Android passed 632 unit tests and 32 connected tests, with five skipped by their run conditions. Lint found zero errors. The save regression covers the rejected write, retry, and discarding a late failure after the editor revision changes.
+
+### Ecocesta price conflict
+
+`ecocesta-precio-distinto.html` compares **Editar producto** after changing the **Ecocesta de Riscos Altos** price from **12,00 €** to **13,00 €** while the active **Ecocesta de Huerta Norte** remains at **12,00 €**. iOS shows the generic **No se pudieron guardar los cambios** banner over part of **Guardar producto**. Android explains **Todas las ecocestas activas deben compartir el mismo precio.** in a temporary notice over the save button.
+
+The iPhone 17 with iOS 26.5 walkthrough and compact Android API 35 connected check entered through the producer catalog. Both read the two listings to validate the common price before saving. The editor kept the draft price of **13,00 €** once the notice was gone. Leaving without saving returned to the original **12,00 €** card. Both used isolated local fixtures and recorded zero writes. The focused Android connected check passed.
+
+#### Shared Ecocesta price follow-up
+
+The maintainer approved an automatic, read-only price in **Añadir producto** and **Editar producto** on both platforms. This resolves the deadlock observed in the comparison above. The administrator programs the price in **Ajustes → Precio de la ecocesta**. [Catalog price rule](../../products/hu-007-manage-own-product-catalog/spec.md) · [Checkout price rule](../../orders/hu-002-validate-commitments-on-confirm/spec.md).
+
+The source is one backend-owned schedule per environment. On the first change the backend uses the existing common price as the baseline if all active Ecocestas agree. Each rate applies from its selected ISO week in Europe/Madrid until the next scheduled rate. The transaction verifies the administrator and rejects a change after the ordering window opens or if it would affect any existing order. The schedule leaves existing orders and line snapshots intact. [Data and activation contract](../../../docs-es/requirements/firestore-collections-campos-v1.md#412e-ecocestapricingschedule).
+
+Functions built and passed lint under Node 22. The combined emulator runs passed 67 pricing and Rules checks. A separate local Functions, Auth and Firestore walkthrough denied anonymous and producer requests, then scheduled a future rate with a linked administrator. Activate after the protected Rules and compatible checkout clients have been validated together in the target environment.
+
+Android passed 649 unit tests and 33 connected tests on the compact API 35 emulator, with five skipped by their run conditions. Lint reported zero errors. The connected editor regression verified that selecting **Ecocesta** shows the shared price without an editing action. The order tests cover recovering a legacy price from the saved subtotal and quantity, and refusing to replace an unknown or conflicting saved price.
+
+iOS `fast-unit` passed 1,039 tests with one skipped on an iPhone 17 with iOS 26.5, and `ui-smoke` passed four tests. The pricing regressions verified the effective rate in the catalogue, the opening boundary and the saved unit price when editing an order after the catalogue price differs.
+
+#### Scheduling Ecocesta price in Settings
+
+`precio-ecocesta-ajustes.html` pairs iPhone 17 on iOS 26.5 and compact Android API 35. The native screens use Spanish, light appearance and standard text size. Both show the week of 7–13 December 2026, opening on 11 December, with a price of **12,00 €** and **13** entered as the new price. **Programar precio** is enabled in both captures.
+
+iOS shows the form inside **Ajustes → Administradores** with the label **Semana de pedidos**. Android opens a bottom sheet with the label **Semana de reparto**. The walkthroughs used isolated fixtures and stopped before scheduling. The focused connected Android check passed.
+
+#### Ecocesta price in a half-height sheet
+
+`precio-ecocesta-hoja.html` compares the same local fixture with **Aplicar desde** in both apps. The iPhone 17 on iOS 26.5 opens a sheet at half height with the full form and action visible. It can expand to full height and opens there at accessibility text sizes. Android API 35 uses its existing bottom sheet. Both captures show 7–13 December 2026 and a draft of **13 €** against **12,00 €**.
+
+The Settings description explains that each rate stays in effect until the next price change. Firebase stores an entry for a scheduled change and reuses that amount for subsequent weeks. All five focused emulator tests passed, including retention across the ISO year boundary. The focused Android connected check verified the description and field label in the native route.
+
+A local iOS walkthrough verified that submitting hides the keyboard. A simulated failure showed the Regüerta dialog over the sheet. Acknowledging it preserved the draft and allowed retry. Acknowledging the simulated success closed the sheet. The close button also returned to **Ajustes**.
+
+At the largest accessibility text size the iOS sheet opened at full height and allowed scrolling to **Programar precio**. The closed selector abbreviated the displayed week while retaining its full accessibility value. The iOS `fast-unit` suite passed 1,039 tests with one skipped, and all four `ui-smoke` tests passed.
+
+#### Agreed Ecocesta price in Editar producto
+
+`editar-ecocesta-precio-acordado.html` compares **Editar producto** on iPhone 17 with iOS 26.5 and compact Android API 35. Both walkthroughs opened **Ecocesta de Riscos Altos** from **Mis productos** with Spanish, light appearance and standard text size. The fixtures kept a stored catalogue price of **12,00 €** and supplied an agreed rate of **13,00 €** effective from ISO week `2026-W50`.
+
+Both editors displayed **13,00 €** in read-only form while **Guardar producto** remained enabled for other valid edits. iOS labels it **Precio común de la ecocesta** and presents it as text. Android labels it **Precio acordado de la ecocesta** and shows it in the read-only input style. The compact Android capture scrolls to the price and save button, cutting off part of the image at the top. The native iOS accessibility check and the focused Android connected check confirmed that the price could not be edited. The local walkthroughs recorded zero saves.
+
+#### Ecocesta price while saving
+
+`precio-ecocesta-guardando.html` compares **Precio de la ecocesta** while the local save for week 51 (14–20 December 2026) is held. The current price is **13,00 €** and the draft is **14,00 €**. Both apps show progress next to **Programar precio** and disable the button, the close control, the week selector and the amount field. The keyboard is closed and the draft remains visible.
+
+The iPhone 17 with iOS 26.5 and Android API 35 used the same local administrator, Spanish, light appearance and standard text size. Further taps did not repeat the request. Each walkthrough recorded one request and zero writes while held, and one in-memory save and one **Precio programado** dialog after release. The focused connected Android check passed. A separate Android check found that system Back hides the sheet and the progress indicator while the save continues. The confirmation still appears after release. A downward drag in iOS left its sheet open. Temporary fixtures were removed, without contacting Firebase or changing application code. The full suites were skipped for this visual comparison.
+
+#### Android Back during an Ecocesta price save
+
+`precio-ecocesta-atras-guardando.html` captures the Android API 35 sheet after a system Back press with the week 51 save held and the keyboard closed. The selected week, €14.00 draft and progress indicator remain visible. Another tap on **Programar precio** leaves one request in flight. Releasing the local response produces one successful save and one **Precio programado** dialog.
+
+The Android connected `AdminEcoBasketPriceSectionTest` covers the rejection path. Back keeps the busy sheet visible. After a rejected save, the error is displayed and Back closes the editable sheet. The fix consumes Back only during the save, inside the sheet's own dialog. The test data and simulated save are local.
+
+Android passed 673 unit tests and lint. The connected suite on the API 35 emulator passed 35 tests with five opt-in tests skipped, including the new price sheet regression. The temporary capture fixture was removed.
+
+#### Ecocesta price scheduling confirmation
+
+`ecocesta-precio-programado.html` compares **Precio programado** on iPhone 17 with iOS 26.5 and compact Android API 35. Both native walkthroughs simulated scheduling **13,00 €** from ISO week `2026-W50` with an administrator fixture. Both show the Regüerta information dialog with **Aceptar**. iOS positions it inside the half-height sheet. Android first dismisses the sheet and centers the dialog over **Ajustes**, adding the 7–13 December interval to the message.
+
+Acknowledging the dialog returned to **Ajustes** on both platforms. The focused connected Android check verified one local scheduling callback for week 50 and 1,300 cents. The fixtures did not call Firebase.
+
+#### Full-screen Ecocesta price notices and an opened week
+
+`ecocesta-avisos-precio.html` compares the updated **Precio programado** confirmation and the state after the selected ordering week has opened. On iOS, the same Regüerta dialog now appears centered over the full screen with a device-wide scrim above **Ajustes** and the native sheet. In the successful local walkthrough, **Aceptar** dismissed the dialog before closing the sheet and returning to **Ajustes**.
+
+For the rejection fixture, the administrator entered **13 €** for week 50 and the local scheduling call reported that orders had opened. iOS presented **No se pudo programar el precio** and **Esta semana ya no está disponible. Elige otra semana.** across the screen. Acknowledging the dialog restored the half-height sheet, selected week 51 and preserved the **13 €** draft. Android showed the same explanation in the sheet after refreshing to week 51 and retaining the draft. The Android connected check verified one rejected scheduling attempt and two local week reads. Both walkthroughs used isolated fixtures.
+
+A tap on the upper dimmed area did not dismiss the iOS dialog or reach **Ajustes**. On the iPhone 17 with iOS 26.5, `fast-unit` passed 1,039 tests with one skipped and `ui-smoke` passed all four tests.
+
+#### Failure to load Ecocesta price weeks
+
+`precio-ecocesta-fallo-semanas.html` compares **Ajustes → Programar precio** on iPhone 17 with iOS 26.5 and Android API 35. Both sheets are titled **Precio de la ecocesta** and show **No se pudieron cargar las semanas disponibles.** with a centered **Reintentar** button. iOS places the message directly in a half-height sheet. Android uses a soft green message card in a more compact sheet.
+
+Both walkthroughs used a local administrator fixture. Opening the sheet made one load attempt and tapping **Reintentar** made one more. Both attempts failed as configured, the close button returned to **Ajustes**, and neither walkthrough called the save operation or Firebase.
+
+`precio-ecocesta-aviso-compacto.html` shows the revised iOS sheet alongside the Android reference. iOS presents the message in the shared soft green card and centers **Reintentar** inside it. On iPhone 17 with standard text, the close button moved down by 211 points and the retry button widened from 88 to 193 points. In the local recovery walkthrough, the second load succeeded and the sheet expanded to show the price form. The fixture recorded two loads and zero saves.
+
+At the largest accessibility text size, the iOS sheet used its full height and the complete notice and **Reintentar** fit in the card. On iPhone 17 with iOS 26.5, `fast-unit` passed 1,046 tests with one skipped and `ui-smoke` passed all four tests.
+
+`precio-ecocesta-reintentar-en-tarjeta.html` compares the aligned placement. Android uses the existing message card action slot to center **Reintentar** beneath the text inside the soft green card, matching iOS and the earlier **Mis productos** error state. The Android button grows from a minimum half-card width to fill the card's content width when text is enlarged.
+
+The focused Android API 35 walkthrough passed at standard text size and at 150%. The second read replaced the failure card with the scheduling form, and closing the sheet left both runs at two reads and zero saves. Android passed 662 unit tests and `lintDebug`. The iOS comparison reuses the already validated build and capture.
+
+#### Conflicting catalogue prices when opening price settings
+
+Before a common price schedule exists, conflicting prices on active Ecocestas can cause the pricing context read to fail. The price scheduling form depends on a successful context read.
+
+`precio-ecocesta-conflicto-ajustes.html` compares **Precio de la ecocesta** after the same typed conflict is returned on entry. iOS explains **Las ecocestas activas tienen precios distintos. Revisa el catálogo antes de programar un precio nuevo.** Android displays **No se pudieron cargar las semanas disponibles.** Both place **Reintentar** inside a soft green card and withhold the price form.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs used the Home menu as the same local administrator, in Spanish, light appearance and standard text size. One tap of **Reintentar** produced the same rejection on each platform. Each run recorded two context reads and zero scheduling attempts or writes. The focused connected Android check passed. The walkthroughs used temporary local fixtures and did not change application code or contact Firebase. Full suites were skipped for this visual comparison.
+
+#### Shared catalogue price conflict notice
+
+Android reuses **Las ecocestas activas tienen precios distintos. Revisa el catálogo antes de programar un precio nuevo.** when the price context read reports a catalogue price conflict. The Spanish and English notices match iOS. Other load errors use the generic message. **Reintentar** starts a fresh read and a successful response restores the price form.
+
+`precio-ecocesta-conflicto-unificado.html` pairs the updated Android API 35 sheet with the iPhone 17 reference. The focused Android walkthrough opened the normal Settings route, displayed the exact notice with **Reintentar** centered, and repeated the same notice after a second rejected context read. There were two local reads and zero scheduling attempts. `AdminEcoBasketPriceSectionTest` verifies the conflict, a generic failure on retry, and recovery to the form on success.
+
+Android passed 673 unit tests and lint. The connected suite on the API 35 emulator passed 37 tests with five opt-in tests skipped. Both price sheet tests passed. Temporary capture fixtures were removed.
+
+#### Ecocesta price week picker across the year boundary
+
+`precio-ecocesta-selector-semanas.html` compares the expanded **Aplicar desde** selector on iPhone 17 with iOS 26.5 and Android API 35. Both local administrator fixtures offer week 53 of 2026 and weeks 1 and 2 of 2027, with the first week initially selected and an inherited price of **13,00 €**.
+
+iOS shows a green checkmark on the selected row and an **Elige semana** option. Its popover wraps the date ranges, and the first week's value is truncated in the field because the range repeats both years. Android fits all three ranges on one line and displays the current week in the field, with no separate selection mark in the dropdown.
+
+Selecting week 1 of 2027 updated **Aplicar desde** and retained the inherited **13,00 €** on both platforms. Each walkthrough made one local load and zero scheduling calls. The focused connected Android check passed. The iOS walkthrough verified that the ordering opening date updates to 1 January. This review changed no app code.
+
+After the review, Android displays a Material checkmark and exposes the selected state to accessibility. The iOS field and menu use the shared history formatter for language-specific day and month on both ends of the interval. The ISO year appears in the week title. The iOS price menu has a wider layout, and the fields on both platforms can wrap when text is enlarged.
+
+In the focused Android API 35 walkthrough at standard text size and at 150%, selecting week 1 of 2027 moved the checkmark when reopening the menu and preserved the price. Android passed 662 unit tests, `lintDebug`, and 33 connected tests with five skipped by their run conditions.
+
+`precio-ecocesta-selector-ajustado.html` shows the revised selectors. At standard text size, all three choices and **Semana 53 de 2026 · 28 dic – 3 ene** in the iOS field fit on one line. At the largest accessibility text size the iOS field wraps and the popover scrolls. Selecting week 1 of 2027 updated the iOS field with one local load and zero scheduling calls. The iPhone 17 with iOS 26.5 passed 1,046 `fast-unit` tests with one skipped and all four `ui-smoke` tests.
+
+#### Ecocesta price with no available weeks
+
+`precio-ecocesta-sin-semanas.html` compares **Ajustes → Programar precio** after a successful local load returns an empty list. Both apps show **No hay semanas disponibles para cambiar el precio.** and offer the close action. Android puts the notice in a soft green card in a compact sheet. iOS presents the notice directly below the title in its half-height sheet.
+
+The focused walkthroughs on iPhone 17 with iOS 26.5 and Android API 35 verified one completed load per sheet opening, no retry or price form in the empty state, and zero price saves. Android's connected check passed. The review changed no app code.
+
+`precio-ecocesta-sin-semanas-compacto.html` shows the revised iOS empty state next to Android. The empty result uses the shared secondary card and its own compact sheet height. On iPhone 17 at standard text size, the sheet's close control moved down by 272 points and the full two-line notice remained visible. At the largest accessibility text size, the full-height sheet displayed the complete message and close control. The local walkthrough verified one read and zero saves per opening and confirmed that closing returns to **Ajustes**.
+
+On iPhone 17 with iOS 26.5, `fast-unit` passed 1,046 tests with one skipped and `ui-smoke` passed all four tests.
+
+#### Scheduled Ecocesta price in Mi carrito
+
+`mi-pedido-precio-acordado.html` compares **Mi carrito** on iPhone 17 with iOS 26.5 and compact Android API 35. The native walkthroughs used a local clock on 11 December 2026 after the ordering window opened for ISO week `2026-W50`. The local catalogue held **Ecocesta de Riscos Altos** at **12,00 €**. The separate schedule supplied the agreed rate of **13,00 €** from week 50, which the app applied before displaying the product list.
+
+Using **Añadir** and the cart button showed one unit at **13,00 € / ud.** and a **13,00 €** total in both apps. The **No puedo recoger mi ecocesta** switch was off and **Finalizar pedido** was available. The focused connected Android check verified that the ordinary freshness refresh calculated the rate before entering the cart. The local walkthroughs ended before checkout.
+
+#### Cart counter shape and placement
+
+`contador-carrito.html` compares the native **Mi carrito** toolbars with one and ten units. iOS renders a circle for a single digit and widens the badge for two digits. Android uses a smaller count at the top trailing corner to expose the cart icon. The painted badge at normal scale on the 2× Android emulator measured 24×25 px for one unit, down from 36×36 px, and 27×25 px for ten. The visible counter uses a maximum of 99 on both platforms.
+
+The focused Android connected checks passed with one and ten units at standard text size and with 100 units at 200% text size. The enlarged case showed 99 and verified the cart button bounds and action. Android also passed 649 unit and 33 connected tests with five skipped, and lint reported zero errors.
+
+On iPhone 17 with iOS 26.5, the standard-size painted count measured 47×47 px for one and 65×47 px for ten. The largest accessibility text size kept the cart glyph visible. A local 100-unit case displayed 99 and exposed 100 as the accessibility value of **Ver carrito**. The walkthrough also exercised the cart button and changed the quantity from one to ten through the native control. The final iOS source passed 1,039 fast-unit tests with one skipped and all four UI smoke tests.
+
+#### Order confirmation at the scheduled Ecocesta price
+
+`confirmacion-pedido-ecocesta.html` compares the result of tapping **Finalizar pedido** with one **Ecocesta de Riscos Altos** and normal pickup. Both apps show **Pedido realizado con éxito**, **Todo correcto. Total: 13,00 €. Tu pedido se ha guardado.** and **Aceptar** over **Mi pedido**. The title occupies two lines on the compact Android emulator, which also uses a darker scrim.
+
+On iPhone 17 with iOS 26.5, accepting the notice returned to **Inicio**. Reopening **Ver/modificar pedido** showed the confirmed line and total of **13,00 €** from the app's local order snapshot. The Android API 35 walkthrough saved one order to an isolated local Firestore emulator. Readback showed one line priced at **13,00 €**, the same order total and the pickup option. The focused Android instrumentation check passed and verified that **Aceptar** dismissed the confirmation and acknowledged it once. Review used local data on both platforms and changed no application code.
+
+#### Saved Ecocesta order summary
+
+`mi-pedido-ecocesta-guardado.html` compares **Mi pedido** for the saved week 50 order. Both apps show **Pedido modificable hasta el domingo a las 23:59**, an edit pencil in the upper right, one **Ecocesta de Riscos Altos** and an overall total of **13,00 €**. Android places the product, quantity and amount in columns on the same row. iOS places the quantity and amount on a row below the product name and packaging.
+
+The iPhone 17 with iOS 26.5 capture follows reopening **Ver/modificar pedido** after the local confirmation. The focused connected Android API 35 check passed against an offline fixture representing the same saved order, using the normal summary route. Review changed no app code.
+
+#### Editing the saved Ecocesta order
+
+`editar-pedido-ecocesta.html` compares **Lista de productos** immediately after tapping the **Editar pedido** pencil in the saved week 50 order. Both apps restore one **Ecocesta de Riscos Altos** at **13,00 € / ud.**, badge count 1, the remove and add controls, and the search field. The producer's commitment label wraps to two lines on iOS and is ellipsized on compact Android.
+
+The native iPhone 17 with iOS 26.5 walkthrough used the existing local order. The focused connected Android API 35 check passed against an offline fixture representing the same saved order. Both walkthroughs opened **Mi carrito** and confirmed the existing quantity, **13,00 €** total and normal pickup. No quantities changed and neither walkthrough submitted the order.
+
+#### Ecocesta producer heading
+
+`productor-ecocesta-sin-etiqueta.html` compares **Lista de productos** after reopening the saved order for editing. On iOS and Android the section now shows **Riscos Altos** centered in a single line above the product card. The cart holds one Ecocesta at **13,00 € / ud.**. The commitment state still determines producer priority. The separate **Compra común** badge remains available on common-purchase sections.
+
+The native walkthroughs used local data on iPhone 17 with iOS 26.5 and Android API 35. Android passed the focused pencil check, 649 unit tests and 33 connected tests with five skipped. Lint reported zero errors. iOS passed 1,039 fast-unit tests with one skipped and all four UI smoke tests.
+
+#### Ecocesta cart before editing the saved order
+
+`carrito-edicion-ecocesta.html` compares **Mi carrito** from the edit catalog before any change to the week 50 order. Both apps show one **Ecocesta de Riscos Altos** at **13,00 € / ud.**, **Total: 13,00 €**, and **No puedo recoger mi ecocesta** switched off. The disabled footer reads **Guardar cambios** on iOS and **Finalizar pedido** on Android.
+
+The iPhone 17 with iOS 26.5 capture follows a fresh tap on the cart button. The Android API 35 image comes from the earlier focused connected check of this same cart state, which asserted the disabled action. The subsequent heading change applies only to the product list, so the Android cart capture still applies. No quantities or pickup options changed during this review.
+
+#### Finalize action in the cart during order edits
+
+`finalizar-pedido-edicion.html` shows **Finalizar pedido** on both platforms in the cart for the saved week 50 Ecocesta order. iOS reuses its checkout title for new orders and edits. The action is disabled when opening the saved order with the same quantity and pickup option. The Android capture comes from the earlier connected check of this same cart state.
+
+The native iPhone 17 with iOS 26.5 walkthrough used an in-memory order to check the action for a new order and the disabled state after reopening the saved order. The focused iOS test passed for the same Spanish title in new and edited orders. This copy-only change used focused validation under the repository's minimal-change exception.
+
+#### Confirmation after editing the Ecocesta order
+
+`confirmacion-pedido-editado-ecocesta.html` compares the result of increasing the saved week 50 order from one to two Ecocestas at **13,00 € / ud.** and tapping **Finalizar pedido**. Both apps show **Pedido realizado con éxito**, **Todo correcto. Total: 26,00 €. Tu pedido se ha guardado.** and **Aceptar** over the updated **Mi pedido** summary. The dialog uses the same text as the initial order confirmation.
+
+The native iPhone 17 with iOS 26.5 flow used the in-memory order repository and verified two units and a **26,00 €** total in the updated summary. The focused connected Android API 35 check passed. Readback from the isolated local Firestore emulator confirmed the existing order and line IDs, quantity 2, saved unit price **13,00 €**, total **26,00 €** and normal pickup. The walkthroughs used local data and changed no application code.
+
+#### Home after saving a change to the Ecocesta order
+
+`inicio-tras-editar-pedido.html` shows **Inicio** for the saved week 50 order and the **Semana 51** delivery summary of **14 dic – 20 dic**. Both apps show **Hecho**, producer **Riscos Altos** and an enabled **Mi pedido** tile with **Ver/modificar pedido**.
+
+On iPhone 17 with iOS 26.5, tapping **Aceptar** returned to **Inicio**. Reopening the order showed two units and a **26,00 €** total. The focused connected Android API 35 check passed using the normal Home components with the matching offline saved order. The preceding Android walkthrough exercised the acknowledgement callback and the production shell routes that callback to Home. The Android screenshot staged that destination directly. Review changed no application code.
+
+#### New Ecocesta order in the following week
+
+`pedido-semana-siguiente.html` compares **Lista de productos** after tapping **Hacer pedido** on Friday 18 December 2026 at 10:00 Madrid time, in order week `2026-W51` for delivery week 52. The local catalogue held both producers at **12,00 €** with a single agreed rate of **13,00 €** effective from week 50. Both apps show the odd-week producer **Huerta Norte**, **Ecocesta de Huerta Norte** at **13,00 € / ud.**, and **Añadir** enabled. The empty cart has no count.
+
+The native iPhone 17 with iOS 26.5 flow used local data and demonstrated that the week 50 rate remained in effect in week 51. The focused connected Android API 35 check passed while offline and confirmed that the prior week 50 order remained separate. Neither walkthrough added or submitted a product. Review changed no app code.
+
+#### Cart for the following week's Ecocesta order
+
+`carrito-semana-siguiente.html` compares **Mi carrito** after adding one **Ecocesta de Huerta Norte** in the week 51 order. Both apps show one unit, **13,00 € / ud.**, **Total: 13,00 €**, count 1, normal pickup and an enabled **Finalizar pedido** action. The product name fits on one line on the iPhone 17 and wraps to two on the compact Android emulator.
+
+The native iPhone 17 with iOS 26.5 flow opened the cart from the existing local catalogue. The focused connected Android API 35 check passed offline and verified the cart draft for week 51 and the separate confirmed order in week 50. Neither walkthrough submitted the current week's order. Review changed no app code.
+
+#### Confirmation for the following week's Ecocesta order
+
+`confirmacion-pedido-semana-siguiente.html` compares the result of tapping **Finalizar pedido** with one **Ecocesta de Huerta Norte** for week 51. Both apps show **Pedido realizado con éxito**, **Todo correcto. Total: 13,00 €. Tu pedido se ha guardado.** and **Aceptar**. The previously scheduled rate of **13,00 €** remains effective.
+
+The native iPhone 17 with iOS 26.5 flow used the in-memory order repository. The focused connected Android API 35 check passed against an isolated Firestore emulator. Readback confirmed a new week 51 order with one Huerta Norte line at **13,00 €** and normal pickup. The existing week 50 order and the price schedule matched their local baseline. Review changed no app code.
+
+#### Reopening the following week's saved Ecocesta order
+
+`mi-pedido-semana-siguiente.html` compares **Mi pedido** after tapping **Aceptar** and reopening **Ver/modificar pedido** for week 51. The summary shows **Huerta Norte**, one Ecocesta, a **13,00 €** line amount and total, and the edit pencil. Both apps show **Pedido modificable hasta el domingo a las 23:59**.
+
+The native iPhone 17 with iOS 26.5 flow used the in-memory order repository. A focused connected Android API 35 check passed using the normal Home and order UI in a local test host with isolated Firestore. This check exercised both taps and verified that the saved week 51 line remained at **13,00 €** while the existing week 50 order matched the local baseline. Review changed no app code.
+
+#### Editing the following week's saved Ecocesta order
+
+`editar-pedido-semana-siguiente.html` compares **Lista de productos** after tapping the pencil for the saved week 51 order. Both apps show **Huerta Norte**, one **Ecocesta de Huerta Norte** at **13,00 € / ud.**, active quantity controls and cart count 1.
+
+The native iPhone 17 with iOS 26.5 flow used the existing local order. A focused connected Android API 35 check passed offline with a snapshot matching the saved week 51 order. Both walkthroughs opened editing without changing quantities or submitting. Review changed no app code.
+
+#### Unchanged cart for the following week's saved Ecocesta order
+
+`carrito-edicion-semana-siguiente.html` compares **Mi carrito** after opening the saved week 51 order for editing and tapping the cart. Both apps show one **Ecocesta de Huerta Norte** at **13,00 € / ud.**, **Total: 13,00 €**, count 1, and normal pickup. **Finalizar pedido** is disabled while the quantity and pickup option match the saved order.
+
+The native iPhone 17 with iOS 26.5 flow used the existing local order. A focused connected Android API 35 check passed offline with a snapshot matching the saved week 51 order and verified the stored quantity and pickup option. Neither walkthrough changed the order. Review changed no app code.
+
+#### Leaving the order editor without changes
+
+`salir-edicion-pedido.html` shows the saved **Mi pedido** summary after tapping the top-left arrow from an unchanged edit. On both apps the arrow returns to the summary from the catalogue or cart, with the pencil available. A further tap backs out to **Inicio**. Returning the quantity and pickup choice to their saved values also counts as an unchanged edit. An omitted pickup option in an older order is equivalent to normal pickup.
+
+Leaving with a pending change retains the local cart draft. Checkout writes the confirmed order. The focused Android API 35 check exercised the production Home toolbar and confirmed separate local values for the draft (two units) and the saved order (one unit). Android passed 653 unit tests and 33 connected tests with five skipped. Lint passed. The iPhone 17 with iOS 26.5 walkthrough used the existing local order and returned from both catalogue and cart to the summary with one Ecocesta for **13,00 €**. Leaving with two units restored the draft on re-entry. Reverting to one unit and tapping Back reopened the saved summary. iOS passed 1,041 fast-unit tests with one skipped and all four UI smoke tests.
+
+#### Confirmation after changing pickup on a saved Ecocesta order
+
+`confirmacion-cambio-recogida-ecocesta.html` compares the result of marking **No puedo recoger mi ecocesta** and tapping **Finalizar pedido** in the saved week 51 order. Both apps show **Pedido realizado con éxito**, **Todo correcto. Total: 13,00 €. No recoges la ecocesta. El pedido se ha guardado.** and **Aceptar**. The quantity remains one and the total stays **13,00 €**.
+
+The native iPhone 17 with iOS 26.5 flow used the in-memory order repository. A focused connected Android API 35 check passed against an isolated Firestore emulator and verified that changing only pickup enabled checkout. Readback confirmed the same order and line IDs, one Huerta Norte Ecocesta at **13,00 €**, and the updated `no_pickup` selection. The prior order and local price schedule matched their baseline. Review changed no app code.
+
+#### Saved Ecocesta summary after declining pickup
+
+`mi-pedido-sin-recogida.html` compares **Mi pedido** after tapping **Aceptar** and reopening **Ver/modificar pedido** for week 51. The summary shows **Huerta Norte**, one Ecocesta, a **13,00 €** line amount and total, and the edit pencil. Neither summary displays the saved pickup choice.
+
+The native iPhone 17 with iOS 26.5 flow used the in-memory order repository. Reopening the edit cart showed **No puedo recoger mi ecocesta** still switched on. The focused connected Android API 35 check passed against an isolated Firestore emulator and verified the stored `no_pickup` selection after reopening the summary. Review changed no app code.
+
+#### Pickup notice in the saved Ecocesta summary
+
+`mi-pedido-aviso-sin-recogida.html` compares **Mi pedido** for the week 51 Huerta Norte order. Both apps show **No recoges la ecocesta** below the affected line, before the producer subtotal. The summary uses the saved choice from the confirmed order or Firestore. The current field takes precedence over the migrated field, including an explicit null. The notice is absent for normal pickup.
+
+The native iPhone 17 with iOS 26.5 flow checked the same order with normal pickup, then saved no pickup and reopened the summary. VoiceOver groups the notice with its product. The focused connected Android API 35 checks passed for the edit and reopen flow, a Firestore reload without the local copy, a migrated record and a current null that takes precedence over the migrated choice. The Android notice remained readable at 150% text size. The iOS notice wrapped to two readable lines at the largest accessibility text size. Android passed 653 unit tests and 33 connected tests with five skipped, and lint passed. iOS passed 1,043 fast-unit tests with one skipped and all four UI smoke tests.
+
+#### Consulting the Ecocesta order after editing closes
+
+`ultimo-pedido-sin-recogida.html` compares **Mi último pedido** after opening **Inicio → Mi pedido → Ver último pedido**. The test clock was Monday 21 December 2026 at 10:00 Madrid time, after the week 51 order window and during week 52. Both summaries show one **Ecocesta de Huerta Norte** for **13,00 €** with **No recoges la ecocesta** below the line. The views are read-only.
+
+The native iPhone 17 with iOS 26.5 flow used the in-memory repository seeded through the order-line parser. The focused connected Android API 35 check passed against an isolated Firestore emulator and verified the documents after consultation against the baseline. Review changed no app code.
+
+#### The saved Ecocesta order in weekly history
+
+`historial-pedido-ecocesta.html` compares **Mi pedido de la semana** after opening **Todos mis pedidos** from the Home menu. Both apps selected **2026 Semana 51**, showed **14 dic – 20 dic**, and listed one **Ecocesta de Huerta Norte** with a total of **13,00 €**. This separate history screen does not show the no-pickup notice.
+
+The native iPhone 17 with iOS 26.5 flow used the same in-memory order as the read-only consultation. The focused connected Android API 35 check passed against an isolated Firestore emulator and verified that the `no_pickup` selection remained saved. The test data contained one completed order week on each platform. Review changed no app code.
+
+#### Pickup notice in weekly Ecocesta history
+
+`historial-pedido-aviso-sin-recogida.html` compares **Mi pedido de la semana** for the saved week 51 order. Both apps show **No recoges la ecocesta** below the Huerta Norte line, with the same row style as **Mi pedido**. The notice comes from the pickup choice saved on that line. The Android history and consultation readers share the same precedence for current and migrated pickup fields.
+
+The native iPhone 17 with iOS 26.5 flow used the same week under both pickup choices. The history notice appeared only for no pickup, and VoiceOver grouped it with the product. The focused connected Android API 35 walkthrough opened **Todos mis pedidos** through the production Home route and verified the local emulator documents against their baseline. Android also verified normal pickup and a migrated no-pickup order, passed 656 unit and 33 connected tests with five skipped, and passed lint. The focused iOS suite passed five tests with eleven parameterized executions after a Debug build. The iOS change forwards an existing field to the existing shared row, so the complete suites were skipped under the minimal-change exception.
+
+#### Week picker in personal order history
+
+`selector-semana-historial.html` compares **Elige semana** after tapping **2026 Semana 51** in **Mi pedido de la semana**. Both wheels show **14 dic – 20 dic · 2026 Sem 51**. The iOS sheet is compact, with an X on the left and a checkmark on the right. The Android sheet places the X at the upper right and the primary **Seleccionar** button below the wheel.
+
+The focused walkthrough on iPhone 17 with iOS 26.5 and the connected Android API 35 check used one synthetic order week. Canceling and confirming each returned to the same week and preserved the pickup notice on both apps. The walkthrough changed no app code.
+
+#### Selecting another week in personal order history
+
+`historial-otra-semana.html` compares **Mi pedido de la semana** after choosing week 50 from **Elige semana** and confirming from week 51. Both apps show **7 dic – 13 dic**, **2026 Semana 50**, two Ecocestas from **Riscos Altos** and an order total of **26,00 €**. The notice for week 51 applies only to its Huerta Norte order. iOS places the quantity and price under the product description. Android places them alongside it and renders the unit in the description as **ud(s).**
+
+The focused iPhone 17 with iOS 26.5 walkthrough and connected Android API 35 test used the same two synthetic weeks. The Android emulator documents matched their baseline after selecting week 50. The walkthrough changed no app code.
+
+#### Two-column personal order cards
+
+`historial-dos-columnas.html` compares the week 50 order in both apps. The card shows the product and **Ecocesta 1 ud.** on the left. The purchased quantity **2 uds.** and its line subtotal **26,00 €** form a right-aligned column. **Mi pedido**, **Mi último pedido** and the personal weekly history share this card on each platform. The apps show the localized singular unit label for the saved **1 ud(s).** packaging measure at display time.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs also verified the week 51 pickup notice. With enlarged text, the amount pair can move below the product. At the largest iOS accessibility text size, the week selector, cards and total scroll together so each field can be reached. Android verified the stacked card at 150% and confirmed its isolated Firestore documents matched their baseline.
+
+iOS `fast-unit` passed 1,044 tests with one skipped, and all four `ui-smoke` tests passed. Android passed 657 unit tests and the connected suite of 33 tests with five skipped. Android lint and both focused connected walkthroughs passed.
+
+#### Personal order history with a now-paused producer
+
+`historial-pedido-productor-pausado.html` shows **Mi pedido de la semana** for 6–12 September 2027. Both apps keep the saved **Lechugas** from **Huerta Norte** at **1,50 €** and **Tomates** from **Riscos Altos** at **2,00 €**, with a total of **3,50 €**. Riscos Altos is active with its catalogue paused. Both cards fit on entry. The initial iOS fixture supplied the literal **1 unidad** for the purchased quantity. See [the corrected comparison](#purchased-unit-in-personal-order-history) for the value produced from stored order data.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs opened **Todos mis pedidos** through the Home menu as the same local member, in Spanish, light appearance and standard text size. The simulated clock was in week 37, so the history selected week 36. Neither run sent an order or changed the saved lines. Android's focused connected check passed and verified the three local Firestore documents were unchanged. Temporary fixtures were removed, and the full suites were skipped because the visual comparison changed no application code.
+
+#### Purchased unit in personal order history
+
+The saved order line stores a numeric quantity. The live iOS repository builds the purchased quantity from it, and the Spanish history string for a single unit is **1 ud.** The previous iOS capture supplied a preformatted value through its local fixture, independently of this path.
+
+`historial-pedido-unidad-corta.html` pairs the corrected iPhone 17 iOS 26.5 capture with the Android API 35 reference. The iOS fixture now passes persisted-like line data through the production converter. The accessibility snapshot shows **1 ud.** in the purchased quantity column for both products. The converter also returned **2 uds.** for plural quantity and **1,5 kg** for a bulk line. The native walkthrough passed with zero writes. The temporary fixture was removed, and the full suites were skipped because the correction was to the capture data rather than application code.
+
+#### Ecocesta pickup in orders to prepare
+
+`pedidos-preparar-ecocesta-recogida.html` compares **Pedidos a preparar → Por regüertense** from the Huerta Norte producer session. The simulated time was Monday 21 December 2026 at 10:00 Madrid time, during preparation for order week 51. Marta Socia selected no pickup and Luis Socio selected normal pickup. Both apps show the same **Recibido** card treatment and one **13,00 €** Ecocesta for each member. **Por producto** shows two Ecocestas to prepare.
+
+The [order-line contract](../../../docs-es/requirements/firestore-collections-campos-v1.md#5-reglas-de-validacion-de-negocio-obligatorias) keeps no-pickup Ecocestas paid and excludes them from preparation. Both producer projections discard the pickup field when decoding order lines, so the preparation count includes Marta's paid Ecocesta and her card has no pickup indication. The observed case has a financial total of **26,00 €** and one Ecocesta for preparation.
+
+The iPhone 17 with iOS 26.5 walkthrough used the production line mapper and snapshot projection over an in-memory repository. The focused connected Android API 35 check passed through the normal Home route and production repository against a read-only Firestore emulator. All four Android fixture documents matched their baseline and iOS recorded zero status updates. This walkthrough recorded the existing behavior without changing app code.
+
+#### Ecocesta preparation count by product
+
+`pedidos-preparar-ecocesta-por-producto.html` compares both tabs with the current preparation cards. **Por producto** shows two Ecocestas in both apps even though only Luis is collecting his. **Por regüertense** shows both **13,00 €** lines and **26,00 €** overall, with **Estado: Recibido** and **Marcar preparado** on each card. Marta's line gives the producer no indication that she is skipping pickup. The expected preparation quantity is one and both paid lines still belong to the financial total.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs opened **Inicio → Pedidos recibidos → Pedidos a preparar** with the same two local week 51 orders. The Android emulator used a taller viewport to capture both member cards in one image and was reset afterwards. iOS captured zero status changes and submissions. The focused Android test passed with all four Firestore fixture documents unchanged. The comparison changed no app code, so validation was limited to the two native walkthroughs.
+
+#### Paid Ecocestas without pickup in preparation
+
+Both apps show **No recoge la ecocesta** below Marta's Ecocesta in **Por regüertense**. **Por producto** counts Luis's one Ecocesta to prepare. The two paid lines remain **13,00 €** each, for a combined **26,00 €**. When all paid lines skip pickup, **Por producto** displays **No hay productos para preparar** while the member cards remain available.
+
+The producer reads the pickup choice from the saved order line. The legacy field applies only if the current field is absent. Preparation filters the product count using that choice. Member totals, producer status actions, and the historical product counts continue to use the paid lines.
+
+`pedidos-preparar-ecocesta-sin-recogida.html` compares the two tabs on iPhone 17 with iOS 26.5 and Android API 35. The walkthroughs use the same local week 51 orders from **Inicio → Pedidos recibidos → Pedidos a preparar** and record no order or status writes. Android used a 360 dp-wide, 750 dp-tall viewport to fit both cards. iOS also verified the empty preparation tab with Marta's paid order alone. Android covers that case through the order projection test.
+
+iOS passed 1,066 `fast-unit` tests with one skipped, all four `ui-smoke` tests, and scoped SwiftLint. Android passed 676 unit tests, `lintDebug`, and the focused connected walkthrough. The connected suite passed on retry with 37 tests passed and five skipped after a timeout in the unrelated coverage administration test.
+
+#### Preparation when nobody is collecting an Ecocesta
+
+`pedidos-sin-productos-para-preparar.html` compares the case where Marta's **13,00 €** Ecocesta is the producer's only paid line and she skips pickup. **Por producto** displays **No hay productos para preparar** in an outlined neutral card. **Por regüertense** still shows Marta's line with **No recoge la ecocesta** and the **13,00 €** total.
+
+The iPhone 17 with iOS 26.5 reused the verified local case and returned to **Por producto**. The Android API 35 focused connected check used the usual 360 × 640 dp viewport, visited both tabs and returned to the empty card. There were no order or status writes, and both Android emulator documents matched their baseline. This visual review changed no app code.
+
+### Catalog after updating a product
+
+`producto-actualizado.html` compares **Mis productos** immediately after changing **Lechugas** from **1,50 €** to **2,50 €** and saving. Both apps return to the catalog and briefly outline the updated card in green. The card shows the same name, description and stock of 12. Android also shows **Producto actualizado.** over **Añadir producto** until the notice disappears. The button stays visible in iOS.
+
+The focused walkthroughs on iPhone 17 with iOS 26.5 and Android API 35 used the same synthetic product. Each made one in-memory update to the existing ID and confirmed **2,50 €** after reopening the catalog and its editor. The Android connected check passed. The review made no app code changes.
+
+#### Shared product update confirmation and outline
+
+After saving an existing product, both apps return to **Mis productos** and use the same Regüerta information dialog as for creation. **Producto actualizado** shows **Los cambios se han guardado en tu catálogo.** with **Aceptar**. Acknowledging the dialog reveals the edited card and begins its green outline. On Android the dialog replaces the temporary notice that covered **Añadir producto**.
+
+`producto-actualizado-dialogo.html` compares the dialog and the acknowledged state on iPhone 17 with iOS 26.5 and Android API 35. Both focused walkthroughs updated **Lechugas** from **1,50 €** to **2,50 €** in one in-memory write to the original ID, confirmed the price on reentry, and showed the outline after **Aceptar**. The iOS capture confirmed the card fill was identical before and after the outline. The second Android walkthrough put an edited archived card below the visible list and verified that accepting revealed it in full above the floating action while retaining its gray fill.
+
+iOS passed 1,036 fast unit tests with one skipped, all four UI smoke tests and SwiftLint. Android passed 641 unit tests, `lintDebug`, and 32 connected tests with five skipped by their run conditions. Unit regressions cover active and archived updates, ownership of the confirmation, and preserving the editor when its product is missing.
+
+### Producer availability in Settings
+
+With the same producer and an active catalog, both apps show **Ajustes**, **General**, **Apariencia** with **Sistema** selected, and **Productores** with **Modo no disponible** off. The explanatory copy matches. iOS uses the native horizontal appearance selector and a gray switch track. Android uses vertical radio options and a lilac switch track.
+
+The paired screenshot is `ajustes-modo-no-disponible.png`. Both sections fit in the initial view on the iPhone 17 iOS 26.5 simulator and the Android API 35 emulator. A walkthrough on iOS and the focused Android check verified the same initial setting and returned to Home without changing a preference.
+
+### Shared profiles in Comunidad
+
+The Home drawer opens **Comunidad**. The same local producer sees **Ana, Mario y Leo** and **Marta y Alba** in green cards, with the same introduction, fallback avatars, and **Mi perfil** at the bottom. The Android cards are taller, the family names use the system font, and its bottom button shows a border and stronger shadow. iOS uses the app font for family names.
+
+The paired screenshot is `comunidad-perfiles.png`. The iPhone 17 iOS 26.5 walkthrough and the focused Android API 35 check viewed the same two local profiles and returned to Home without opening a profile or writing data.
+
+### Compact Android cards in Comunidad
+
+Android family names in **Comunidad** use Cabin Sketch. The smaller avatar and reduced vertical padding make the cards about 72 dp tall with standard text and the example names. **Mi perfil** uses the same Android primary button, centered width, and bottom margins as **Añadir producto**. The Android capture is paired with the previous iPhone 17 reference in `comunidad-perfiles-pulida.png`.
+
+The focused Android API 35 checks at 100% and 200% text verified that **Mi perfil** opens **Mi familia** and that Back returns to **Comunidad** without saving. The 200% check also verified a long family name on two complete lines with the second profile and bottom action still reachable.
+
+Android passed 577 unit tests and lint. The two focused checks cover the changed screen and existing navigation.
+
+### Empty Mi familia form
+
+For the same producer without a published profile, **Mi perfil** opens **Mi familia**. Both apps show the empty family name and **Sobre nosotros** fields, the default avatar with its photo action, and **Guardar perfil** disabled. Android repeats both field labels as placeholders. On the tested Android viewport, the bottom action covers part of the description field border at first, and a short scroll reveals it. iOS shows the complete form in the initial view.
+
+The paired screenshot is `mi-familia.png` and the scrolled Android screenshot is `mi-familia-final-android.png`. The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 check verified the empty fields with the keyboard closed and left the form without saving.
+
+### Polished Mi familia form
+
+Both apps use the shared text input for the family name. The **Sobre nosotros** label appears once above the box. iOS shows six lines initially, one more than before. Android uses its standard primary button for **Guardar perfil** and reserves its height below the scrolling form. The empty form fits in the initial view at standard text size on the tested devices. The paired screenshot is `mi-familia-pulida.png`.
+
+The Android API 35 checks at 100% and 200% text exercised both named inputs and verified that the primary action returns below the content after closing the keyboard. The iPhone 17 iOS 26.5 walkthrough verified the name field with Return and the description field with interactive keyboard dismissal. Both kept the draft text through keyboard dismissal and left the form without saving.
+
+iOS passed 974 unit tests with one skipped, four UI smoke tests, and focused SwiftLint. The adaptive layout test now verifies that the profile delegates its name entry to the shared input, which has its own minimum touch target check. Android passed 577 unit tests, lint, both focused checks, and 30 connected tests with five opt-in cases skipped.
+
+### Community profile carousel
+
+Tapping **Ana, Mario y Leo** in **Comunidad** opens **La Regüerta** at the same family on both platforms. Both cards show the name, fallback avatar, and complete description at standard text size. iOS leaves a wider preview of the next card. Android uses taller cards with a large gap below the description, and its fallback person icon is smaller.
+
+The paired captures are `comunidad-carrusel.png` and `comunidad-carrusel-marta.png`. On the iPhone 17 iOS 26.5 simulator and Android API 35 emulator, a horizontal swipe brought **Marta y Alba** into view without opening a detail or writing data. The focused Android check passed.
+
+### Community family profile detail
+
+Tapping **Ana, Mario y Leo** in the carousel opens the family's read-only detail. The same profile has no photo in the local fixture. Both clients show the full description on the main surface, and Android repeats the family name as a separate heading under the title.
+
+The paired screenshot is `comunidad-detalle-familia.png`. The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 check verified the loaded profile without writing data. Android system Back returned to the carousel and then the community list.
+
+### Single family heading on Android
+
+The Android family detail shows the name once in the shell title. For the example without a photo, the description is the first content below that title. The updated Android capture is paired with the previous iPhone 17 reference in `comunidad-detalle-familia-pulida.png`.
+
+The focused Android API 35 check verified one accessible heading, the description beneath it, and Back to the carousel and list without writing data. The change only removes duplicate display text, so validation focused on the affected route.
+
+### News feed for a member
+
+The Home drawer opens **Noticias**. The same producer sees **Bienvenida a La Reguerta**, **Publicada por Ana Admin**, and the full text in one green card on both platforms. Android shows a taller card and a more prominent byline. Both show the read-only member view.
+
+The paired screenshot is `noticias-lista.png`. The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 check used the same local welcome article and returned to Home without writing data.
+
+#### Illustrated news article for a member
+
+`noticias-con-imagen.html` compares **Noticias** for the same regular member with one local **Recogida de ecocestas** article. Both render the same basket illustration to the right of the title, **Publicada por Ana Admin**, and the complete body. The iOS illustration occupies more of the card width, and the title wraps onto two lines. The Android title fits on one line. The publication date is not shown and the card is read-only for this role.
+
+Both walkthroughs opened the production route from the Home menu, in Spanish, light appearance and standard text size on iPhone 17 with iOS 26.5 and Android API 35. The focused Android check passed and verified the locally decoded illustration and the return to Home. The fixtures were removed, without article writes or full suites for this visual comparison.
+
+#### Member News feed with two illustrated articles
+
+The local member feed contains two active illustrated articles, **Recogida de ecocestas** and **Asamblea de diciembre**, plus a test article marked archived. The live News route lists the two published articles in order and alternates the illustrations, right on the first card and left on the second.
+
+`noticias-dos-ilustradas.html` shows both cards in the initial viewport on iPhone 17 with iOS 26.5 and on a compact Android API 35 emulator, in Spanish, light appearance and standard text size. Both fixtures use the same blue test image. The archived **Jornada de huerta** and the administration controls are absent for this role. The native walkthroughs and focused Android instrumentation check passed with zero article writes. The temporary fixtures were removed. This comparison did not change app code or require the full validation suites.
+
+#### Illustration and byline sizing in Noticias
+
+`noticias-con-imagen-ajustada.html` compares the same article after the sizing changes. The iOS illustration is 112 pt in **Noticias**, and **Recogida de ecocestas** now fits on one line at standard text size on iPhone 17. The shared Home row retains its existing illustration size, and the title can wrap when needed. Android uses the existing 12 sp label style for **Publicada por Ana Admin** in place of the 14 sp label style.
+
+The iOS 26.5 walkthrough also verified that AX5 places the illustration above the complete title, byline and body. The focused Android API 35 checks passed at standard text size and at 200%, with the byline wrapping as needed and all text visible. Neither walkthrough used live content.
+
+After the temporary fixtures were removed, iOS passed focused SwiftLint, 1,053 `fast-unit` tests with one skipped, and all four `ui-smoke` tests. Android passed 671 unit tests and 33 connected tests with five skipped, and lint reported zero errors.
+
+#### Archived illustrated news with enlarged text
+
+The administrator walkthrough compares the same archived illustrated **Recogida de ecocestas de diciembre** article in Spanish and light appearance. It uses the largest iOS accessibility text size on iPhone 17 with iOS 26.5 and 200% text on the compact Android API 35 emulator.
+
+`noticia-archivada-letra-grande.html` compares the initial viewport and the lower part of the card. iOS places the illustration above the text. Android keeps it to the right, with a narrower text column. Both show the three-line title, the byline and **Archivada**. The iOS floating **Nueva noticia** button overlaps part of the body at the initial scroll position. One swipe reveals the complete body and all three actions on both platforms. **Nueva noticia** remains reachable.
+
+The local simulator walkthrough and focused Android instrumentation passed with no article changes. Temporary sources were removed and both text settings restored. The full suites were skipped because the review changed no application code.
+
+#### Floating create button over the Android News list
+
+The Android **Nueva noticia** button floats over the scrollable list. The list can draw alongside and behind the button; its final scroll padding follows the actual button height, including system insets and enlarged text. At the end of the list, the last article can scroll above the action.
+
+`noticias-boton-flotante.html` compares the Android API 35 result at 200% text with the previous iPhone 17 reference at the largest accessibility text size. The Android article extends beyond the top edge of the button when first shown. After one swipe, the three management actions are wholly above the button. Tapping the floating button opened the empty editor in the local walkthrough. The test recorded one list read and zero article writes.
+
+After the temporary fixture was removed, Android passed 673 unit tests and 33 connected API 35 tests with five conditional skips. The regular-text administrator and member routes passed. Android lint reported zero errors.
+
+### Empty news editor
+
+The local administrator opens **Nueva noticia** with title and body empty, no selected photo, **Archivar noticia** off, and **Crear noticia** enabled. iOS displays **Elegir** beside the image and reserves visible space for the archive switch and bottom action. Android displays **Seleccionar imagen** on two lines, and the bottom action overlaps part of **Archivar noticia** in the initial viewport.
+
+The paired screenshot is `nueva-noticia.png`. The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 check viewed the empty editor with the keyboard closed, returned to the feed, and did not publish or select a photo.
+
+### Polished news editor
+
+Both apps use the shared text field for **Título de la noticia** and show **Puedes añadir una imagen para ilustrar la noticia.** above the centered image. Tapping the image or its pencil opens the image source chooser. **Archivar noticia** appears only when editing. Android uses a white body field in the light theme and the same primary button as **Guardar perfil**, centered below the scrollable form.
+
+The paired screenshot is `nueva-noticia-pulida.png`. The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 check opened the chooser through both targets, dismissed it and verified archive visibility in the existing article editor. On the compact Android emulator at the default font scale the full pencil is visible above the action. At 200% font scale the help text wraps and the form scrolls to the full image and pencil while the creation button remains visible. The checks used local fixtures and left the drafts and articles untouched.
+
+iOS **fast-unit** and all four **ui-smoke** journeys passed on iPhone 17 with iOS 26.5. Android Debug unit tests and lint passed. The connected suite on the API 35 emulator passed 30 checks with five opt-in checks skipped.
+
+### News editor section spacing
+
+The title field, body and optional image have more space between them in `nueva-noticia-margenes.png`. On iPhone 17 with iOS 26.5, the two gaps increased by 8 pt each. Android groups the body label with its field and the image help with its preview. On the compact API 35 emulator the gaps between sections increased by 5 dp. The editor keeps its five-line body, and the full pencil and **Crear noticia** fit in the initial view.
+
+Debug builds and the paired visual check passed. The focused Android editor walkthrough passed at 100% and 200% font scale. SwiftLint passed for the changed iOS file. This pass only adjusts layout spacing, so the full test suites were not repeated.
+
+### Editing an existing article
+
+The local administrator opened **Bienvenida a La Reguerta** from the edit pencil on both platforms. Both forms carry the existing title and body, an empty image preview, **Archivar noticia** off, and **Actualizar**. The populated iOS body uses the system font and the Android body uses the app font. The iPhone 17 shows the full form with the keyboard closed. On the compact Android emulator, the initial viewport cuts off the bottom of the image pencil. Scrolling reveals the full pencil and the archive switch, while **Actualizar** stays visible.
+
+The initial pair is `editar-noticia.png`. The Android view after scrolling is `editar-noticia-android-archivar.png`. The iOS 26.5 walkthrough and focused Android API 35 check returned to the local news feed without saving.
+
+#### Required body in the news creation form
+
+`noticia-cuerpo-obligatorio.html` compares **Nueva noticia** with **Jornada de huerta** as the title, an empty body and no illustration. At standard text size with the keyboard closed, tapping **Crear noticia** shows **El título y el cuerpo son obligatorios** on both platforms. The iOS bottom banner includes a close action. Android displays a temporary snackbar. Both cover most of the submit button while visible, leave the editor open and preserve the title.
+
+The iPhone 17 with iOS 26.5 walkthrough and compact Android API 35 instrumentation confirmed that the body remained editable after the notice disappeared. The Android fixture counted zero repository attempts and writes. The iOS source rejects the draft before starting a save, and the same-process list reload still showed only the previous article. The walkthroughs used local data and changed no application code, so the full suites were skipped.
+
+#### Create News enabled only for a complete draft
+
+The **Crear noticia** action in both apps is disabled until the title and body contain text. Whitespace-only fields count as empty. The illustration remains optional. The create action uses the same completeness rule as the save validation and still observes the editor's existing busy states.
+
+`noticia-crear-campos-obligatorios.html` compares the title-only and complete drafts on iPhone 17 with iOS 26.5 and on the compact Android API 35 emulator. The walkthroughs verified the empty and whitespace-only cases, clearing fields again, and tapping the disabled button without feedback or a repository attempt. Completing both fields and submitting once created one local article without an image on each platform.
+
+After the temporary fixtures were removed, iOS passed 1,063 fast unit tests with one skip and all four UI smoke tests. SwiftLint reported no violations. Android passed 673 unit tests and 33 connected API 35 tests with five conditional skips. Android lint reported zero errors.
+
+### Archive or restore an article from the editor
+
+The iOS body uses the app font. The edit toolbar provides **Archivar noticia** or **Restaurar noticia**, with a Regüerta confirmation dialog explaining what members will see. Administrators can still open archived articles. The editor keeps pending title, body and image changes after confirming.
+
+The archive action updates only the visibility of the saved article. Content edits on both apps exclude the visibility field so an editor opened before archiving cannot republish it when saving.
+
+The paired captures are `editar-noticia-pulida.png` and `archivar-noticia-confirmacion.png`. Both captures use the same local welcome article. The compact Android editor shows the full image pencil and **Actualizar** on opening.
+
+The local walkthroughs cancelled, archived and restored the article and preserved pending editor text. Android repeated the walkthrough at 200% font scale, where the dialog actions stack. The tests used in-memory data. On iPhone 17 with iOS 26.5, **fast-unit** and all four **ui-smoke** journeys passed. SwiftLint passed. Android unit tests and lint passed, and the connected API 35 suite passed 30 checks with five opt-in checks skipped.
+
+### News deletion confirmation
+
+The local administrator opened **Borrar noticia** from the trash button for **Bienvenida a La Reguerta**. Both apps show the Regüerta dialog and ask about the named article. At standard font scale, iOS puts **Cancelar** to the left of **Borrar** and Android stacks **Cancelar** above **Borrar**.
+
+The paired screenshot is `borrar-noticia-confirmacion.png`. On iPhone 17 with iOS 26.5 and in the focused Android API 35 walkthrough, **Cancelar** closed the dialog, kept the same active article and allowed a return to Home. The deletion action was never invoked.
+
+### News deletion dialog actions
+
+The Android confirmation uses the shared equal-width action row. **Cancelar** and **Borrar** appear alongside each other at standard text size and stack at 200%. The updated pair is `borrar-noticia-botones-en-fila.png`. Debug builds and the focused Android API 35 walkthrough passed at both sizes. Cancelling preserved the local article in both cases. This layout-only change did not require a repeat of the full suites.
+
+[HU-057](../../news/hu-057-news-list-and-editor-ux-refinement/spec.md#scope) kept archiving and deletion as distinct actions and excluded replacing hard delete with soft delete. Archiving sets `active = false` and preserves the article for restoration. Confirming **Borrar** deletes the article document from Firestore.
+
+### News actions on cards and in the editor
+
+The administrator's card shows **Editar**, **Archivar** and **Borrar** in that order. An archived card offers **Restaurar**. The editor toolbar places the trash icon after the archive action. Both entry points reuse the archive, restore and delete confirmations. Confirming a visibility change from a card keeps the News list open. A confirmed deletion updates the feed and closes only the editor instance that submitted it. Cancelling or receiving a deletion error leaves the editor and draft available.
+
+The paired captures are `noticias-tarjeta-acciones.png`, `noticias-editor-acciones.png`, `noticias-archivar-desde-tarjeta.png` and `noticias-borrar-desde-editor.png`. Both confirmations refer to the same saved welcome article. The Android deletion capture shows a local title edit behind the confirmation.
+
+Local walkthroughs on both apps cancelled and confirmed archive or restore from the card. They checked that cancellation preserves a pending edit and that confirmation deletes the fixture and returns to News. The Android check also verified that a card action leaves an editor from a prior route untouched and that a failed delete preserves the draft. Android unit tests and lint passed. The connected API 35 suite passed 30 checks with five opt-in checks skipped on repeat after a timeout in a coverage test.
+
+On iPhone 17 with iOS 26.5, **fast-unit** passed 983 checks with one optional check skipped, and all four **ui-smoke** journeys passed. SwiftLint passed. The new tests cover card archiving while a draft exists, preserving a newer editor after a late deletion result, and retaining the draft after failure.
+
+#### News list after confirming deletion
+
+`noticia-borrada.html` compares **Noticias** after Ana confirms **Borrar** for the same local **Recogida de ecocestas** article. The selected card disappears and **Asamblea de diciembre** stays in the list with its original content and actions. Both apps show **Noticia eliminada correctamente** at the bottom, covering **Nueva noticia** while visible. The iOS banner uses red text and a dismiss action. Android uses a dark transient snackbar.
+
+The iPhone 17 iOS 26.5 walkthrough and the focused Android API 35 instrumentation test each deleted one article from an isolated local fixture. Both ran in Spanish, light appearance and standard text size, and verified the remaining article and the create action after the notice was gone. Android also verified the remaining article after reopening **Noticias**. The temporary fixtures were removed. The full suites were skipped because this comparison did not change production code.
+
+#### Shared dialog after news deletion
+
+Both apps use the shared Regüerta information dialog for **Noticia eliminada correctamente**, **El borrado es definitivo.**, and **Cerrar**. The result appears on **Noticias** after the selected article has been removed. Confirming from the editor returns to the list, and **Cerrar** keeps the list in place.
+
+`noticia-borrada-dialogo.html` shows the dialog over the full-screen backdrop on iPhone 17 with iOS 26.5 and Android API 35. Both walkthroughs delete the same local **Recogida de ecocestas** article and keep **Asamblea de diciembre** in the list. **Cerrar** makes **Nueva noticia** available again. The Android delayed-acknowledgement walkthrough confirms the saved deletion while keeping the result scoped to the originating visit. Its retry walkthrough verifies that a success clears the previous failure notice for that article and preserves a separate notice with identical text.
+
+Both editor walkthroughs returned to **Noticias** and showed the same confirmation. The iOS walkthrough verified the full title, message and close action at AX5.
+
+After the temporary fixtures were removed, SwiftLint passed with zero violations. On the iPhone 17 with iOS 26.5, `fast-unit` passed 1,059 tests with one skipped and `ui-smoke` passed all four tests. Android passed 671 unit tests and 33 connected API 35 tests, with five skipped by their run conditions. Android lint reported zero errors.
+
+#### Rejected news deletion
+
+`noticia-fallo-borrar.html` compares the result of a rejected **Borrar** for the same local **Recogida de ecocestas** article. Both apps keep **Borrar noticia** open with **Cancelar** and **Borrar** enabled and show **No se pudo eliminar la noticia seleccionada** at the bottom. iOS presents the banner above the scrim. Android presents the snackbar behind the scrim, which darkens the message. **Cancelar** returns to the list with both **Recogida de ecocestas** and **Asamblea de diciembre** still active.
+
+The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 instrumentation test each rejected one delete attempt before writing the article. The walkthroughs ran in Spanish, light appearance and standard text size. The Android focused test and APK builds passed. The temporary fixtures were removed. The full suites were skipped because this comparison did not change production code.
+
+#### Shared error dialog after rejected news deletion
+
+Both apps replace the delete confirmation with the shared Regüerta error dialog for **No se pudo borrar la noticia**, **Inténtalo de nuevo.**, and **Cerrar**. Closing it returns to the same list or editor. The saved article and any unsaved edit remain available, and a fresh deletion attempt begins with a new confirmation.
+
+`noticia-fallo-borrar-dialogo.html` shows the error on iPhone 17 with iOS 26.5 and Android API 35. Both walkthroughs reject a local deletion of **Recogida de ecocestas** and keep both that article and **Asamblea de diciembre** in the list after **Cerrar**.
+
+Both editor walkthroughs kept the unsaved draft and the toolbar action after closing the error. A new list confirmation deleted the intended article and showed the existing success dialog. The error title, message and close action fit at AX5 on iOS and at 200% in the isolated Android dialog. The focused tests cover a rejected result that arrives after leaving the originating visit or when a newer confirmation is pending.
+
+After the temporary fixtures were removed, SwiftLint passed with zero violations. On the iPhone 17 with iOS 26.5, `fast-unit` passed 1,059 tests with one skipped and `ui-smoke` passed all four tests. Android passed 671 unit tests and 33 connected API 35 tests, with five skipped by their run conditions. Android lint reported zero errors.
+
+#### News card after confirming archive
+
+`noticia-archivada.html` compares **Noticias** after Ana confirms **Archivar** for the same local **Recogida de ecocestas** article. Both keep the card in the administrator's list, add **Archivada**, and offer **Restaurar noticia**. The notice **Noticia archivada** temporarily covers **Nueva noticia**. It uses the iOS feedback banner with a close action and the Android snackbar.
+
+The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 check used the same local article in Spanish, light appearance and standard text size. Each archived the test article once, then reopened the list and verified the archived status. The Android focused check passed. The fixtures were removed, and full suites were skipped for this visual comparison.
+
+#### Shared dialog after news archiving
+
+Both apps use the shared Regüerta information dialog for **Noticia archivada**, **La noticia queda oculta para los socios.**, and **Cerrar**. The success appears after the saved article is archived, in the list or editor visit that initiated the action. Closing it reveals the same screen, with the archived card or the editor and its unsaved text in place.
+
+`noticia-archivada-dialogo.html` shows the dialog over the full-screen backdrop on iPhone 17 with iOS 26.5 and Android API 35. Both walkthroughs archive the same local **Recogida de ecocestas** article in Spanish and light appearance. **Cerrar** reveals the **Archivada** label and the **Restaurar noticia** action in the list. In both editor walkthroughs, **Cerrar** kept the unsaved draft and the toolbar offered **Restaurar noticia**. The dialog copy and close action fit at AX5 on iOS and in the isolated Android dialog at 200%.
+
+A late acknowledgement updates the saved article, and only the originating visit can show the dialog. A successful retry dismisses the notice from the previous failure of that article. The Android walkthrough verifies that a separate notice with identical text stays available. Swift regression tests cover the same protection for a newer banner.
+
+After the temporary fixtures were removed, SwiftLint passed with zero violations. On the iPhone 17 with iOS 26.5, `fast-unit` passed 1,059 tests with one skipped and `ui-smoke` passed all four tests. Android passed 671 unit tests and lint with zero errors. The API 35 connected suite passed 33 tests with five skipped on repeat after the known timeout in `departureConfirmationAndSpacingConfirmationRefreshTheirOwnExactTargets`.
+
+#### Rejected news archive
+
+`noticia-fallo-archivar.html` compares the result of confirming **Archivar** for the same local **Recogida de ecocestas** article on both apps. The rejected request leaves the article active and **Archivar noticia** available. Both display **No se pudieron guardar los cambios** at the bottom, covering **Nueva noticia** while visible. iOS shows a pale banner with red text and a dismiss action. Android uses a dark transient snackbar.
+
+The iPhone 17 iOS 26.5 walkthrough and the focused Android API 35 instrumentation test each rejected one archive attempt before writing the article. The walkthroughs ran in Spanish, light appearance and standard text size. After the notice was gone, reopening **Noticias** showed the active article with its archive action available. The Android focused test passed. The temporary fixtures were removed. The full suites were skipped because this comparison did not change production code.
+
+#### Shared error dialog after rejected news archiving
+
+Both apps use the shared Regüerta error dialog for **No se pudo archivar la noticia**, **Inténtalo de nuevo.**, and **Cerrar**. The error appears in the list or editor visit that initiated the archive. Closing it leaves the active article and any unsaved edit in place, with the archive action available for a retry.
+
+`noticia-fallo-archivar-dialogo.html` shows the error over the full-screen backdrop on iPhone 17 with iOS 26.5 and Android API 35. Both walkthroughs reject the first local archive of **Recogida de ecocestas** and keep the article active after **Cerrar**. A second confirmation archives it and displays **Noticia archivada**. The error title, message and close action fit at AX5 on iOS and at 200% in the isolated Android dialog.
+
+Both editor walkthroughs kept the same unsaved draft and archive action after **Cerrar**. The Android delayed-reply walkthrough and the Swift route-ownership tests verify that only the visit that submitted the archive can show its error.
+
+After the temporary fixtures were removed, SwiftLint passed with zero violations. On the iPhone 17 with iOS 26.5, `fast-unit` passed 1,057 tests with one skipped and `ui-smoke` passed all four tests. Android passed 671 unit tests and 33 connected API 35 tests, with five skipped by their run conditions. Android lint reported zero errors.
+
+#### Restore confirmation from an archived news card
+
+`noticias-restaurar-confirmacion.html` compares the shared **Restaurar noticia** dialog after Ana opens it from the archived **Recogida de ecocestas** card. Both say **La noticia volverá a estar visible para los socios.** and place **Cancelar** and **Restaurar** side by side at equal width. The backdrop covers the entire screen on each app. Android's dialog is taller and its backdrop is darker.
+
+The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 check used the same local archived article in Spanish, light appearance and standard text size. Cancelling leaves the article marked **Archivada**, with the restore action available again. The focused Android check passed and recorded no confirmation calls or writes. The fixtures were removed, and full suites were skipped for this visual comparison.
+
+#### News card after confirming restoration
+
+`noticia-restaurada.html` compares **Noticias** after confirming restoration of the same local **Recogida de ecocestas** article. Both dismiss the dialog, remove the **Archivada** label and show **Archivar noticia** again in the card. The title, byline, body and illustration are preserved. The transient **Noticia restaurada** notice momentarily covers **Nueva noticia** on both platforms. iOS presents the notice with reddish text and a dismiss action. Android uses its snackbar.
+
+The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 check each confirmed one local restoration using the same administrator and article in Spanish, light appearance and standard text size. Reopening **Noticias** on iOS kept the article active. Android verified one visibility update to active and the card after the snackbar expired. The full suites were skipped for this visual comparison.
+
+#### Shared dialog after news restoration
+
+Both apps use the shared Regüerta information dialog for **Noticia restaurada**, **La noticia vuelve a estar visible para los socios.**, and **Cerrar**. The success belongs to the list or editor visit that initiated the saved restoration. Closing it leaves the same active card or editor in place and keeps any pending edit.
+
+`noticia-restaurada-dialogo.html` shows the dialog over the full-screen backdrop on iPhone 17 with iOS 26.5 and Android API 35. The walkthroughs restored the same local **Recogida de ecocestas** article. Closing revealed the active card, with no duplicate banner or snackbar. Restoring from the editor on either app kept unsaved text when the dialog closed. In the Android delayed-reply walkthrough, a write acknowledged after leaving and reopening the list updated the saved article without showing a stale confirmation. The message and close action fit at AX5 on iOS and in the isolated Android dialog at 200%.
+
+After the temporary fixtures were removed, iOS passed focused SwiftLint, 1,055 `fast-unit` tests with one skipped, and all four `ui-smoke` tests. Android passed 671 unit tests and lint with zero errors. The API 35 connected suite passed 33 tests with five skipped on repeat after the known timeout in `departureConfirmationAndSpacingConfirmationRefreshTheirOwnExactTargets`.
+
+#### Rejected news restoration
+
+`noticia-fallo-restaurar.html` compares **Noticias** after the local repository rejects restoration of **Recogida de ecocestas**. Both dismiss the confirmation and show **No se pudieron guardar los cambios** in a bottom notice over **Nueva noticia**. iOS presents red text and an X, and Android uses a transient snackbar. The card stays **Archivada**, with the restore action available again.
+
+The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 check used the same local article in Spanish, light appearance and standard text size. Each rejected the sole restore attempt before persisting it and verified the retry action after the notice disappeared. The Android focused check passed. The fixtures were removed, and full suites were skipped for this visual comparison.
+
+#### Shared error dialog after rejected news restoration
+
+Both apps use the shared Regüerta error dialog for **No se pudo restaurar la noticia**, **Inténtalo de nuevo.**, and **Cerrar**. The error belongs to the current restoration request in the list or editor. Closing it leaves the archived article and any unsaved edit available for retry.
+
+`noticia-fallo-restaurar-dialogo.html` shows the error dialog with a full-screen backdrop on iPhone 17 with iOS 26.5 and Android API 35. Both walkthroughs rejected the first local restore of **Recogida de ecocestas** and kept the card **Archivada** after **Cerrar**. The next explicit attempt restored the article and showed the existing green success dialog. Both editor walkthroughs kept the same unsaved draft and the restore action after closing the error. The error copy and close action fit at AX5 on iOS and in the isolated Android dialog at 200%. The Android re-entry check verified that a late error from a departed visit is not shown.
+
+After the temporary fixtures were removed, iOS passed focused SwiftLint, 1,057 `fast-unit` tests with one skipped and all four `ui-smoke` tests. The Android suite passed 671 unit tests and 33 connected API 35 tests with five skipped. Android lint reported zero errors.
+
+### News archive color and create button
+
+The archive and restore icons on each News card use the shared ochre palette color. The Android **Nueva noticia** footer uses the same primary button as the editor and reserves space below the scrolling list. The paired captures are `noticias-tarjeta-archivo-ocre.png` and `editar-noticia-ios-android.png`. Both editor captures show the trash icon next to archive in the upper right.
+
+Debug builds and lint passed on both platforms. The focused Android API 35 run verified that the button opens the blank create form before and after scrolling to the last card. The iPhone 17 iOS 26.5 walkthrough verified the card and the editor on the same local article. Full suites were not repeated for this visual pass.
+
+#### Consistent archive action color
+
+**Archivar** uses the existing text and surface color pair for its filled appearance in both apps. The same palette pair is applied in the News list, the News editor toolbar, the product list, and in the primary archive confirmation button in both features. The foreground-to-fill contrast from the palette values is 10.98:1 in light appearance and 12.81:1 in dark appearance.
+
+The **Archivar en Noticias** tab in `noticia-quitar-imagen.html` compares the active News card on iPhone 17 with iOS 26.5 and on the compact Android API 35 emulator. The walkthroughs also opened the News and Product confirmations. Pixel sampling matched the shared fill and foreground on both platforms. Dark appearance was checked in the News list on both platforms.
+
+With the temporary fixtures removed, iOS passed 1,063 fast unit tests and four UI smoke tests on iPhone 17 with iOS 26.5. One fast unit test was skipped and SwiftLint reported no violations. Android passed 673 unit tests and 33 connected API 35 tests, with five conditional skips. Android lint reported zero errors and the same 148 warnings as before the change.
+
+### Confirmation after creating a news article
+
+`noticia-creada.png` compares the confirmation after Ana Admin creates **Jornada de huerta** from **Noticias**. The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs used Spanish, light appearance and standard text size. The same active article was created without an image and with the body **El sábado compartiremos una jornada de trabajo en la huerta.** Both show **Noticia creada**, **La noticia ha sido creada con éxito.** and **Cerrar** over **Editar noticia**. The iOS backdrop is confined to the editor content below the title and leaves the header and horizontal margins undimmed. Android dims the whole screen and the dialog occupies more of its height.
+
+Tapping **Cerrar** returned to **Noticias** and put the new article first in both lists. The captured runs each saved one article in memory. The iOS simulator walkthrough and focused Android instrumentation check passed. The review used local data and changed no application code.
+
+#### Full-screen news confirmation backdrop on iOS
+
+The iOS news save confirmation uses the Home shell overlay, like **Notificación enviada**. The backdrop covers the app header, horizontal margins and safe areas. The shell blocks background interaction and applies SwiftUI accessibility hiding to the editor and toolbar while the confirmation is visible. The same presentation covers **Noticia modificada**.
+
+`noticia-creada-fondo-completo.png` pairs the updated iOS confirmation with the existing Android reference. On iPhone 17 with iOS 26.5, the walkthrough created the same local article once. Pixel samples confirmed the dimming in the header, margins and top and bottom safe areas. A tap over Back and another on the side margin left the confirmation open. Cerrar returned to Noticias with the new article first. The simulator inspection verified the dialog title, message and button. It also enumerated elements behind the modal, as in the earlier notification confirmation, so it was used to verify the dialog controls and not to infer the VoiceOver traversal.
+
+Debug built and SwiftLint found zero violations. On iPhone 17 with iOS 26.5, fast-unit passed 1,017 tests and skipped one. All four ui-smoke journeys passed.
+
+### Rejected news update
+
+`noticia-actualizacion-fallida.png` compares the update error after Ana Admin changes the title of **Bienvenida a La Reguerta** to **Bienvenida a la temporada**. On iPhone 17 with iOS 26.5 and Android API 35, the same local update was rejected before writing. Both show **No se pudieron guardar los cambios** at the bottom of **Editar noticia**. The iOS banner uses red text and a close icon. Android uses a dark transient snackbar. Both notices cover the **Actualizar** label while displayed.
+
+The edited title and original body remain in the editor when the notice clears, with **Actualizar** available again. Neither app showed a success confirmation. Each walkthrough attempted one update and confirmed the original article on a fresh read. The focused Android instrumentation check and the iOS simulator walkthrough passed with local data. The review changed no product code.
+
+#### Shared news save error dialog
+
+The news editor now uses the Regüerta error dialog titled **Error al guardar**, with **No se pudieron guardar los cambios** and **Cerrar**. A rejected create or update is reported only to the editor that submitted the current draft. Closing the error leaves the same editor and draft available for another attempt.
+
+`noticia-error-guardar.png` compares the updated presentation. The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs rejected one local update to the same welcome article. The exact error copy and close action appeared in the modal, with the editor visible behind the backdrop. Closing it kept the edited title, original body and available **Actualizar** action. The original article was still present on readback. The walkthroughs issued zero writes and showed no duplicate banner, snackbar or success confirmation. Android repeated the check at 200% font scale.
+
+Both Debug builds passed. SwiftLint found zero violations. On iOS, fast-unit passed 1,019 tests and skipped one, and ui-smoke passed all four journeys. Android passed 621 unit tests and the API 35 connected suite passed 31 checks with five skipped. Android lint reported zero errors.
+
+#### Rejected news creation
+
+`noticia-creacion-fallida.html` compares a rejected **Crear noticia** submission for **Jornada de huerta**. Both apps show the shared **Error al guardar** dialog with **No se pudieron guardar los cambios** and **Cerrar** over **Nueva noticia**. Closing it retains the title and body and makes **Crear noticia** available again in the same editor.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs used the same complete draft without an illustration. Each isolated repository recorded one creation attempt rejected before writing and zero writes. Dismissing the dialog did not retry the operation or change the prior article. Temporary fixtures were removed. The full suites were skipped because the review changed no application code.
+
+#### Rejected news illustration upload
+
+`noticia-fallo-foto.html` compares **Editar noticia** after Ana Admin changes the title to **Recogida de ecocestas de diciembre** and selects a replacement illustration. The local upload rejects the valid image. iOS shows **No se pudieron guardar los cambios** in a bottom banner with a dismiss action. Android shows **No se pudo subir la imagen de la noticia.** in a transient snackbar. Both notices cover **Actualizar** while visible. The same editor keeps the unsaved title, original body and basket illustration, and the image and update actions become available again.
+
+The iPhone 17 iOS 26.5 walkthrough used the system Photos picker. The focused Android API 35 instrumentation test returned a valid local image through the gallery activity result. Both ran in Spanish and light appearance and recorded one upload failure before persistence. The temporary source fixtures were removed. The full suites were skipped because this comparison did not change production code.
+
+#### Shared news illustration upload error and centered actions
+
+Both news editors use the shared Regüerta error dialog for **No se pudo subir la imagen de la noticia**, **Inténtalo de nuevo.**, and **Cerrar** when a selected image fails to upload. Closing it keeps the previous illustration and the unsaved draft available in the same editor. The edit and remove actions are centered together along the bottom of the illustration when both are available.
+
+`noticia-fallo-foto-dialogo.html` shows both apps with the error open and after **Cerrar**. The local walkthroughs on iPhone 17 with iOS 26.5 and Android API 35 kept the unsaved title and body, kept the original basket illustration, and reopened the image source picker. In both captures after closing, the action pair's midpoint matches the illustration's center. Android also verified the single pencil in the creation form and an explicit successful replacement after a failed attempt. The error title, message and close action fit at AX5 on iOS and at 200% in the isolated Android dialog.
+
+After the temporary fixtures were removed, SwiftLint passed with zero violations. On the iPhone 17 with iOS 26.5, `fast-unit` passed 1,063 tests with one skipped and `ui-smoke` passed all four tests. Android passed 673 unit tests and 33 connected API 35 tests, with five skipped by their run conditions. Android lint reported zero errors.
+
+#### Successful news illustration replacement
+
+`noticia-foto-sustituida.html` compares **Editar noticia** after a local upload of the same blue test image. Both editors show it in the draft and preserve the edited title **Recogida de ecocestas de diciembre** and the original body. The iOS editor updates the preview directly. Android displays **Imagen de noticia subida.** in a transient snackbar over **Actualizar**. Both enable **Actualizar** when the upload finishes.
+
+The iPhone 17 iOS 26.5 walkthrough used the system Photos picker. The focused Android API 35 instrumentation test returned the same valid image through the gallery activity result. Both verified that the saved article still had its original title and basket illustration and recorded zero article writes. The temporary source fixtures were removed. The full suites were skipped because this comparison did not change production code.
+
+#### Android news illustration success without an overlay
+
+Both editors show the replacement image directly in the draft and keep **Actualizar** visible after a successful illustration upload. The Android success snackbar was removed from this editor.
+
+`noticia-foto-sustituida-sin-aviso.html` pairs the new Android API 35 capture with the previously verified iPhone 17 iOS 26.5 capture. The Android walkthrough uses the same local blue PNG and confirms that **Actualizar** is fully visible and enabled when the editor displays it. The draft still has the edited title and original body. Reopening the article before saving shows the original title and illustration.
+
+After the temporary fixture was removed, Android passed 673 unit tests and 33 connected API 35 tests, with five skipped by their run conditions. Android lint reported zero errors. This was an Android-only change, so the iOS comparison uses the preceding capture.
+
+#### News editor while uploading an illustration
+
+`noticia-subiendo-imagen.html` compares **Editar noticia** while a locally selected illustration for **Recogida de ecocestas de diciembre** is uploading. The article starts without an illustration. The iOS progress indicator appears next to the pencil. Android draws it over the image placeholder. The **Actualizar** action and image selector are disabled during the upload, while the title and body remain editable.
+
+The iPhone 17 with iOS 26.5 used the system Photos picker. The focused Android API 35 test selected **Galería** and provided the same blue PNG through the local activity result. Both held the upload before returning its URL, retained the title and body, and recorded one upload with zero article writes. Releasing the response displayed the image in the draft and enabled **Actualizar**. Exiting and reopening the article restored the empty image selector. Temporary fixtures were removed. The full suites were skipped because the review changed no application code.
+
+#### Centered progress during news illustration upload
+
+The News image picker on both platforms shows one progress indicator centered in the existing preview frame. While the upload is pending, the indicator temporarily replaces the image content or placeholder. The pencil stays in place and the thumbnail is restored or updated when the upload returns.
+
+`noticia-subiendo-imagen-centrada.html` compares the held upload on iPhone 17 with iOS 26.5 and on the compact Android API 35 emulator. Both retain the title and body, disable the picker and **Actualizar**, and display the selected image in the draft after release. Android's focused test located one progress indicator with the same center as the preview. The iOS indicator exposes the localized **Subiendo imagen…** accessibility label.
+
+The replacement failure walkthroughs verified that the previous image returns in the same editor. The upload fixtures used local test images and recorded zero writes to the article.
+
+After removing the temporary fixtures, iOS passed 1,063 fast unit tests with one skip and all four UI smoke tests on iPhone 17 with iOS 26.5. SwiftLint reported no violations. Android passed 673 unit tests and 33 connected API 35 tests with five conditional skips. Android lint reported zero errors.
+
+#### Uniform disabled pencil during Android news upload
+
+The Android upload capture showed a lighter rectangle inside the disabled pencil. Sampling the area confirmed an abrupt change in shadow beneath the translucent button, including below the edge of the preview. While the upload is pending, the overlay controls use an opaque backing from the existing preview surface and omit the shadow. This keeps the disabled fill uniform across the preview edge.
+
+`noticia-subiendo-lapiz-uniforme.html` compares the Android API 35 captures at the same point during the upload. Nine samples inside and outside the previous rectangle and across the preview edge all measured `#95AD77` after the change. The focused walkthroughs verified the centered indicator, the normal green pencil after release, and recovery of the previous image after a rejected replacement.
+
+After removal of the temporary fixture, Android passed 673 unit tests and 33 connected API 35 tests with five conditional skips. Android lint reported zero errors.
+
+### Confirmation after updating a news article
+
+`noticia-modificada.png` compares the successful save after Ana Admin changes the title of **Bienvenida a La Reguerta** to **Bienvenida a la temporada**. The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs used Spanish, light appearance and standard text size. Both show **Noticia modificada**, **La noticia ha sido modificada con éxito.** and **Cerrar** over the editor with a full-screen backdrop. Cerrar returned to **Noticias** with a single card for the updated article.
+
+Each local repository recorded one update to the existing article identifier. Readback confirmed the new title with the original body, publication date, active state and absence of an image. The author remained Ana Admin in this fixture, where the original author also made the edit. The iOS simulator walkthrough and focused Android instrumentation check passed. The review used local data and changed no application code.
+
+#### News card after saving a replacement illustration
+
+`noticia-foto-guardada.html` compares **Noticia modificada** and the list after **Cerrar** when saving the local **Recogida de ecocestas de diciembre** draft with the same blue test image. Both confirm the save over the editor and return to **Noticias** with the updated title and illustration on the same card. The Android capture also shows the brief green highlight and the unedited **Asamblea de diciembre** fixture.
+
+The iPhone 17 iOS 26.5 walkthrough used the system Photos picker. The focused Android API 35 test received the same image through the gallery activity result. Both verified one local article write and read back the same article ID, new image URL and title, and the original body, author, publication date and visibility. The temporary source fixtures were removed. The full suites were skipped because this comparison did not change production code.
+
+#### News illustration removed from the draft
+
+`noticia-quitar-imagen.html` compares **Editar noticia** on iPhone 17 with iOS 26.5 and on Android API 35 after Ana Admin removes the illustration from **Recogida de ecocestas de diciembre**. Both show the image placeholder with the pencil action, retain the title and body, and keep **Actualizar** enabled and visible.
+
+Returning to **Noticias** and reopening the same article without saving showed the original blue illustration in both apps. The walkthroughs used local article data and did not submit the edit or change the removal flow.
+
+#### News card after saving with no illustration
+
+`noticia-sin-imagen-guardada.html` compares the result of tapping **Actualizar** once in the same **Recogida de ecocestas de diciembre** scenario. On iPhone 17 with iOS 26.5 and Android API 35, **Noticia modificada** confirms the save. After **Cerrar**, the card uses its available width for the title and body, with no image placeholder. The Android capture shows the temporary highlight of the updated card.
+
+Both walkthroughs returned to **Noticias** and reopened the same article after the local list reloaded. The editor showed an empty image selector and the same title and body. Android instrumentation verified one write with a null image URL and the original article ID, author, publication date and visibility. The iOS walkthrough verified one tap and read back the article in the same test session. Full suites were skipped because the review changed no application code.
+
+#### Uniform outline highlight after saving Android news
+
+The Android News card uses the same outline-only highlight as Users and Products. The previous shadow and increased tint produced bands across the card. The shared outline style keeps the normal palette fill and applies a temporary 2 dp green border.
+
+`noticia-resaltado-uniforme.html` compares the two states at the same point after dismissing **Noticia modificada** on the compact Android API 35 emulator. Seven samples across the highlighted interior matched the neighboring card's light-theme fill, `#D7E2C3`. The focused save and readback passed with one local write, and the temporary test fixture was removed.
+
+Android passed 673 unit tests and 33 connected API 35 tests, with five conditional skips. Lint reported no errors and the same 148 findings as before the change.
+
+#### News editor while saving
+
+`noticia-guardando.html` compares **Editar noticia** while the local save for **Recogida de ecocestas de diciembre** is pending. The delayed response keeps **Guardando…** visible and disabled on both platforms. Android adds a progress indicator and disables the text fields. iOS leaves the text fields editable. The archive and delete actions are disabled while the save is pending.
+
+The iPhone 17 with iOS 26.5 and the compact Android API 35 emulator used the same local article in Spanish, light appearance and standard text size. The native walkthroughs confirmed one request and zero writes while holding the response, even after tapping the busy button again. Releasing it produced one local write per measured run and opened **Noticia modificada**. The temporary source fixtures were removed. The full suites were skipped because the review changed no application code.
+
+#### Progress indicator and locked fields while saving iOS news
+
+The iOS **Guardando…** action uses the floating button's opt-in progress indicator. The news title and body are disabled while the save is pending. The disabled button keeps its localized label, with the spinner shown as a visual companion.
+
+`noticia-guardando-pulida.html` compares the updated iOS capture on iPhone 17 with iOS 26.5 and the earlier Android API 35 capture for the same delayed save. The iOS loading state uses the design system's contrast-preserving style so the indicator and label remain legible on the disabled button.
+
+The local iOS walkthrough held the save before writing and sent taps and key input to both fields. Neither opened the keyboard or changed value. Tapping the busy button again kept one request in flight. Releasing it wrote the article once and showed **Noticia modificada**. Reopening the article restored editing in both fields. The separate run with the body already focused also dismissed the keyboard when the save began and retained the text. Temporary fixtures were removed.
+
+On iPhone 17 with iOS 26.5, the final iOS run passed 1,063 fast unit tests with one skip and all four UI smoke tests. SwiftLint reported no violations.
+
+### Empty News list for an administrator
+
+`noticias-vacias.png` compares **Noticias** after the local repository returns an empty list for Ana Admin. The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs used Spanish, light appearance and standard text size. Both show **Todavía no hay noticias para mostrar.** as plain text below the heading, with the primary **Nueva noticia** action at the bottom. The Android button appears taller on the compact emulator.
+
+The local repository returned zero articles before each capture. In both apps, choosing **Nueva noticia** opened the blank editor and Back returned to the empty list. The iOS simulator walkthrough and focused Android instrumentation check passed. The review made zero writes and changed no application code.
+
+#### Neutral News empty-state card and compact create action
+
+Both apps use the neutral Notifications card for **Todavía no hay noticias para mostrar.** Android reduces the vertical padding of **Nueva noticia** and uses the existing 48 dp minimum, allowing it to grow when the text scale increases.
+
+`noticias-vacias-tarjeta.png` compares the result for the same local administrator. On iPhone 17 with iOS 26.5 and Android API 35, the empty message used the same secondary surface as the Notifications empty list. Pixel sampling of each pair matched the Notifications card fill. On the compact Android emulator, the green button measured 53 dp before the change and 48 dp afterward, with the same width. At 200% font size it grew to 53 dp and the card text wrapped without clipping. The iOS card and text fit at AX5.
+
+The focused walkthroughs opened the blank editor via **Nueva noticia** and returned to the empty list. The local repository returned zero articles and the walkthroughs submitted zero writes.
+
+Both Debug builds passed. SwiftLint found zero violations. On iOS, fast-unit passed 1,019 tests with one skipped and all four ui-smoke journeys passed. Android passed 621 unit tests and 31 connected checks with five skipped. Android lint reported zero errors.
+
+### News during its initial load
+
+`noticias-carga-inicial.png` compares **Noticias** while Ana Admin waits for the local entry read. The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs used Spanish, light appearance and standard text size. The preload completed locally and the read on entering News was held for the capture. Both apps show **Cargando noticias…** as static text below the heading and keep **Nueva noticia** available at the bottom.
+
+Releasing the held read with zero articles replaced the loading text with the neutral **Todavía no hay noticias para mostrar.** card. The iOS simulator walkthrough and focused Android instrumentation check passed. The review submitted zero writes and changed no application code.
+
+#### News loading card styled like Notifications
+
+Both apps use their Notifications loading card for **Cargando noticias…**. The card appears below the heading while the read is pending, with **Nueva noticia** available to the administrator.
+
+`noticias-carga-tarjeta.png` compares the updated presentation. The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs held the News entry read after the local preload. The same loading message fit at standard size, at iOS AX5 and at Android 200% font scale. Pixels sampled around each card's edge matched the corresponding Notifications card. Android uses the same top spacing as Notifications to show the full shadow.
+
+Releasing the read with zero articles replaced the loading card with the neutral empty-state card. **Nueva noticia** remained available in both states. The focused walkthroughs submitted zero writes.
+
+Both Debug builds passed. SwiftLint found zero violations. The iOS fast-unit lane passed 1,019 tests with one skipped and all four ui-smoke journeys passed. Android passed 621 unit tests and 31 connected checks with five skipped. Android lint reported zero errors.
+
+### First News list read failure
+
+`noticias-fallo-carga.png` compares **Noticias** after its local entry read fails for Ana Admin with no cached articles. The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs completed the local preload with zero articles. iOS rejected the subsequent entry read. Android rejected that read and the automatic retry about 10 seconds later. Both apps show **Todavía no hay noticias para mostrar.** alongside **Algunos datos no se pudieron actualizar. Puedes seguir usando la información disponible.** in a lower notice that obscures **Nueva noticia**.
+
+The iOS notice can be closed with its X and the Android snackbar expires. Both then show the empty card and the visible create action, the same appearance as a successful read of zero articles. The iOS simulator walkthrough and focused Android instrumentation check passed. The review submitted zero writes and changed no application code.
+
+#### Shared News load error dialog
+
+The visible News list uses the Regüerta error dialog titled **Error al cargar**, with **Algunos datos no se pudieron actualizar. Puedes seguir usando la información disponible.** and **Cerrar**. The notice belongs to the current list visit and read. Closing it returns to the same list. Android retains its automatic retry before presenting a terminal failure.
+
+`noticias-fallo-carga-dialogo.png` compares the updated presentation. In the local Ana Admin walkthroughs, the preload returned zero articles. The iPhone 17 simulator with iOS 26.5 rejected the entry read, and the Android API 35 emulator rejected that read and the automatic retry 10 seconds later. Each app showed a single dialog. **Cerrar** left the existing card and **Nueva noticia** available with zero additional reads and zero writes. Android also passed the focused check at 200% font size and suppressed the dialog when the user left before a terminal error.
+
+The iOS fast-unit lane passed 1,021 tests with one skipped. All four iOS ui-smoke journeys passed. SwiftLint found zero violations in the changed files. Android passed 622 unit tests and 31 connected checks with five skipped. Android lint reported zero errors.
+
+#### Failed News refresh with a loaded article
+
+`noticias-reentrada-fallida.html` compares **Noticias** after the refresh fails on reentry with **Recogida de ecocestas de diciembre** already loaded. The shared **Error al cargar** dialog appears over the retained list. **Cerrar** reveals the same article and the **Nueva noticia** action in that visit.
+
+On iPhone 17 with iOS 26.5, the initial and first-visit reads succeeded, and the next read failed on reentry. On the compact Android API 35 emulator, the initial visit succeeded, and reentry and its automatic retry failed. Both walkthroughs retained the article and made zero writes. Dismissing the error did not initiate another read. The temporary fixtures were removed. The full suites were skipped because the review changed no application code.
+
+#### Successful News refresh on reentry
+
+`noticias-reentrada-actualizada.html` compares returning to **Noticias** as a member who initially sees **Asamblea de diciembre**. While the second visit's read is pending, **Cargando noticias…** temporarily replaces the list on both platforms. As soon as the read completes, the newer **Recogida de ecocestas** appears first and **Asamblea de diciembre** returns below it. The loading card disappears and there is no success or error dialog.
+
+The local walkthroughs ran in Spanish, light appearance and standard text size on iPhone 17 with iOS 26.5 and a compact Android API 35 emulator. Each reentry triggered one read and zero article writes. The focused Android instrumentation check passed. The temporary fixtures were removed. The full suites were skipped because this comparison changed no application code.
+
+#### News cards stay visible during refresh
+
+Both apps keep rendering previously loaded **Noticias** cards while a refresh is pending. **Cargando noticias…** is reserved for a pending read with no articles to show. The administrator's per-card actions remain unavailable while the read is pending, and **Nueva noticia** remains available.
+
+`noticias-visibles-al-actualizar.html` shows **Asamblea de diciembre** still visible while the reentry read is held, then **Recogida de ecocestas** first and a single **Asamblea de diciembre** below it after the response. The iPhone 17 with iOS 26.5 and the Android API 35 emulator used the same local member, Spanish, light appearance and standard text size. Each reentry triggered one read and zero article writes. The separate iOS empty-feed walkthrough and Android route regression verified the initial loading card. The Android regression also checked administrator action availability during and after a refresh.
+
+The iOS build, changed-file SwiftLint, fast-unit lane (1,063 passed and one skipped), and all four UI smoke tests passed.
+
+Android passed 673 unit tests and lint. On the compact API 35 emulator, the connected suite passed on retry with 34 tests passed and five opt-in tests skipped. All three News route tests passed on both runs. The first run timed out in a Coverage administration test.
+
+### Administrator notification form
+
+The local administrator opened **Mandar notificación** from the drawer on both apps. Title and body are empty, **Todos los socios** is selected, and **Enviar** appears enabled. Both forms fit with the keyboard closed. iOS presents white text fields and a compact audience menu. Android uses outlined controls and a full-width audience selector.
+
+The paired screenshot is `mandar-notificacion.png`. On iPhone 17 with iOS 26.5 and in the focused Android API 35 walkthrough, Back returned to Home. No text was entered and no notification was sent.
+
+### Polished administrator notification form
+
+Both apps use the shared text field for the title and add space between the title, body and audience sections. The audience value and its four options use the app font. On iOS the options open in a compact popover next to the selector. On Android the body is white in the light theme, and **Enviar** uses the primary button shared with the News editor.
+
+The paired captures are `mandar-notificacion-pulida.png` and `mandar-notificacion-destinatarios.png`. On iPhone 17 with iOS 26.5, dismissing the popover preserved the initial audience and selecting an option applied it immediately. With the largest accessibility text size, the widened popover showed all four options and the last option remained selectable. Both walkthroughs used local data and no notification was sent.
+
+Android Debug unit tests and lint passed. The focused API 35 walkthrough verified all four options, updated the selection locally and scrolled to the selector while the keyboard was open. **Enviar** remained above the keyboard. The connected suite passed 30 checks with five opt-in checks skipped on repeat after a timeout in a coverage test.
+
+iOS Debug and SwiftLint passed. The **fast-unit** lane passed 983 checks with one optional check skipped. All four **ui-smoke** journeys passed.
+
+### Administrator notification confirmation
+
+The local administrator submitted **Aviso de prueba** with recipient **Productores** once per app using the in-memory repository. Both show **Notificación enviada**, the same message and a primary **Cerrar** button, which returns to **Notificaciones**. The iOS scrim covers only the editor content, while Android dims the entire screen.
+
+The paired screenshot is `notificacion-enviada.png`. The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 check used the same draft with the keyboard closed before submission. The Android check also verified that the event appears in the producer's local feed and is absent from the administrator's feed. No real notification was sent.
+
+### Full-screen notification confirmation backdrop on iOS
+
+The iOS confirmation uses the Home shell overlay. The backdrop now covers the header, side margins and safe areas. While the confirmation is visible, the background controls are disabled and hidden from accessibility. Tapping the backdrop keeps the confirmation open, and **Cerrar** returns to **Notificaciones**.
+
+The updated pair is `notificacion-enviada-fondo-completo.png`. The iPhone 17 iOS 26.5 walkthrough used one in-memory submission to **Productores**. It checked the full-screen backdrop, tapped the area over Back and the side margin, and closed the dialog with **Cerrar**.
+
+The iOS Debug build and SwiftLint passed. The **fast-unit** lane passed 983 tests with one optional test skipped. All four **ui-smoke** tests passed.
+
+### Rejected administrator notification send
+
+`notificacion-envio-fallido.png` compares **Mandar notificación** after a rejected send. As Ana Admin, both apps attempted one local submission of **Aviso de prueba** with **Revisión local del formulario.** to **Productores**. The fixture rejected the call before storing or delivering the notification. The iPhone 17 simulator with iOS 26.5 and Android API 35 emulator used Spanish in light appearance, standard text and a closed keyboard.
+
+Both editors retain the title, body and audience and show **No se pudieron guardar los cambios** at the bottom, covering the label of **Enviar**. The iOS notice has an X and the Android snackbar expires automatically. The editor remains open and **Enviar** is visible again after the notice disappears.
+
+The focused iOS simulator walkthrough and Android instrumentation check passed. The Debug builds passed and the temporary fixtures were removed. The review made no application source changes.
+
+#### Shared notification send error dialog
+
+`notificacion-envio-dialogo.png` compares the Regüerta error dialog in **Mandar notificación**. Both apps show **Error al enviar**, **El borrador de la notificación sigue disponible.** and **Cerrar**. The modal dims the full screen. Closing the error leaves the editor, title, body and audience in place. The existing success confirmation still returns to **Notificaciones** when closed.
+
+The iPhone 17 simulator with iOS 26.5 and Android API 35 emulator used the same local Ana Admin draft to **Productores** in Spanish, light appearance and standard text. In each standard walkthrough the fixture rejected the one submission before persisting, and the notice appeared only in the dialog. **Cerrar** made **Enviar** available and issued no additional submission. Android repeated the focused walkthrough at 200% font size. iOS also verified that sending with the keyboard open leaves **Cerrar** available and preserves the draft.
+
+iOS `fast-unit` passed 1,022 tests with one skipped. All four iOS ui-smoke journeys passed. SwiftLint found zero violations in the changed files. Android passed 623 unit tests and 31 connected checks with five skipped. Android lint reported zero errors. The connected suite passed when repeated in English, which its assertions expect, and the focused Spanish checks passed at both text sizes.
+
+### Required fields in the administrator notification form
+
+`notificacion-campos-obligatorios.png` compares **Mandar notificación** after Ana Admin presses **Enviar** with an empty title and body and **Todos los socios** selected. Both apps show **El título y el cuerpo son obligatorios** in a bottom notice that temporarily covers the **Enviar** label. The iOS notice can be closed with its X. The Android snackbar expires automatically. The editor remains open with both fields empty and the same audience selected.
+
+The iPhone 17 simulator with iOS 26.5 and Android API 35 emulator used local data, Spanish, light appearance and standard text. The focused iOS walkthrough exercised validation before the send operation, and the Android instrumented check confirmed zero repository send calls. Application source was unchanged.
+
+#### Notification send enabled only for a complete draft
+
+`notificacion-enviar-deshabilitado.png` compares **Mandar notificación** with both fields empty. The same draft check drives the button and the send guard on each app. **Enviar** becomes available when the title and body contain text. Whitespace-only fields count as empty. Clearing either field disables the button again and the previous required-fields notice has been removed.
+
+The local iPhone 17 simulator with iOS 26.5 and Android API 35 emulator both showed the disabled appearance with an empty form, a single field filled and a field cleared. The walkthroughs also verified the enabled appearance with both fields filled and submitted zero notifications. Android confirmed the enabled state through Compose semantics and covered whitespace-only fields. The iOS walkthrough verified the button appearance at each transition and confirmed that tapping it while empty left the form open without feedback. The iOS unit test also covered a whitespace-only title.
+
+iOS `fast-unit` passed 1,022 tests with one skipped. All four iOS ui-smoke journeys passed. SwiftLint found zero violations in the changed files. Android passed 624 unit tests and 31 connected checks with five skipped. Android lint reported zero errors.
+
+### Administrative broadcast in the producer inbox
+
+In **Notificaciones**, **Pablo Productor** sees **Aviso de prueba** with **Revisión local del formulario.**, dated 1 December 2026, above the welcome notice. Both apps show the date inside the green unread card, use a megaphone and display the full message directly. The iOS cards are more compact in the paired capture `aviso-productor-recibido.png`.
+
+On iPhone 17 with iOS 26.5, the mock administrator sent the notice once to the local repository and it appeared after signing in as the producer in the same process. The focused Android instrumentation passed on API 35 with the same event seeded in memory and verified the producer's inbox through the bell action. The walkthrough created no live notifications and changed no application code.
+
+### Authorized users directory
+
+The paired capture `usuarios-lista.png` opens **Usuarios → Regüertenses autorizados** as **Ana Admin** in both apps. The same three active test accounts appear in name order, with **Es administrador** for Ana and **Productor. Riscos Altos** for Pablo. The title, edit and deactivate actions, and **Añadir regüertense** are present on both. On the compact Android viewport, the floating action covers part of Pablo's card on first opening. Scrolling makes the role, email and actions fully visible, as shown in `usuarios-android-desplazado.png`.
+
+The iPhone 17 iOS 26.5 walkthrough used the mock administrator session. The focused Android API 35 test passed through the home drawer and loaded the same three members in memory. The walkthrough opened neither the member editor nor the confirmation and made no account changes.
+
+### Add member button label on Android
+
+**Añadir regüertense** uses the same Cabin Sketch `titleLarge` role as **Añadir producto**, **Mi perfil** and **Nueva noticia**. The updated pair `usuarios-tipografia-boton.png` matches the original standard-size button dimensions and shows the new centered label. At 200% text size the label uses two centered lines. The focused Android checks verified the last card can still be reached by scrolling and the button opens the creation form. The local walkthrough left without saving.
+
+Android Debug, lint, 582 unit tests and both focused text-size runs passed. The API 35 connected suite completed with 30 passed, five skipped and zero failures.
+
+### Users directory refresh failure
+
+`usuarios-fallo-carga.png` compares the **Regüertenses autorizados** list after its entry refresh fails. Both apps keep the available directory for Ana Admin, Marta Miembro and Pablo Productor. The bottom notice says **Algunos datos no se pudieron actualizar. Puedes seguir usando la información disponible.** and temporarily covers **Añadir regüertense**. iOS offers an X to close it. Android dismisses it automatically. In the compact Android viewport the notice also overlaps part of Pablo's card. The three entries and add action remain available after the notice is gone.
+
+The iPhone 17 simulator with iOS 26.5 and the Android API 35 emulator used local data, Spanish, light appearance and standard text. The iOS walkthrough recorded three successful reads before route entry and one entry rejection. The focused Android instrumentation started with the same available directory and recorded one rejected read. Neither walkthrough retried the failed read or changed accounts. Application source was restored after the comparison.
+
+#### Shared Users refresh error dialog
+
+`usuarios-fallo-carga-dialogo.png` compares the Regüerta error dialog for the failed **Regüertenses autorizados** refresh. Both apps use the same copy as News. **Error al cargar** presents **Algunos datos no se pudieron actualizar. Puedes seguir usando la información disponible.** with a single **Cerrar** action. The backdrop dims the existing screen. Closing the dialog leaves the three members and **Añadir regüertense** available.
+
+The iPhone 17 simulator with iOS 26.5 and Android API 35 emulator used the same local Ana Admin fixture in Spanish, light appearance and standard text. The iOS walkthrough recorded three successful reads before entry and one entry rejection. The Android walkthrough started with the same available directory and recorded one entry rejection. Neither walkthrough showed a duplicate bottom notice, issued a read on **Cerrar**, or changed accounts. Android repeated the focused walkthrough at 200% font size.
+
+iOS `fast-unit` passed 1,024 tests with one skipped. All four iOS ui-smoke journeys passed on repetition after the simulator could not start the test runner. SwiftLint found zero violations in the changed files. Android passed 626 unit tests and 31 connected checks with five skipped. Android lint reported zero errors. The connected suite passed on repetition after a timeout in a Coverage test.
+
+### Empty add member form
+
+The paired capture `anadir-reguertense.png` opens the empty form from **Usuarios** as **Ana Admin**. Both apps show **Email**, **Nombre visible** and **Teléfono**, the **Productor** and **Admin** switches off, and an enabled **Añadir** button. Everything fits at standard text size on the iPhone 17 iOS 26.5 simulator and compact Android API 35 emulator. Android renders the field labels in capitals and shows clear icons while the inputs are empty. The iOS list walkthrough and focused Android test returned to **Usuarios** without submitting the form or changing any accounts.
+
+### Shared fields and role labels in the member form
+
+Both apps show **Es productor** and **Es administrador** in the shared add and update form. iOS already uses the same shared input as the product editor. Android now uses the compact variant of its shared input, with sentence-case labels and a clear action for nonempty editable fields. The shared input also covers **Nombre de la empresa** when the producer switch is on. The paired captures are `anadir-reguertense-pulido.png` and `anadir-reguertense-productor.png`, with the Android producer capture scrolled to show the company field and switches together.
+
+The focused local walkthroughs opened the empty form, toggled the producer switch, and checked that email was read-only when editing an existing account. Android also checked clearing an editable company name and the locked company field for common purchases. No accounts were saved.
+
+Android Debug, lint, 582 unit tests and the focused form test passed. The connected suite on API 35 completed with 30 passed, five skipped and zero failures. The iOS Debug build, SwiftLint and 983 fast-unit tests passed, with one optional test skipped.
+
+### Successful member creation
+
+`alta-reguertense-exito.png` shows **Regüertenses autorizados** after **Añadir** saves **Lucía de prueba** with `lucia.ui@example.test` as a regular member. Both apps close the form and place her highlighted card below Ana's card in alphabetical order with **Editar usuario** and **Desautorizar** available. The card highlight provides the visible confirmation. iOS uses the full outline, darker fill and shadow. Android keeps the usual fill and uses the temporary outline.
+
+The iPhone 17 iOS 26.5 walkthrough and Android API 35 instrumentation used local test accounts, Spanish, light appearance and standard text size. The test member appeared once on each app with the entered name and email. Android verified one in-memory write and the regular-member role. The temporary capture code was removed.
+
+### Rejected member creation
+
+`alta-reguertense-fallo.png` compares **Añadir regüertense** when an attempted save of **Lucía de prueba** is rejected before persistence. Both apps show **No se pudieron guardar los cambios** over **Añadir** and keep the form open with the entered name and email. iOS presents a close action. Android dismisses the notice automatically.
+
+The iPhone 17 with iOS 26.5 and Android API 35 used local test accounts in Spanish, light appearance and standard text size. The iOS walkthrough and final Android instrumented run confirmed one rejected attempt, an editable draft after the notice, and the original directory after returning to the list. The isolated iOS build inherited references to nine generated paths in the regular Debug build cache. A regular Debug rebuild restored all nine paths and the resulting app passed code signature verification.
+
+### Member creation save failure dialog
+
+`alta-reguertense-dialogo.png` shows the shared Regüerta error dialog in **Añadir regüertense** on both apps. The title is **Error al guardar**, the message is **No se pudieron guardar los cambios**, and **Cerrar** returns to the same draft with **Añadir** enabled. Duplicate emails use their dedicated dialog.
+
+The focused iPhone 17 iOS 26.5 walkthrough and Android API 35 instrumentation rejected the same local test save. Both verified that closing the dialog keeps the typed name and email and that the directory still contains its three original entries. The iOS fast-unit lane and all four UI smoke journeys passed. Android passed 630 unit tests and the focused instrumentation. Lint on both platforms passed.
+
+The Android connected suite passed on the emulator's native 411×914 dp display with 31 passed, five skipped and zero failures. The earlier run at the compact 360×640 dp capture size found the Settings drawer item outside the viewport. The focused add-dialog test passed at 360×640 dp.
+
+### Missing name in the member creation form
+
+`alta-sin-nombre.png` captures the previous behavior of **Añadir regüertense** with the test email entered and **Nombre visible** empty. **Añadir** was enabled on both apps. One tap showed **Nombre visible y email son obligatorios** over the button label. iOS presented a visible close action and Android dismissed the notice automatically.
+
+The focused iPhone 17 iOS 26.5 walkthrough and Android API 35 instrumentation confirmed that the email and empty name are preserved and that the directory still contains its three original entries. Android recorded zero writes. Both tests used local data in Spanish, light appearance and standard text size.
+
+### Required fields in the member creation form
+
+**Añadir** is disabled until **Nombre visible** and **Email** contain text. When **Es productor** is on, **Nombre de la empresa** is also required. Whitespace-only values count as empty and **Teléfono** is optional. A complete draft with a duplicate email can still be submitted for validation and shows the dedicated dialog.
+
+`alta-sin-nombre-pulido.png` compares the disabled action with the same test email entered and the name empty on an iPhone 17 with iOS 26.5 and Android API 35. Both used Spanish, light appearance and standard text size.
+
+The local walkthroughs confirmed the button becomes available with a complete draft and becomes disabled when the company field appears empty after turning on **Es productor**. Filling the company enables it again with the phone field still empty. Tapping the disabled button on iOS kept the same draft and directory. Android also checked clearing required fields, whitespace-only values and the duplicate email dialog without a write.
+
+The iOS fast-unit lane passed 1,028 tests with one skipped. All four UI smoke journeys passed, and strict SwiftLint passed for the changed Swift files. A focused XCTest confirmed the native iOS button reports disabled for the empty and email-only drafts and enabled once the name is present. Android passed 630 unit tests, the focused member form instrumentation, and 31 connected tests with five skipped. Android lint found zero errors. The final connected run passed after closing a Pixel Launcher window that interrupted the preceding run.
+
+### Duplicate email in the member creation form
+
+`anadir-reguertense-email-en-uso.png` compares **Añadir regüertense** when local Ana Admin enters the existing email for Marta Miembro and the name **Alta de prueba**. Both apps show **El miembro ya existe** at the bottom, covering the label of **Añadir**. iOS offers an X to close the notice, and Android dismisses it automatically. Both keep the entered email and name editable and the button becomes visible again.
+
+The iPhone 17 simulator with iOS 26.5 and Android API 35 emulator used the same local fixture in Spanish, light appearance and standard text. The focused iOS walkthrough verified the directory contents before and after the rejected attempt. Android instrumentation verified one press, one notice, the retained draft and zero write calls. The screen comparison made no application source changes.
+
+#### Shared duplicate member email dialog
+
+`anadir-reguertense-email-dialogo.png` compares the Regüerta error dialog for the duplicate email in **Añadir regüertense**. Both apps show **Este email ya está en uso**, **Usa otro email para añadir al regüertense.** and **Cerrar**. The backdrop dims the full screen. Closing the dialog leaves the entered email and name editable in the same form.
+
+The iPhone 17 simulator with iOS 26.5 and Android API 35 emulator used the same local Ana Admin fixture in Spanish, light appearance and standard text. The focused walkthroughs submitted the same draft once, preserved both fields after **Cerrar** and showed no duplicate bottom notice. The iOS walkthrough verified the directory afterwards and Android instrumentation confirmed zero write calls. The focused unit tests verify zero writes for both the duplicate email and occupied generated-ID cases. The native Android check also passed at 200% font size.
+
+iOS `fast-unit` passed 1,025 tests with one skipped. The iOS ui-smoke lane passed. SwiftLint found zero violations in the changed files. Android passed 627 unit tests and 31 connected checks with five skipped. Android lint reported zero errors. The connected suite passed on repetition after a timeout in a Coverage test.
+
+### Editing an existing member
+
+The paired capture `actualizar-reguertense.png` shows **Pablo Productor** in **Actualizar regüertense**, with a read-only email, an empty phone field and **Riscos Altos** as the company. **Es productor** is on, and **Regüertense encargado de compras** and **Es administrador** are off. The compact Android emulator needs vertical scrolling to show the three switches fully, with **Actualizar** remaining at the bottom. The separate `actualizar-reguertense-android-desplazado.png` shows that state.
+
+The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 test opened the existing account through **Usuarios**, checked the read-only email and returned without changing or saving any fields.
+
+### Floating update action on Android
+
+In **Actualizar regüertense**, the Android role switches are closer together and the button keeps its position above the scrolling form. The scroll content extends behind the transparent bottom area and reserves the actual action height at the end, so the last switch can scroll fully above it. The paired opening capture is `actualizar-reguertense-flotante.png`. `actualizar-reguertense-flotante-android-desplazado.png` shows all three switches above the action.
+
+The focused checks on compact Android API 35 passed at standard text size and 200%. The standard run verified that **Actualizar** remained above the keyboard. The enlarged-text run also tapped the last switch and restored its original value without saving. Android Debug, lint, 582 unit tests and the connected suite passed, with 30 connected tests passed, five skipped and zero failures.
+
+Both apps now label the purchases switch **Encargado de compras comunes** in Spanish. The member editor resource references and values were checked on both platforms.
+
+### Matching role spacing in the Android member forms
+
+**Añadir regüertense** and **Actualizar regüertense** use the same 8 dp base spacing token between role rows. The paired Android API 35 capture `usuarios-roles-compactos-android.png` shows the three switches after scrolling. The focused run measured 55.5 dp between switch centers in both forms at standard text size. A separate 200% edit run verified that the last switch remained visible and responded to a tap after scrolling. The Debug build and focused checks passed. The full suite was omitted for the spacing-only change.
+
+### Rejected member update
+
+`actualizar-reguertense-fallo.png` compares **Actualizar regüertense** after the local administrator changes only Pablo Productor's visible name to **Pablo de prueba** and the save is rejected. Both apps show **No se pudieron guardar los cambios** at the bottom, covering the label of **Actualizar**. iOS offers an X to close the notice, and Android dismisses it automatically. Both leave the edited name in the form and the button becomes visible again.
+
+The iPhone 17 simulator with iOS 26.5 and Android API 35 emulator used the same local fixture in Spanish, light appearance and standard text. The focused iOS walkthrough and Android instrumentation each observed one mocked save attempt rejected before persistence. Both verified that the saved record still showed **Pablo Productor**. The temporary capture code was removed.
+
+### Member update failure dialog
+
+Both apps use the Regüerta error dialog for a generic save rejection in **Actualizar regüertense**. It shows **Error al guardar**, **No se pudieron guardar los cambios** and **Cerrar**. A response for an earlier editor visit or draft cannot open this dialog in the current editor. Closing it leaves the draft in the same form, ready to retry.
+
+The paired capture is `actualizar-reguertense-dialogo-fallo.png`. The iPhone 17 with iOS 26.5 and Android API 35 repeated the rejected update with the same local test member. The dialog replaced the bottom notice on both apps. After **Cerrar**, the changed name and other fields were still present, **Actualizar** was available again and the saved record retained the original name.
+
+iOS passed 1,026 fast-unit cases with one skip and all four UI smoke journeys. Android passed 628 unit tests, 31 connected tests with five skips and the focused dialog walkthrough. Android lint reported zero errors.
+
+### Successful member update
+
+`actualizar-reguertense-exito.png` compares **Regüertenses autorizados** just after the administrator saves the display name **Pablo de prueba**. Both apps show the edited card with a temporary green outline. iOS also darkens the card fill and adds a shadow. Android keeps the same fill throughout the highlight, as confirmed by comparing the card interior before and after the outline disappears.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs used local test accounts in Spanish, light appearance and standard text size. Both returned from the editor with the new name and the same producer company and access. Android instrumentation verified a single local write with only the display name changed. The Android list was scrolled to show the full card at 360×640 dp. Both apps were also captured after the highlight ended.
+
+### Saved member visibility and shared highlight
+
+The Android directory retains its scroll position across the editor. After a successful save, it uses the visible list area above **Añadir regüertense** to bring the saved card into view as needed. The outline starts when the card is in view. A card already visible keeps its position.
+
+The confirmation on both apps is a temporary green outline drawn inside the card from the primary theme color at 90% opacity. It is 2 pt on iOS and 2 dp on Android. The card keeps its normal fill.
+
+`usuarios-resaltado.png` compares the outline after saving **Pablo de prueba** with local accounts in Spanish, light appearance and standard text size. On compact Android API 35 at 360×640 dp, the first edit moved the card from first to last. The list revealed the entire card above the action without a post-save gesture. A second edit of the already visible card kept the same scroll position. Pixel comparison matched the card interior before and after the outline disappeared on both platforms and the sampled area around the card on the iPhone 17 with iOS 26.5.
+
+iOS passed 1,028 fast-unit tests with one skipped and all four UI smoke journeys. Strict SwiftLint passed for the changed Swift files. Android passed 630 unit tests, the focused saved-card walkthrough and 31 connected tests with five skipped. Android lint found zero errors.
+
+### Member deactivation confirmation
+
+The paired capture `desactivar-reguertense.png` shows **Vas a desactivar regüertense** for **Pablo Productor** from the **Usuarios** list. Both apps show the same warning that deactivation blocks access and can be reversed. iOS places **Cancelar** beside **Aceptar** and leaves the header and side margins undimmed. Android stacks the two actions and dims the full screen.
+
+The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 test opened the existing confirmation and verified that tapping **Cancelar** kept Pablo active. Neither walkthrough accepted the action or changed account data.
+
+### Polished member access confirmation
+
+Both apps use **Desautorizar regüertense** and keep the warning that access can be restored. Android uses equal-width **Cancelar** and **Aceptar** side by side at standard text size. At 200%, the actions stack and remain visible while the message scrolls to the final line. iOS presents the confirmation at the home shell so the translucent backdrop covers the header, margins and safe areas. The updated pair is `desautorizar-reguertense.png`, and the Android enlarged-text capture is `desautorizar-reguertense-android-200.png`.
+
+The focused local checks used **Pablo Productor** and verified that **Cancelar** preserves his access. On iOS, tapping over **Volver** while the confirmation was visible did not navigate. After cancelling, leaving and reopening **Usuarios** did not reopen the confirmation. Android Debug, lint, 582 unit tests and the focused cases passed. The API 35 connected suite recorded 30 passed, five skipped and zero failures.
+
+iOS Debug and SwiftLint passed. The fast-unit lane passed 984 cases with one optional case skipped, including both cases for discarding pending confirmation when leaving the list. All four ui-smoke journeys passed on iPhone 17 with iOS 26.5.
+
+### Rejected member deauthorization
+
+`fallo-desautorizar.png` compares the **Usuarios** list after **Aceptar** in **Desautorizar regüertense** for the test member Pablo Productor. Both apps show **No se pudieron guardar los cambios** in a bottom notice over the **Añadir regüertense** button. iOS presents a visible close action. Android dismisses the notice automatically and briefly highlights Pablo's card as soon as the confirmation is accepted.
+
+The iPhone 17 with iOS 26.5 and Android API 35 used Spanish, light appearance and standard text size. The focused iOS walkthrough and Android instrumentation each observed one local rejection before persistence. Both verified that Pablo remained authorized after the notice was gone. The temporary capture code was removed.
+
+### Member access failure dialog and confirmed highlight
+
+The paired capture `dialogo-desautorizar.png` shows the Regüerta error dialog with **Error al guardar**, **No se pudieron guardar los cambios** and **Cerrar** in both apps. The same dialog handles a generic failure when restoring access. In the local deauthorization walkthrough, closing the dialog left Pablo authorized and the action available again.
+
+On Android, the member card highlights after the save is confirmed. The failed attempt left its appearance identical to the card before submission. A successful deauthorization and a separate successful edit of the member's name used the same temporary green outline. Pixel comparisons with the settled cards confirmed that the fill stays the same. `desautorizar-exito-android.png` shows the new outline.
+
+The focused iPhone 17 iOS 26.5 walkthrough and Android API 35 instrumentation passed with local test accounts. iOS fast-unit passed 1,028 cases with one skip and UI smoke passed all four journeys. Android passed 630 unit tests and lint reported zero errors. The first connected suite hit the previously recorded coverage timeout in `departureConfirmationAndSpacingConfirmationRefreshTheirOwnExactTargets`. The repeat on the same emulator passed with 31 passed, five skipped and zero failures.
+
+### Member reactivation confirmation
+
+The paired capture `reactivar-reguertense.png` shows **¿Reactivar este regüertense?** for **Pablo Productor** with the same green information style and notice that access will return with his current roles. The translucent backdrop covers the full screen on both platforms. iOS places **Cancelar** beside **Aceptar**. The compact Android emulator stacks the two actions at standard text size.
+
+The iPhone 17 iOS 26.5 walkthrough prepared the inactive member using the in-memory administration repository. The focused Android API 35 test seeded the same inactive member. **Cancelar** kept him inactive in both. The walkthroughs did not reauthorize the account or touch any live member data.
+
+### Polished access restoration confirmation
+
+Both apps use **Volver a autorizar** for the confirmation title and the accessible name of the inactive member action. In `volver-autorizar.png`, **Cancelar** and **Aceptar** sit beside each other at standard text size. The focused Android API 35 check verified equal widths in the row and a stacked layout at 200% text size. The focused checks on both platforms verified that **Cancelar** leaves the test member inactive.
+
+The iOS Debug build, resources and local walkthrough passed. The full iOS suite was omitted for the localization-only change. The Android Debug build, 582 unit tests and both focused text-size runs passed.
+
+Android lint passed. The first connected run timed out in `departureConfirmationAndSpacingConfirmationRefreshTheirOwnExactTargets`, while waiting for the coverage fixture to publish the departure. The repeat in the same API 35 configuration passed with 30 passed, five skipped and zero failures.
+
+### Successful member access restoration
+
+`volver-autorizar-exito.png` shows the **Usuarios** list just after **Aceptar** in **Volver a autorizar** for Pablo Productor. The confirmation closes, the card highlights briefly, and the accessible action changes to **Desautorizar**. The success feedback is the temporary highlight. The action icon stays the same.
+
+iOS uses a green border, darker fill and shadow during the highlight. Android uses a thin green outline and keeps the existing fill. The focused iPhone 17 iOS 26.5 walkthrough and Android API 35 instrumentation confirmed the restored access with local test accounts. The Android instrumentation verified the existing roles and compared the highlighted and settled card interiors. The temporary capture code was removed.
+
+### Rejected member access restoration
+
+`fallo-volver-autorizar.png` compares the result of confirming **Volver a autorizar** for inactive **Pablo Productor** when the local save is rejected. Both apps show **Error al guardar**, **No se pudieron guardar los cambios** and **Cerrar** over a full-screen dimmed directory. The dialog occupies more of the vertical screen on the compact Android emulator.
+
+The focused iPhone 17 iOS 26.5 walkthrough and Android API 35 instrumentation used local test accounts in Spanish, light appearance and standard text size. Each recorded one rejected restore attempt before persistence. **Cerrar** returned to the directory with Pablo still inactive and **Volver a autorizar** available. Android matched the directory pixels before the attempt and after dismissal with the status bar excluded.
+
+### iOS card and switch clipping
+
+The shared Home scaffold applied its horizontal padding outside the scrolling viewport. On iPhone 17, the right side of the native switches in **Actualizar regüertense** and producer **Ajustes** cut off at that viewport boundary. The highlighted member card drew half of its outline outside the same boundary.
+
+The scaffold now applies its horizontal inset through the safe area, retaining the readable content width. The shared list card draws its outline inside its existing rounded shape. In `ios-bordes-e-interruptores.png`, the corrected iPhone 17 captures show a uniform three-point outline and the complete rounded switch tracks. Standard-text field, switch and button frames in **Actualizar regüertense** match the original frames. The switches also remain reachable and fully drawn with the largest accessibility text size.
+
+On iPhone 17 with iOS 26.5, the native switches in producer **Ajustes** and **Añadir producto** retain their original positions and show the complete tracks. On iPad Air 11-inch with iOS 26.5, **Usuarios** retains a centered 720-point region and its bottom action. The editor switches render fully and respond to interaction. The checks used local accounts and left the drafts unsaved.
+
+SwiftLint passed. The iOS fast-unit lane passed 1,028 tests with one skip. The first UI smoke runner failed the simulator launch preflight. The repeat passed all four journeys, and the two focused safe-area tests for **Usuarios** and **Mi pedido** passed.
+
+### Inactive account in the directory
+
+The paired capture `usuarios-cuenta-desautorizada.png` shows **Pablo Productor** inactive and **Ana Admin** and **Marta Miembro** active. The Android list is scrolled to show Pablo's entire card. In both apps, Pablo's card has the same background, edit pencil and red trash icon as the active accounts. Its action has the accessible name **Volver a autorizar** and the card has no visible state label.
+
+The iPhone 17 iOS 26.5 walkthrough used one in-memory deauthorization and waited for the temporary highlight to clear. The focused Android API 35 test loaded the inactive account from its fixture and verified that all three records kept their original state. Both walkthroughs returned to **Inicio** and used local test data only.
+
+### Empty bylaws consultation
+
+The paired capture `consultar-estatutos.png` shows **Consultar estatutos** as **Ana Admin**, with local assistant availability simulated on both apps. The question is empty and the send action is disabled. iOS presents the full PDF as a link below a compact question field. Android presents it as an outlined button above a taller field and a separate language note.
+
+The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 test returned to **Inicio**. The Android test also checked the PDF-only fallback with the same local stub. Neither walkthrough opened the PDF, downloaded a model or submitted a question.
 
 ### Polished bylaws entry
 
-The paired local review shows the same introduction and centered **Consultar estatutos** primary button. The question section follows when the local assistant is available. The PDF stays available when the device can only open the document. The iPhone 17 iOS 26.5 AX5 walkthrough reached the PDF action and question field by scrolling. The paired capture is `consultar-estatutos-pulido.png`.
+In `consultar-estatutos-pulido.png`, both apps explain that the question feature depends on device support and that the full document is available. The shared primary **Consultar estatutos** button is centered under the introduction. **Haz una pregunta sobre los estatutos**, a platform-specific language note and the question composer follow when the assistant is available. The PDF action keeps the same viewer and remains in the PDF-only presentation.
+
+The focused checks used simulated local assistant capability. Both apps showed an empty composer with send disabled, and opened and closed the bundled PDF. Android also verified this action from the PDF-only presentation, where the question composer is hidden. On iOS with AX5 text, the PDF action and question field remained reachable by scrolling. The existing example placeholder uses an ellipsis at that size, and the accessible field label remains complete. The walkthroughs did not download or use a model.
+
+Android Debug, lint, 582 unit tests and the focused form and PDF check passed. The API 35 connected suite reported 30 passed, five skipped and zero failures.
+
+iOS Debug and SwiftLint passed. The fast-unit lane passed 984 cases with one optional case skipped, including `unavailableCapabilityIsPdfOnly`. The focused PDF walkthrough covered the button's existing navigation, so the broader UI smoke lane was omitted for this presentation change.
+
+### Bylaws PDF viewer
+
+The paired capture `pdf-estatutos.png` shows the cover and the start of the second page of the same bundled bylaws PDF. The iOS and Android assets are byte-identical to the HU-019 source. iOS presents continuous vertical pages in a sheet with **Cerrar** at top right. Android has a full-screen viewer with **Volver** at the top and each page inside a numbered card.
+
+The iPhone 17 iOS 26.5 capture comes from the verified PDF walkthrough for the polished entry. The focused Android API 35 test rendered the first page, then used **Volver** to return to the consultation and again to **Inicio**. The comparison used the bundled document and left the product code unchanged.
 
 ### Polished bylaws PDF viewer
 
-The iOS viewer uses **Cerrar** with a leading X. Android uses a **Volver** arrow and places the page labels and images directly on the viewer background. Android shows singular **Página** for each page. The focused walkthroughs opened the bundled PDF and returned to the consultation. The pair is `pdf-estatutos-pulido.png`.
+In `pdf-estatutos-pulido.png`, the iOS sheet uses a native close X at top left with the accessible name **Cerrar**. The Android viewer uses a back arrow with the accessible name **Volver**. Android puts the page labels and images directly on the viewer background. The first page and the start of page two provide the same comparison points as the previous capture.
 
-### Shared bylaws PDF opening error dialog
+Both focused walkthroughs opened the bundled PDF and returned to **Consultar estatutos** using the new icon. The iOS walkthrough also scrolled the document. The Android route test now locates the arrow inside the dialog by its accessible name.
 
-Both clients show **No se pudo abrir el PDF de los estatutos**, **Inténtalo de nuevo.** and **Cerrar** in the shared error dialog. Closing preserves the current draft and allows retry. The local walkthroughs exercised an unavailable or unreadable local PDF, including the PDF-only route on iOS. The pair is `estatutos-dialogo-pdf.png`.
+iOS Debug, SwiftLint and 984 fast-unit cases passed, with one optional case skipped. Android Debug, lint, 582 unit tests and the focused API 35 test passed. The connected suite reported 30 passed, five skipped and zero failures.
+
+The Android page label now uses the singular **Página**. Android Debug and the focused API 35 check verified **Página: 1**, **Página: 2** and return from the viewer. The full suite was omitted for the label-only change.
+
+### Bylaws PDF opening failure
+
+`estatutos-pdf-no-abre.png` pairs the failure after pressing **Consultar estatutos**, with the same draft question on both apps. The walkthroughs used Spanish, light appearance and standard text size. iPhone 17 with iOS 26.5 simulated an unavailable PDF URL. The form stayed visible and showed **No se pudo abrir el PDF en este dispositivo.** in a dismissible bottom banner. After tapping the X, the question remained editable and the send and PDF buttons were still available.
+
+In the compact Android API 35 walkthrough, an unreadable local test copy opened the viewer's error state. The title is **Consultar estatutos**, and the message is **No se pudo abrir el PDF integrado de los estatutos.** Both the toolbar arrow and **Volver** return to the editable question. Reopening while the test copy was still unreadable repeated the failure. Removing the test copy and reopening displayed page 1 of the bundled document.
+
+The focused Android instrumentation and iOS simulator walkthrough passed with their temporary local fixtures. The product code and bundled PDF were unchanged.
+
+#### Shared bylaws PDF opening error dialog
+
+Both apps show the Regüerta error dialog **No se pudo abrir el PDF de los estatutos**, with **Inténtalo de nuevo.** and **Cerrar** over **Consultar estatutos**. Closing keeps the current draft and allows another PDF attempt. The dialog also appears when the device can only consult the PDF.
+
+`estatutos-dialogo-pdf.png` compares the result on iPhone 17 with iOS 26.5 and on compact Android API 35. The walkthroughs use the same test question in Spanish, light appearance and standard text size. Both show the same wording and full-screen dimming.
+
+The focused iPhone 17 walkthrough simulated an unavailable PDF URL. It verified that pressing **Consultar estatutos** with the keyboard open hides the keyboard, that **Cerrar** is reachable, and that closing the dialog keeps the exact draft and both actions available. A second walkthrough used an unreadable file in PDF-only mode and verified that the failure closes the viewer and shows the same dialog on the consultation screen. The native viewer also opened the bundled PDF and returned to the form. The final iOS `fast-unit` suite passed 1,028 tests with one skipped. All four `ui-smoke` tests passed and SwiftLint found zero violations.
+
+The focused compact Android API 35 walkthrough seeded an unreadable private cache copy and verified that the error dialog appeared over the consultation. **Cerrar** restored the retained editable question and both actions. A second tap opened page 1 from a fresh copy of the bundled document, without test-side cache cleanup between attempts.
+
+Android passed 630 unit tests and 32 connected tests, with five skipped by their run conditions. Lint found zero errors. The connected suite includes opening the PDF while a question is pending.
+
+### Bylaws answer comparison
+
+The paired captures `respuesta-estatutos.png` and `respuesta-estatutos-fuentes.png` show the same test question about Coordinación General and the same simulated summary. Both cite article 15 on page 10 and use the exact article text from the bundled index. iOS labels it **Evidencia oficial** and scrolls the result inside the form. Android labels it **Fuentes en los estatutos**, uses a tinted evidence card and scrolls the whole route. The iOS language note is shortened visually after the answer appears in the captured viewport.
+
+The iPhone 17 iOS 26.5 walkthrough used a temporary local preview result with the exact bundled article text. The focused Android API 35 test used the normal route and consultation actions with a local stub for generation. Both devices returned to **Inicio**. The temporary fixture and builds were restored. The comparison did not run an AI model or change product code.
 
 ### Polished Android bylaws source
 
-The citation in `respuesta-estatutos-tarjeta.png` uses the shared green card and Cabin Sketch heading on Android. The view shows the article title, PDF page and excerpt, as on iOS. The Android walkthrough used a simulated answer and a citation from the bundled evidence.
+In `respuesta-estatutos-tarjeta.png`, the Android citation uses **ReguertaCard** with the same soft green surface treatment as the iOS citation. The article title uses Cabin Sketch and has a heading role. The card presents the title, PDF page and full extract in the established order.
+
+Android Debug and the focused API 35 test passed with the simulated summary and the bundled article 15 text at page 10. The full suite was omitted for the localized visual change. The Android view in the pair is scrolled to show the citation, and the iOS reference is from the prior walkthrough.
+
+### Bylaws answer in progress
+
+`estatutos-en-curso.png` captures the original behavior of **Consultar estatutos** while **¿Qué ocurre si dimite la coordinación general?** is awaiting its answer. Both apps hide the keyboard on submit, lock the field and replace the send icon with a circular indicator. iOS exposes **Revisando estatutos...** as the indicator's accessibility label. In this initial comparison the PDF button stayed enabled on iOS and was disabled on Android.
+
+The iPhone 17 iOS 26.5 walkthrough and compact Android API 35 instrumentation used local test accounts, a delayed simulated answer, Spanish, light appearance and standard text size. Both completed the question, restored the send action and displayed the bundled article 15 citation on page 10. The captures of the pending state used the initial viewport after submission.
 
 ### PDF access during a bylaws question
 
-**Consultar estatutos** remains available while a question is pending in both apps. The delayed-answer Android walkthrough opened the bundled PDF, released the simulated answer while reading and returned to the result. The updated Android and reference iOS views are paired in `estatutos-pdf-disponible.png`.
+The Android **Consultar estatutos** button stays enabled during the question, matching iOS and the introduction's promise that the full document is always available. The viewer opens over the consultation while the question continues in the background.
+
+`estatutos-pdf-disponible.png` pairs the updated compact Android API 35 capture with the existing iPhone 17 reference. A focused Android walkthrough opened the first page of the bundled PDF during a delayed test question. It released the simulated answer while the viewer was open and found the result and send action when it returned to the form. The Android regression test covers opening and closing the viewer during a pending question without invoking cancellation.
+
+Android passed 630 unit tests and 32 connected tests with five skipped. Android lint found zero errors.
+
+### Bylaws generation failure
+
+`estatutos-error-generacion.png` recorded the initial comparison of **Consultar estatutos** after a simulated generation failure for **¿Qué ocurre si dimite la coordinación general?**. iOS presented an inline notice below the editable question with the send action available. Android showed **No se pudo generar una respuesta local. Consulta el PDF completo.** at the bottom and switched to the PDF-only presentation. It retained the question in state and hid the field in that presentation. The PDF action remained available on both apps.
+
+The focused iPhone 17 iOS 26.5 walkthrough and compact Android API 35 instrumentation used local test accounts, a simulated technical failure, Spanish, light appearance and standard text size. iOS verified the retained question and available send and PDF actions. Android verified one generation attempt after retrieval of the bundled article 15 evidence, observed the transient notice, and opened and closed the bundled PDF from the settled fallback.
+
+### Retrying after a bylaws generation failure
+
+After a generation failure or an unusable answer, Android keeps the question editable and enables sending it again, as iOS does. The Android notice offers a retry and points to the PDF. **Consultar estatutos** remains available from the same screen.
+
+`estatutos-error-reintentar.png` pairs the new compact Android API 35 capture with the existing iPhone 17 reference. The focused Android instrumentation verified the retained question and available send action after a simulated generation failure. It opened page 1 of the bundled PDF, returned to the editor, edited the question and received a simulated answer with a citation from the bundled evidence on the second attempt.
+
+Android passed 630 unit tests and 32 connected tests, with five skipped by their run conditions. The unit test covers a failed generation followed by a cited result for an edited question. The connected suite includes PDF access during generation and PDF-only mode when the model is unavailable. Android lint found zero errors.
 
 ### Bylaws generation failure dialog
 
-Both clients show **No se pudo responder**, **Inténtalo de nuevo o consulta el PDF de los estatutos.** and **Cerrar** after a simulated generation error. Closing keeps the question editable and the PDF available. The focused local walkthroughs checked recovery on both platforms. On Android they also edited and resubmitted the question. The paired capture is `estatutos-dialogo-error.png`.
+Both apps use the shared Regüerta error dialog for a technical generation failure in **Consultar estatutos**. It shows **No se pudo responder**, **Inténtalo de nuevo o consulta el PDF de los estatutos.**, and **Cerrar**. Closing keeps the question editable and restores access to the send action and the PDF.
+
+`estatutos-dialogo-error.png` pairs the iPhone 17 iOS 26.5 and compact Android API 35 captures after a simulated failure for **¿Qué ocurre si dimite la coordinación general?**. Both show the Spanish error copy, the **Cerrar** action and full-screen dimming.
+
+The focused compact Android API 35 walkthrough closed the dialog, opened page 1 of the bundled PDF and returned to the retained question. It edited the question and received a simulated answer with a citation from the bundled evidence on the second attempt.
+
+The iPhone 17 walkthrough closed the dialog, checked the retained editable question and both recovery actions, and opened and closed the bundled PDF. A resubmission showed the dialog again when the fixture simulated a second failure. The iOS `fast-unit` suite passed 1,028 tests with one skipped. All four `ui-smoke` tests passed.
+
+Android passed 630 unit tests and 32 connected tests, with five skipped by their run conditions. Lint found zero errors.
+
+### Bylaws PDF-only presentation
+
+In `estatutos-solo-pdf.png`, both apps have the same introduction and the **Consultar estatutos** button for the full document. iOS presents the Apple Intelligence requirement in a tinted card. Android shows a plain-language device availability message. Both use the PDF-only presentation with the question field absent.
+
+The iPhone 17 iOS 26.5 walkthrough used the PDF-only capability in a temporary local fixture and restored the original source and build afterward. Both client walkthroughs opened and closed the bundled PDF. The Android API 35 entry route and message were checked against current code before reusing its unavailable-state capture.
+
+### Unrelated bylaws question
+
+The paired capture `estatutos-pregunta-fuera-tema.png` uses the canonical test question **¿Qué tiempo hará mañana en Gines?**. iOS presents an inline notice with examples of topics and keeps the question editable. Android shows a transient message about reliable evidence and switches the route to the PDF-only presentation. The PDF action remains visible on both apps.
+
+The iPhone 17 iOS 26.5 walkthrough injected the unrelated-question outcome in a temporary local preview. The Android API 35 focused test used the bundled index and normal retrieval path, found no evidence, entered the retryable unavailable state and checked that generation was never invoked. The walkthroughs used local data and did not change product code.
 
 ### Shared bylaws no-answer dialog
 
-Both clients show **No se encontró una respuesta**, **Prueba con otra pregunta sobre los estatutos o consulta el PDF completo.** and **Cerrar** for a question without a supported answer. Closing keeps the draft editable and the bundled PDF available. The iPhone 17 and compact Android API 35 walkthroughs exercised the dismissal and editable draft. The paired capture is `estatutos-dialogo-sin-respuesta.png`.
+For a question with no answer in **Consultar estatutos**, both apps use the shared Regüerta dialog. It shows **No se encontró una respuesta**, **Prueba con otra pregunta sobre los estatutos o consulta el PDF completo.**, and **Cerrar**. Closing keeps the draft editable and the bundled PDF accessible. Android keeps local consultation available when retrieval returns no evidence or the model explicitly returns `NO_CONSTA`.
 
-## Signed-out Welcome
+The paired capture `estatutos-dialogo-sin-respuesta.png` shows the dialog on the iPhone 17 iOS 26.5 simulator and Small Phone API 35 emulator. On iOS, a temporary local unrelated-question fixture let the simulator submit with the keyboard open and verify that it closes when the dialog appears. The dialog blocked the underlying back button. After closing, the question was editable and the PDF button was available. The fixture was removed and the normal Debug build passed. SwiftLint for the touched files, `fast-unit` (984 passed, 1 skipped) and `ui-smoke` (4 passed) passed. The simulator was restored to its prior shutdown state after reinstalling the normal Debug build.
+
+The focused Android API 35 walkthrough submitted the unrelated question with the keyboard open, closed the dialog, edited the draft and opened and closed the PDF. It covered both an authorized member and an authenticated account without member authorization. The bundled index returned no evidence and Android made zero calls to generation. Debug, lint, 584 unit tests and the connected suite passed (30 passed, 5 skipped).
+
+The maintainer accepted the shared bylaws dialog and moved on to the next screen.
+
+#### Home without published news
+
+`inicio-sin-noticias.html` compares **Inicio** in the regular-member session after an empty news result. In week 50 (7–13 December), both apps show **Ver último pedido** and display **Todavía no hay noticias para mostrar.** as text under **Últimas noticias**. The notice fits without scrolling on both test devices. Android uses a more visible divider above the section. Producer and unread notification values are from each platform's local fixture.
+
+The iPhone 17 iOS 26.5 and Android API 35 walkthroughs used Spanish, light appearance and standard text size. The native Home UI rendered an empty local news list. Temporary fixtures were removed, and full suites were skipped for this visual comparison.
+
+After the review, **Últimas noticias** uses the same neutral card as the empty **Noticias** screen on both platforms. `inicio-sin-noticias-tarjeta.html` shows the card below the section heading at standard text size on iPhone 17 with iOS 26.5 and Android API 35. The message fits in the initial viewport, and its card uses the same light secondary surface on both devices.
+
+The focused walkthroughs also verified that the full card is reachable by scrolling at the largest iOS accessibility text size and at 150% on Android. iOS `fast-unit` passed 1,053 tests with one skipped, `ui-smoke` passed four tests and focused SwiftLint passed. Android passed 671 unit tests, lint, and 33 connected tests with five skipped. Capture fixtures were removed before the canonical checks.
+
+#### Home with a published news item
+
+`inicio-con-noticias.html` compares **Últimas noticias** under the same week 50 (7–13 December) summary for a regular member. Both show a soft green card containing **Jornada en el huerto** and its two-line body. The Home summary omits the article's author and date and supports up to three lines of body text. The item fits without scrolling on iPhone 17 iOS 26.5. The compact API 35 emulator was scrolled down by 43 px to show the full card.
+
+Both walkthroughs used the same single local published article, without an image, in Spanish light appearance and standard text. The producer and unread status come from each platform's local fixture. No shared news was published or changed. The temporary fixtures were removed, and full suites were skipped for this visual comparison.
+
+#### Home bell with one unread notification
+
+`inicio-aviso-no-leido.html` compares **Inicio** in the regular-member session with the same unread **Recordatorio del huerto**. Both show a red dot beside the notifications bell. Opening the inbox preserves the unread state. Returning to Inicio without tapping the card marks the visible notification as read, and the dot disappears when the local acknowledgement completes.
+
+The iPhone 17 iOS 26.5 and Android API 35 walkthroughs used the same week 50, Spanish, light appearance and standard text size. Android verified zero acknowledgements while the list was open, then one acknowledgement for the single notification on exit. iOS returned the simulator to the initial unread mock state after checking the exit. Both used isolated local data, and full suites were skipped for this visual comparison.
+
+#### Inbox reopened after reading a notification
+
+`notificaciones-aviso-leido.html` compares **Notificaciones** after opening the inbox with one unread **Recordatorio del huerto**, returning to **Inicio** and reopening the inbox. The red dot disappears on return. Reopening preserves the reminder with the lighter read surface and exposes its read state to accessibility on both apps. The same date, title and message stay together inside the card.
+
+The walkthroughs used the iPhone 17 iOS 26.5 simulator and compact Android API 35 emulator, with the same local reminder in Spanish, light appearance and standard text size. Android's focused check passed and recorded one local read acknowledgement through reopening. The full suites were skipped for this visual comparison of the existing flow.
+
+#### Read and unread general notifications in dark appearance
+
+`notificaciones-leida-sin-leer-oscuro.html` compares **Notificaciones** opened with the Home bell as an ordinary member. Both apps show unread **Recordatorio del huerto** (8 December) above read **Recogida de ecocestas** (7 December), with the date inside each card. Pixel samples match on both apps: `#1A2B1B` for the unread fill and `#0F1D0D` for the read fill, the same as the screen background. The outline defines the read card against that background. The accessibility tree identifies each card's read state.
+
+The iPhone 17 with iOS 26.5 and Android API 35 emulator used the same local notices, Spanish and standard text size, with the app in dark appearance and the system in light appearance. Both cards fit on initial entry. No notification was sent or marked as read while the inbox was open. The focused Android instrumentation check passed and verified a single local acknowledgement for the unread notice on exit. Temporary source fixtures were removed. The full suites were skipped because this comparison changed no application code.
+
+#### Home drawer for a regular member
+
+`menu-inicio-socia.html` compares the Home drawer for the same regular-member role and synthetic email on iPhone 17 with iOS 26.5 and Android API 35. Both provide **Todos mis pedidos**, **Turnos**, **Consultar estatutos**, **Noticias**, **Comunidad**, **Ajustes**, and **Cerrar sesión**. iOS fits all six destinations in the first viewport. At the Android test size, **Ajustes** is the next scrolling entry. The iOS fixture has the photo-less family profile **Marta y Alba**, which supplies the heading. The Android fixture uses the member name **Marta Miembro**.
+
+Both walkthroughs opened the production drawer from Home with an offline member session in Spanish and light appearance. The drawer itself was inspected without a product change and no data was written to a shared service.
+
+#### Home drawer for an administrator
+
+`menu-inicio-admin.html` compares the Home drawer for the same administrator without a producer role. The shared profile displays **Ana, Mario y Leo**. Both place **Usuarios** and **Mandar notificación** after **Ajustes**, in the same order, with **Cerrar sesión** fixed at the bottom. All eight destinations fit in the initial iOS viewport. On the compact Android emulator, scrolling past **Comunidad** reveals **Ajustes** and the two administration actions. The paired Android capture shows that scrolled position.
+
+The iPhone 17 iOS 26.5 walkthrough and Android API 35 focused check used isolated local sessions in Spanish, light appearance and standard text size. The Android check passed and verified the two administrative navigation targets. The full suites were skipped for this visual comparison.
+
+#### Compact Android Home drawer
+
+`menu-android-compacto.html` compares the initial Android drawer before and after the spacing change on the same 360 × 640 dp API 35 emulator. Placing the avatar beside the name and email and reducing vertical gaps makes all eight administrator destinations visible on opening, up from five. The navigation rows and **Cerrar sesión** retain a minimum 48 dp touch target.
+
+The focused walkthrough verified that the eight destination labels remain complete and reachable by scrolling at 200% text size. **Cerrar sesión** stays fixed below the list. Both administrative navigation targets and the absence of producer-only destinations were checked with the same local administrator.
+
+After removing the capture fixture, Android passed all 671 unit tests and 33 connected tests with five skipped, including all four drawer tests. Lint reported zero errors and no findings in the changed file. The connected run used `ANDROID_SERIAL` to target the API 35 emulator after the AGP `--serial` option failed before running tests.
+
+#### Profile header that compacts on scroll
+
+Both drawers open with the avatar centered above the profile name and email. If the measured destinations exceed the space available with that header expanded, scrolling moves the smaller avatar to the leading edge and the identity beside it. Eligibility uses the expanded layout throughout the gesture. Returning to the top restores the profile, and the close and sign-out controls remain fixed.
+
+`menu-cabecera-por-rol.html` compares opening and scrolling with the same four synthetic profiles on iPhone 17 with iOS 26.5 and Android API 35 at 360 × 640 dp. Both keep the expanded header for the six-destination member. At standard text size, the eight-destination producer and administrator menus fit with the expanded header on iOS and compact when scrolled on Android. The ten-destination producer-administrator menu compacts on both. All four keep the correct role destinations.
+
+The focused walkthroughs verified returning to the top, reopening with the expanded profile and reaching the last destination with accessibility text enlarged. The expanded and scrolled states of the combined profile are shown at AX5 on iOS and 200% on Android. Compact profile email can be shortened visually at those sizes, with its complete value available to accessibility. Android also exercised reduced motion. The iOS Debug build and focused SwiftLint passed, along with 1,053 `fast-unit` tests with one skipped and four `ui-smoke` tests. Android passed 671 unit tests and 33 connected tests with five skipped. Android lint found zero errors and no warnings in the changed files. The temporary capture fixtures were removed from the sources.
+
+### Sign-out confirmation
+
+Open **Cerrar sesión** from the Home menu. Both apps show the shared informational dialog with **¿Estás seguro que quieres cerrar la sesión?**, **Volver** and **Confirmar**. At standard text size, the iPhone 17 places both actions in one row. The compact API 35 Android viewport stacks **Volver** above **Confirmar**. The paired capture is `cerrar-sesion.png`. The Home content behind the dialog comes from each platform's local fixture.
+
+The iPhone 17 iOS 26.5 walkthrough used the existing mock Ana Admin session. The focused Android API 35 check ran the normal Home route with the same test member and recorded zero sign-out callbacks. Both opened the dialog from the drawer and verified that **Volver** dismisses it and preserves the session. This pass only captured and checked the existing flow.
+
+### Aligned sign-out actions
+
+Android **Cerrar sesión** now uses the existing equal-width action row. At 100% font scaling on the compact API 35 emulator, **Volver** and **Confirmar** fit in one row and share the available width. The shared dialog stacks the actions from 130%. At 200%, both labels and the full message remain visible and both buttons are reachable. iOS supplies the previous standard-size reference. The paired capture is `cerrar-sesion-botones.png`, and `cerrar-sesion-android-200.png` shows the enlarged Android layout.
+
+The focused Android check used the normal Home route and a local Ana Admin session. **Volver** dismissed the dialog and retained the session at both scales. Debug, lint, 584 unit tests and the connected API 35 suite passed (30 passed, 5 skipped).
+
+The maintainer accepted the revised sign-out dialog and advanced to the next screen.
+
+#### Welcome after confirming sign-out
+
+`bienvenida-tras-cerrar-sesion.html` compares the result of opening **Cerrar sesión** from the Home menu and tapping **Confirmar**. Both apps return to the regular Welcome screen, with the Regüerta logo and **Entrar a la app** and **Regístrate** available. The confirmation closes and the previous Home route is cleared. Tapping **Entrar a la app** opens the login form with blank email and password fields on both platforms. **Volver** returns to Welcome.
+
+The iPhone 17 iOS 26.5 and Android API 35 walkthroughs each confirmed sign-out once with a local member session. Android exercised the production drawer, sign-out actions and auth routes in an offline host, including the preliminary and final sign-out. The temporary capture fixtures were removed. Full suites were skipped for this visual comparison.
 
 ### Signed-out welcome screen
 
-The local signed-out comparison shows **Bienvenido a La RegÜerta**, **Entrar a la app** and the **Regístrate** link on iPhone 17 with iOS 26.5 and Android API 35. The reference pair is `bienvenida.png`.
+In `bienvenida.png`, both apps show **Bienvenido a La RegÜerta**, the centered logo, **Entrar a la app**, and **¿Aún no tienes cuenta? Regístrate**. The brand title, logo and primary action take up more of the compact Android screen. The registration action stays on the bottom line on both platforms.
+
+The iPhone 17 iOS 26.5 capture used the normal app with mock authentication and a signed-out session. The focused API 35 check passed with the real Android `WelcomeRoute`, the auth shell margins and a local allowed-startup and signed-out state. The Android capture exercised the welcome view and the route reducer offline. Both routes were verified with the Spanish interface, light appearance and standard text size, before either action was pressed. The temporary capture harness was removed.
 
 ### Polished Android welcome screen
 
-Android uses a smaller heading and logo and the standard Regüerta primary button for **Entrar a la app**. The registration link wraps below the prompt when needed. The focused API 35 walkthrough kept both actions visible and verified both callbacks at 100% and 200% text. The pair is `bienvenida-pulida.png`.
+Android **Bienvenida** uses a slightly smaller heading and logo at compact and regular sizes. **Entrar a la app** uses the primary Regüerta button, including the same Cabin Sketch style as **Añadir producto** and **Mi perfil**. At standard text size the registration prompt and link share one line. When they need more room, the link moves below the prompt so both actions fit. `bienvenida-pulida.png` pairs the updated Android screen with the existing iPhone 17 reference. `bienvenida-android-200.png` shows the Android layout at 200%.
 
-### Welcome logo in the light primary color
+The focused API 35 check used the welcome route and auth shell spacing with local signed-out state. At 100% and 200%, the brand title and logo fit and both actions were visible. The focused check also verified both action callbacks with local test handlers at each scale. Debug, lint, 584 unit tests and the connected API 35 suite passed (30 passed, 5 skipped).
 
-The accepted Welcome artwork uses the light primary color `#3D681E` for the center and outer rim of the same transparent PNG on both platforms. Welcome selects it when the effective app appearance is light and uses the original logo in dark appearance. The Home drawer and startup keep their existing artwork. The iOS walkthrough checked light and dark. Android also checked both manual app overrides against the opposite system appearance. The approved preview is `bienvenida-logo-verde-primario.html`.
+The maintainer accepted the revised Android welcome screen and moved to sign-in.
 
-## Member shift swaps / Permutas entre socios
+#### Welcome logo in the light primary color
 
-### Board and pending actions / Cuadrante y acciones en curso
+`bienvenida-logo-verde-primario.html` compares the normal Welcome screen with the proposed logo on iPhone 17 with iOS 26.5 and Android API 35. In the exact 350 × 350 transparent PNG used for both captures, the central disk and the thin outer rim share the light primary color `#3D681E` with **Entrar a la app**. The design decision is whether to adopt the proposed logo after this preview.
 
-The iOS and Android board group outgoing requests, incoming requests, available partners and recent activity. Multiple cards in a group scroll horizontally. Outgoing request cards align their cancellation actions, and paired response controls adapt to enlarged text. The action being sent shows **Cancelando…**, **Enviando…** or **Confirmando…** in place. The pending command cannot be submitted twice.
+Both captures used temporary Debug resources in Spanish with light appearance and standard text size. The original source assets were verified after restoration. Full suites were skipped because this was a visual preview.
 
-El cuadrante de iOS y Android agrupa las solicitudes propias, las recibidas, los socios disponibles y la actividad reciente. Si hay varias fichas, se desplazan horizontalmente. Las fichas propias alinean **Cancelar** y los botones de respuesta se adaptan al texto ampliado. La acción que se está enviando muestra **Cancelando…**, **Enviando…** o **Confirmando…** en su botón. Mientras esté en curso se impide repetir el envío.
+The maintainer accepted the proposal. Welcome now selects the approved PNG when the effective app appearance is light. The original asset is used for dark Welcome and for the Home drawer and startup branding. The scope follows the approved Welcome preview.
 
-### Feedback and recovery / Avisos y recuperación
+The iPhone 17 iOS 26.5 build reproduced the approved light preview and displayed the original logo in dark appearance. `fast-unit` passed 1,053 tests with one skipped, `ui-smoke` passed four tests and focused SwiftLint passed. The API 35 Android check compared the actual rendered artwork in system light and dark plus both opposite manual app overrides. Android lint passed, 671 unit tests passed, and the connected suite passed 33 tests with five skipped.
 
-A lost confirmation can be checked by reading the same request. **Ver estado** opens **Estado de la solicitud** from an uncertain submission, including after the shift starts. **Comprobar envío** reads, and a matching request displays **Solicitud encontrada**. Returning refreshes the board and keeps the selected segment. After a confirmed command, a failed board reload can be retried through the card. Retry reads the board without resending the command. The shared dialogs distinguish rejected changes from an unverified outcome and use confirmed history when the same request can be reconciled.
+### Empty sign-in form
 
-Si se pierde la confirmación, el usuario puede consultar el estado de la misma solicitud. **Ver estado** abre **Estado de la solicitud** incluso después de que empiece el turno. **Comprobar envío** consulta y, si coincide la solicitud, muestra **Solicitud encontrada**. Al volver se recarga el cuadrante y se mantiene el segmento elegido. Si la acción estaba confirmada pero falla la recarga, **Reintentar** vuelve a leer sin repetir el envío. Los diálogos distinguen un rechazo de un resultado sin verificar y usan el historial confirmado cuando se puede conciliar la misma solicitud.
+In `inicio-sesion.png`, **Entrar a la app** opens **Introduce tus credenciales**. Both apps show empty **Email** and **Contraseña** fields with **Pulsa para escribir**, an eye icon for password visibility, **¿Has olvidado tu contraseña?** and a disabled **Iniciar sesión** button. Android uses uppercase field labels, shows the email clear icon in the empty state and displays a taller submit button in the compact viewport.
 
-### Time and availability / Plazo y disponibilidad
+The iPhone 17 iOS 26.5 walkthrough used the normal app with mock authentication. The focused API 35 check passed using the real Android welcome and login routes, auth shell margins and local signed-out state. The route reducer opened login from **Entrar a la app** and returned to Bienvenida with **Volver**. Both captures are in Spanish, light appearance and standard text with the keyboard closed. The walkthroughs typed no credentials and performed no authentication. The temporary Android capture harness was removed.
 
-The board and form hide or disable actions that no longer fit the effective time. The apps also check the time and the known assignments before sending a response or confirmation. For the offer being confirmed, the existing service cutoff remains 14 days for Delivery and the start time for Market. An open request whose original shift has started stays under **Tus solicitudes** with **El turno ya ha pasado** and **Cancelar**. A definitive server rejection only affects the related request, candidate or member as appropriate.
+### Aligned Android sign-in labels and action
 
-El cuadrante y el formulario ocultan o deshabilitan las acciones que ya quedan fuera del horario efectivo. Las apps vuelven a comprobar la hora y las asignaciones conocidas antes de enviar una respuesta o una confirmación. Para la oferta que se confirma se mantiene el plazo del servicio de 14 días en Reparto y la hora de inicio en Mercado. La solicitud abierta de un turno original que ya ha empezado sigue en **Tus solicitudes**, con **El turno ya ha pasado** y **Cancelar**. Cada rechazo definitivo del servicio se aplica a la solicitud, candidatura o socio correspondiente.
+Android sign-in now displays **Email** and **Contraseña**, using the same capitalization as iOS. **Iniciar sesión** uses the primary Regüerta button style from Bienvenida. Both Android buttons measure 53 dp tall and use the same Cabin Sketch style in the compact API 35 fixture at standard text size. The paired screenshot `inicio-sesion-pulido.png` uses the existing iPhone 17 reference. `inicio-sesion-android-habilitado.png` shows the filled Android button with local test input.
 
-### Regression coverage / Pruebas de regresión
+The focused offline verification opened the real login view from Bienvenida and checked the labels, button height and typography. Empty fields kept the submit action disabled. Both valid synthetic inputs enabled it, with the password masked. Loading disabled the action, and **Volver** returned to Bienvenida. The walkthrough submitted no credentials. Debug, lint, 584 unit tests and the connected API 35 suite passed (30 passed, 5 skipped).
 
-The linked cases cover exact command and rejection mapping, read-only recovery, request and session ownership, deadlines and adaptive layout. / Los casos enlazados cubren el comando y rechazo exactos, la recuperación mediante lectura, la pertenencia a la solicitud y sesión, los plazos y la adaptación del diseño.
+### Standard sign-in headers
 
-- iOS [Submission status](../../../ios/Reguerta/ReguertaTests/ShiftSwapSubmissionCheckTests.swift), [mutation ownership](../../../ios/Reguerta/ReguertaTests/ShiftSwapMutationOwnershipTests.swift), [original shift deadline](../../../ios/Reguerta/ReguertaTests/ShiftSwapRequestedShiftPassedTests.swift), [response deadline](../../../ios/Reguerta/ReguertaTests/ShiftSwapResponseDeadlineTests.swift) and [acknowledged or uncertain application](../../../ios/Reguerta/ReguertaTests/ShiftSwapApplyFeedbackTests.swift).
-- Android [transition adapter](../../../android/Reguerta/app/src/test/java/com/reguerta/user/data/shiftswap/FirebaseShiftSwapTransitionClientTest.kt), [session actions](../../../android/Reguerta/app/src/test/java/com/reguerta/user/presentation/shifts/SessionShiftActionsFailureTest.kt), [board projections](../../../android/Reguerta/app/src/test/java/com/reguerta/user/presentation/shifts/ShiftPresentationHelpersTest.kt) and [board accessibility](../../../android/Reguerta/app/src/androidTest/java/com/reguerta/user/presentation/shifts/ShiftBoardAccessibilityTest.kt).
+Android sign-in now uses the same **Volver** row and heading style as **Consultar estatutos**, **Productos** and **Usuarios**. The shared header supplies a 48 dp back touch target and 4 dp between that row and the title. In the compact API 35 fixture at standard text size, **Introduce tus credenciales** uses `headlineSmall` (23.04 sp at that display scale) and fits on one line. At 200%, the title takes two full lines and the controls below remain visible. The offline focused check returned to Bienvenida with **Volver** at both sizes. Debug, lint, 584 unit tests and the connected API 35 suite passed (30 passed, 5 skipped).
 
-## App appearance / Apariencia de la app
+The iOS sign-in screen already used the same `titleScreen` typography as Estatutos. Its authentication container previously added 16 pt above the header. Removing that top inset on the sign-in route aligned the measured back and title positions with Estatutos on the iPhone 17 iOS 26.5 simulator. The title now starts at y134 pt, from y150 pt. The focused run used mock authentication, opened the email keyboard and returned to Bienvenida with **Volver**. At the maximum accessibility text size, the heading remained readable and scrolling reached both recovery and the sign-in action. Debug, SwiftLint on the touched files, `fast-unit` (984 passed, 1 skipped) and `ui-smoke` (4 passed) passed. The iPhone simulator was restored to its prior shutdown state. The updated pair is `inicio-sesion-cabecera.png`, and `inicio-sesion-cabecera-android-200.png` shows the enlarged Android state.
 
-### Appearance dropdown on iOS
+The maintainer accepted the sign-in header adjustments and advanced to password recovery.
 
-The Appearance field in Settings shows the current choice in the app font. The native menu lists **Sistema**, **Claro** and **Oscuro** and marks the active choice. The iPhone 17 iOS 26.5 comparison checked persistence after reopening Settings, changing appearance independently of the device, and selecting all options with the largest accessibility text size. The paired views are in `ajustes-apariencia-desplegable-ios.html`.
+### Empty password recovery form
 
-En Ajustes, el campo **Apariencia** muestra la opción actual con la fuente de la app. El menú nativo marca la selección y ofrece **Sistema**, **Claro** y **Oscuro**. La comparación en iPhone 17 comprobó que la selección se conserva al volver a Ajustes, que el tema se puede cambiar con independencia del dispositivo y que las tres opciones siguen accesibles con el tamaño máximo de letra.
+In `recuperar-contrasena.png`, **¿Has olvidado tu contraseña?** opens **Introduce el email de registro**. Both apps show one empty email field with **Pulsa para escribir** and a disabled **Enviar email de recuperación** action. In the compact Android capture the title fits on one line, the field label is uppercase and the send button wraps to two lines. On the iPhone 17 the heading takes two lines and the send button fits on one. Recovery still has its original authentication header spacing on both apps.
 
-### Android status bar follows the app appearance
+The iPhone 17 iOS 26.5 walkthrough used the normal app with mock authentication. The focused API 35 check passed using the real Android welcome, login and recovery routes, the auth reducer, shell margins and local signed-out state. The captures use Spanish, light appearance and standard text with the keyboard closed. **Volver** returned to sign-in on both apps. The walkthroughs entered no email and made no reset request. The temporary Android capture harness was removed.
 
-MainActivity sets the status bar clock and icon contrast from the same effective appearance as the app. **Oscuro** uses light icons, **Claro** uses dark icons and **Sistema** follows the device. The window uses the active theme background behind the transparent bar. The local API 35 comparison used the stored preference and opposite device appearance, including relaunch.
+### Aligned password recovery form
 
-MainActivity ajusta el contraste del reloj y los iconos de la barra superior al tema efectivo de la app. **Oscuro** usa iconos claros, **Claro** usa iconos oscuros y **Sistema** sigue al dispositivo. La ventana muestra el fondo del tema activo detrás de la barra transparente. La comparación local de API 35 usó la preferencia guardada con el tema opuesto del dispositivo y comprobó el resultado al reabrir la app.
+Recovery now uses the same header and primary action style as sign-in on both apps. The iPhone 17 **Volver** row and title start at the same positions as the corresponding sign-in header. Android now uses the shared **Volver** row and title style and displays the input label as **Email**. Both apps show **Enviar email** in Spanish and **Send email** in English. The paired screenshot `recuperar-contrasena-pulida.png` shows the full Spanish button label on one line on both platforms at standard text size.
 
-## Loaded Coverage records / Datos cargados de Coberturas
+The local iPhone 17 iOS 26.5 and Android API 35 walkthroughs opened recovery from sign-in, verified the disabled button for an empty field and returned to sign-in. At maximum accessibility text size on iOS, scrolling reached the action and its label fit on one line. The Android compact fixture checked matching sign-in and recovery button typography and height at 100% and 200%. **Enviar email** stayed on one line, including in `recuperar-contrasena-android-200.png`. A synthetic email enabled the action in the Android fixture and simulated loading disabled it. The walkthroughs made no reset request. Android Debug, lint, 584 unit tests and the connected API 35 suite passed (30 passed, 5 skipped). iOS Debug, SwiftLint on the touched files, `fast-unit` (984 passed, 1 skipped) and `ui-smoke` (4 passed) passed. Both simulators were restored.
 
-### Member credits and reserves on 26 November
+The maintainer accepted the aligned recovery form and advanced to the next screen.
 
-Both apps show separate cards for **Créditos** and **Reservas** with an empty message per group. Each row groups the existing shift type and state for assistive technology. The populated and empty local pairs are `creditos-reservas.png` and `creditos-reservas-vacio.png`. Both groups were reachable at iOS AX5 and Android 200% text.
+### Empty registration form
 
-Ambas apps muestran tarjetas separadas para **Créditos** y **Reservas**, con un aviso propio cuando no hay datos. Cada fila agrupa el tipo de turno y su estado existente para el lector de pantalla. La comparación local incluyó ambos grupos con datos y vacíos, y comprobó que se podía llegar a las dos tarjetas con letra ampliada.
+In `registro.png`, **Regístrate** on Bienvenida opens the **Regístrate** form. Both apps show three empty fields, **Email**, **Contraseña** and **Repetir contraseña**, with **Pulsa para escribir** and a disabled **Registrarse** action. Android displays uppercase field labels, the clear icon on the empty email and a taller button. Both apps retain the original registration header layout.
 
-### Used and pending credits in Coverage
+The iPhone 17 iOS 26.5 walkthrough used the normal app with mock authentication. The focused API 35 check passed using the real Android welcome and registration routes, the auth reducer, shell margins and local signed-out state. The captures use Spanish, light appearance and standard text with the keyboard closed. **Volver** returned directly to Bienvenida on both apps. The walkthroughs entered no credentials and performed no registration. The temporary Android capture harness was removed.
 
-The member comparison through the normal Coverage route shows **Reparto** with **Crédito utilizado**, **Mercado** with **Crédito pendiente**, and **Todavía no tienes reservas.** in the separate reserves card. The pair is `creditos-utilizado-y-pendiente.html`. Each client made one local overview read and no writes.
+### Aligned registration form
 
-La comparación en la ruta normal de Coberturas muestra un crédito de Reparto utilizado, un crédito de Mercado pendiente y la tarjeta aparte de Reservas con su aviso vacío. Cada cliente hizo una lectura local y cero escrituras.
+Registration now matches each platform's sign-in and recovery header. On the iPhone 17 the back row and title start 16 pt higher, at the same positions as the other auth forms. Android uses the shared back row and heading style, labels **Email**, **Contraseña** and **Repetir contraseña**, and the standard primary **Registrarse** button. It measures 53 dp at standard text size, matching the height in Bienvenida. `registro-pulido.png` shows the paired standard state. `registro-android-200.png` shows the full Android form at 200%.
 
-### Matching layout for reserves and exceptions
+The local iPhone 17 iOS 26.5 and Android API 35 walkthroughs verified the empty state, shared password visibility and **Volver** to Bienvenida. iOS reached the button by scrolling at maximum accessibility text size. On compact Android the label fits on one line at 100% and 200%, with all three inputs visible. At standard size, synthetic inputs with mismatched and matching passwords verified the button state, and simulated loading disabled it. The Android touch check verified the eye actions in the visible form after dismissing the keyboard. No registration was sent. Android Debug, lint, 584 unit tests and the connected API 35 suite passed (30 passed, 5 skipped). iOS Debug, SwiftLint on the touched files, `fast-unit` (984 passed, 1 skipped) and `ui-smoke` (4 passed) passed. Both simulators were restored.
 
-**Reservas y excepciones** uses matching green cards for the introduction, member status and the ten-week rule. The rule card distinguishes a proposal that is not ready to review from a reviewable proposal with no pending exceptions. Both cases were compared locally, and `excepciones-sin-propuesta-alineadas.html` shows the unavailable proposal. The notice stayed reachable at iOS AX5 and Android 200%. Android also checked **No hay socios que revisar.** with the empty member list.
+The maintainer accepted the revised registration form and advanced to the duplicate-email case recorded in the review plan.
 
-**Reservas y excepciones** usa tarjetas verdes para la introducción, la situación de los socios y la regla de las diez semanas. La última tarjeta distingue una propuesta que aún no está lista para revisar de una que sí está lista y no tiene excepciones pendientes. Se compararon ambos casos y el aviso siguió accesible con letra ampliada. Android también comprobó **No hay socios que revisar.** con la lista vacía.
+### Duplicate email registration feedback
 
-### Matching read-only notice and outlined member actions
+In `registro-email-en-uso.png`, a synthetic registration with the same email is rejected on both apps. The iPhone 17 shows **Este email ya está en uso** below the email and retains both masked password inputs. The compact Android emulator shows **No se pudo iniciar sesión ahora mismo** beneath the email and clears both password inputs when starting the attempt. Both keep the entered email, disable **Registrarse** in the captured state and return to Bienvenida with **Volver**.
 
-In **Solo consulta**, the notice appears below the introduction in the first card. Both apps center **Aplicar estado** and **Registrar baja** with equal widths and a soft outline when disabled. The neutral disabled fill was compared in light and dark appearance. The local pairs are `reservas-solo-consulta-alineada.html` and `reservas-botones-grises.html`. The presentation uses the existing permissions and action availability.
+The iPhone 17 iOS 26.5 walkthrough used the built-in mock provider and its duplicate-email response. The focused Android API 35 check passed with the real provider adapter, session actions and registration route. A fake gateway returned an email-collision exception wrapped in `ExecutionException`, as in the rejected task path. Before the correction, the Android registration adapter mapped the wrapper to an unknown failure, which the form displayed under Email. A control test passing the same underlying collision directly displayed **Este email ya está en uso**. The walkthroughs ran offline with synthetic inputs and created no account or email. The temporary Android capture harness was removed.
 
-En **Solo consulta**, el aviso aparece debajo de la introducción en la primera tarjeta. **Aplicar estado** y **Registrar baja** se centran con el mismo ancho y un borde suave cuando están deshabilitados. Se comparó el relleno neutro en claro y oscuro. La disponibilidad de cada acción depende de los permisos existentes.
+### Matched duplicate email feedback
 
-### Shared publication notice and reserve entry dates
+Android sign-up now unwraps failed Play Services tasks with the existing sign-in rule before classifying the underlying Firebase error. The recognized duplicate uses the existing **Este email ya está en uso** message beneath **Email**. `registro-email-en-uso-pulido.png` compares the corrected Android screen with the iOS reference from the same synthetic case.
 
-`reservas-publicacion-fechas.html` shows **Cambio en la rotación pendiente de publicación** and **En reserva desde 4 sept 2027, 13:06** for both active reserves in the shared fixture. iOS uses the Coverage date formatter in Madrid time and groups the date with the reserve type and status. An alternate iOS case confirmed that an inactive reserve has no entry date.
+The focused API 35 walkthrough reproduced the wrapped collision through the real Android adapter, session actions and registration form with an offline gateway. It verified the exact message and return to Bienvenida. The adapter regression uses a failed Play Services task and confirms that a duplicate stays distinct from a genuinely unknown error. The task fails before an account mutation, verification email or sign-out. Android Debug, lint, 584 unit tests and the connected API 35 suite passed (31 passed, 5 skipped). [Adapter regression](../../../android/Reguerta/app/src/androidTest/java/com/reguerta/user/data/access/FirebaseAuthTaskFailureTest.kt).
 
-`reservas-publicacion-fechas.html` muestra **Cambio en la rotación pendiente de publicación** y **En reserva desde 4 sept 2027, 13:06** en las dos reservas activas del ejemplo. iOS usa el formato de Coberturas con hora de Madrid y agrupa la fecha con el tipo y el estado de la reserva. El caso alternativo comprobó que la reserva inactiva se muestra sin fecha de entrada.
+The maintainer accepted the matched duplicate email feedback and advanced to the next access state.
 
-### Matching recorded departure and credit rows
+### Verification notice after registration
 
-`baja-compensaciones-filas.html` shows **Baja permanente registrada** immediately below the member's name and separate rows for pending, used and cancelled credits with trailing values. The recorded fixture shows 0, 0, 1 for Delivery and 0, 0, 0 for Market. The Android comparison checked wrapping and all six values at standard and 200% text against the matching iOS display.
+In `verificacion-registro.png`, both apps remain on **Regístrate** after the same synthetic sign-up reaches the unverified state. iOS clears all three fields and shows a bottom banner with **Cuenta creada. Verifica el email que te hemos enviado y después inicia sesión.**. The cleared fields show validation errors after submission, and those errors remain after the red-accent banner closes at about eight seconds. Android retains the email, clears both passwords and puts **Verifica tu email antes de iniciar sesión. Te hemos enviado un enlace de verificación** beneath **Email** as an inline field error.
 
-`baja-compensaciones-filas.html` muestra **Baja permanente registrada** debajo del nombre y las cifras de compensaciones pendientes, utilizadas y anuladas al final de sus filas. El ejemplo tiene 0, 0 y 1 en Reparto y 0, 0 y 0 en Mercado. En Android se comprobó que las seis cifras seguían alineadas y las etiquetas legibles con letra normal y al 200%, junto a la referencia de iOS.
+The iPhone 17 iOS 26.5 walkthrough used the built-in mock provider and verified the temporary banner and empty form after dismissal. The focused API 35 check passed with the real Android adapter, auth actions and registration form. Its local gateway recorded the simulated account creation, verification request and sign-out once each in that order. On Android, **Volver** returned to Bienvenida and cleared the email draft. The phone and emulator used synthetic inputs, with no external account or email. The temporary Android capture harness was removed.
 
-### Matching native views / Vistas nativas
+### Shared registration verification dialog
 
-- iOS [member credits and reserves](../../../ios/Reguerta/Reguerta/Presentation/ShiftCoverage/CoverageAccountingSection.swift), [administration screen](../../../ios/Reguerta/Reguerta/Presentation/ShiftCoverage/CoverageAdministrationView.swift) and [member row](../../../ios/Reguerta/Reguerta/Presentation/ShiftCoverage/CoverageAdministrativeMemberRow.swift).
-- Android [member credits and reserves](../../../android/Reguerta/app/src/main/java/com/reguerta/user/presentation/shiftcoverage/CoverageScreen.kt) and [administration screen and member row](../../../android/Reguerta/app/src/main/java/com/reguerta/user/presentation/shiftcoverage/CoverageAdministrationScreen.kt).
+The accepted registration outcome now uses the shared Regüerta informational dialog on both apps. The Spanish title is **Cuenta creada**, the message is **Verifica el email que te hemos enviado y después inicia sesión.**, and the action is **Aceptar**. The notice belongs to the active registration visit and follows confirmed verification sending and sign-out. The paired capture is `verificacion-registro-dialogo.png`.
+
+The iOS mock registration clears the fields and resets their local validation and password visibility. **Aceptar** returns to the neutral empty form. The simulator accessibility snapshot exposed the modal without the underlying controls. The message and action were readable at maximum accessibility text size. `verificacion-registro-formulario-ios.png` records the form after dismissal. Android keeps the entered address as a neutral field and empties both password inputs. The API 35 offline walkthrough used the production adapter with a fake gateway and checked the shared dialog and clean form at standard and 200% text sizes. **Aceptar** and system Back dismissed only the dialog. **Volver** in the form returned to Bienvenida. Both walkthroughs used synthetic registrations and local verification outcomes.
+
+Android Debug, lint, and 586 unit tests passed. The connected API 35 suite passed on repeat (31 passed, 5 skipped). The initial connected run timed out in the existing Coverage administration acceptance check and the same suite passed on repeat. iOS Debug, focused SwiftLint, `fast-unit` (987 passed, 1 skipped) and `ui-smoke` (4 passed) passed. The iOS tests covered waiting for cleanup, leaving and reentering during an outstanding signup, and the verification-pending outcome. Both devices were restored.
+
+The maintainer accepted the shared registration dialog and moved on to the recovery request confirmation.
+
+### Password recovery request confirmation
+
+In `recuperar-confirmacion.png`, both apps use the shared Regüerta information dialog with **Se ha enviado el correo de restablecimiento de la contraseña con éxito. Revisa tu correo.** and **Aceptar**. The iPhone 17 title is **Restablecer contraseña** and the Android title is **Recuperar contraseña**. iOS keeps the entered address visible behind the dialog. Android clears the address on success and the interacted field repaints in red through its local validation even with no adapter error. Both return to Bienvenida with **Aceptar**.
+
+The iPhone 17 iOS 26.5 walkthrough used the built-in mock provider and the normal Bienvenida, sign-in and recovery routes. The focused API 35 check passed using the real Android recovery view, auth actions and adapter with one simulated reset request. Both ran with a synthetic email, light appearance and standard text, with the keyboard closed in the captures. The Android harness was removed and the two simulators were restored. The capture demonstrates the local confirmation UI.
+
+The maintainer moved on from the recovery confirmation to the optional update notice specified in the startup review.
+
+#### Password recovery after a network failure
+
+`recuperar-contrasena-fallo-red.html` compares the password recovery form after an isolated provider reports a network failure for the same synthetic email. Both apps show **Revisa tu conexión e inténtalo de nuevo**. The iOS global feedback card temporarily covers **Enviar email**. Android renders the message beneath the email field and applies the field's red validation style. Both retain the typed email and make retry available after the failed request.
+
+The focused iPhone 17 with iOS 26.5 walkthrough and Android API 35 connected check each made one local recovery attempt and sent no email. The Android host used the production authentication actions, reducer and screens with a local provider. Both temporary captures used Spanish, light appearance and standard text size. Application source was restored after capture.
+
+After the review, both platforms use the Regüerta error dialog **No se pudo enviar el email**, with **Revisa tu conexión e inténtalo de nuevo** and **Aceptar**. Dismissing it preserves the email and makes **Enviar email** available without another request. A network response from an earlier recovery visit cannot show the dialog in a new visit. The validation copy for an invalid address continues to belong to the email field.
+
+`recuperar-contrasena-dialogo-fallo-red.html` shows the revised presentation. The native walkthroughs each issued one local request and recorded zero email sends. **Aceptar** returned to the populated form in both apps. The same result was verified with Android system Back and with iOS at the largest accessibility text size. The recovery failure appeared once, and the email field kept its neutral validation style.
+
+Android passed 664 unit tests, `lintDebug`, and 33 connected tests with five skipped by their run conditions. Its focused regressions cover a late failure after reopening the same email, manual retry and the existing inline invalid-email error.
+
+On iPhone 17 with iOS 26.5, `fast-unit` passed 1,047 tests with one skipped and `ui-smoke` passed all four tests. The recovery ownership tests cover a current network failure, dismissal without clearing the draft, and stale network and invalid-email results after leaving the form.
+
+### Optional update at startup
+
+In `arranque-actualizacion-opcional.png`, both apps show **Actualización disponible**, **Hay una versión más reciente de la app para una experiencia más segura y estable.**, **Más tarde**, and **Actualizar ahora**. At standard text size, iOS puts the actions on one row and wraps **Actualizar ahora** over two lines. Its dimming leaves a visible margin around the startup view. Android dims the full screen and stacks the actions at equal width on the compact API 35 device. **Más tarde** took each signed-out app to Bienvenida.
+
+The iPhone 17 iOS 26.5 capture used the normal startup route and resolver with a temporary local optional policy in the mock-auth configuration. The source was restored byte for byte and the normal Debug app restored. The offline Android API 35 focused check passed using the real startup components and decision resolvers with a local optional policy and signed-out route state. The Android harness and both device environments were restored. The walkthroughs did not open a store or update an app.
+
+### Aligned optional update dialog
+
+In `arranque-actualizacion-opcional-pulida.png`, the iOS startup dimming reaches the top and bottom areas and both lateral edges. The pixel samples at all four edges match the dimmed interior (RGB 204/206/192). Both apps use **Actualizar** at the established update action, including the required update that shares that label. The iOS horizontal actions fit on one line each at standard text size. At maximum accessibility text size the card stayed in the safe area and scrolling reached both actions. A local optional policy verified that **Más tarde** continued to Bienvenida. iOS Debug, focused SwiftLint, `fast-unit` (987 passed, 1 skipped) and `ui-smoke` (4 passed) passed. The mock policy was removed from the source and build after capture.
+
+The compact Android API 35 dialog uses the shared equal-width row at standard size. The actions are each 58 dp tall and equal in width within one pixel. At 200%, `arranque-actualizacion-opcional-android-200.png` shows the two accessible actions stacked. The shared policy stacks them from 130%. The long message scrolls within the dialog at enlarged sizes, keeping both actions available. **Más tarde** continued to Bienvenida at both tested Android sizes. Android Debug, lint, 586 unit tests, and the connected API 35 suite passed (31 passed, 5 skipped).
+
+The maintainer accepted the revised optional update notice and advanced to the mandatory case.
+
+### Mandatory update at startup
+
+In `arranque-actualizacion-obligatoria.png`, both apps show **Actualización obligatoria**, the same explanatory message and a single red **Actualizar** action. The dimmed background covers the screen on both. Tapping the backdrop keeps the mandatory notice open and Bienvenida inaccessible in the simulated policy. Android system Back also leaves the notice in place.
+
+The iPhone 17 iOS 26.5 capture used the normal startup resolver with a temporary local mandatory policy in the mock-auth configuration. The source and canonical Debug build were restored. The focused Android API 35 check passed using the real startup components and decision resolvers with a local mandatory policy. Both simulators were restored. The walkthroughs did not open a store or update an app.
+
+The maintainer accepted the mandatory update notice and advanced to the unavailable version check.
+
+### Unavailable version check at startup
+
+In `version-no-disponible.png`, both apps show **Comprobación de versión no disponible**, **Continuar** and **Reintentar**. iOS uses the green information style and places the actions in a row. Its explanation says the version check is pending if the member continues. Android uses the red error style and stacks the actions. Its explanation refers to the version policy and asks the member to continue explicitly.
+
+The iPhone 17 iOS 26.5 walkthrough used the canonical Debug app and the built-in mock authentication repository configuration. Startup found no local version policy. The focused Android API 35 check passed using the real startup components and decision resolver with a local repository returning a missing-policy error. **Reintentar** returned to the same notice and **Continuar** opened Bienvenida in both apps. The walkthroughs ran locally, and both simulators were restored.
+
+### Aligned unavailable version check dialog
+
+In `version-no-disponible-pulida.png`, both apps show the original iOS explanation in Spanish with the same title and actions. The English resources also match. The iPhone 17 iOS 26.5 capture shows the shared error style with a red exclamation icon and red **Reintentar**. The backdrop still covers the full screen and **Continuar** has a secondary outline.
+
+On the compact Android API 35 emulator, the actions share one row at standard font scale and have the same width within one pixel. Android uses the existing 130% threshold for stacking. At 200%, `version-no-disponible-android-200.png` shows both actions stacked and visible while the message scrolls above them. In the local missing-policy walkthroughs, **Reintentar** showed the same notice again and **Continuar** opened Bienvenida on iOS and at both tested Android text sizes.
+
+iOS Debug and focused SwiftLint passed. The iPhone 17 iOS 26.5 `fast-unit` suite passed 987 tests with one skipped and `ui-smoke` passed four tests. Android Debug, lint, 586 unit tests, both focused walkthroughs and the API 35 connected suite passed (31 passed, 5 skipped).
+
+The maintainer accepted the revised unavailable version check and advanced to the timeout case.
+
+### Version check timeout at startup
+
+In `version-tiempo-agotado.png`, iOS shows **La comprobación tardó demasiado** with a green information icon and the actions in a row. Android shows **La comprobación de versión ha agotado el tiempo** with a red error icon and stacks the actions in the compact viewport. Both show **Continuar** and **Reintentar**. The iOS explanation refers to validating the app version. The Android explanation refers to confirming the version policy before continuing.
+
+The iPhone 17 iOS 26.5 walkthrough and the focused Android API 35 check passed using the normal startup decision path, the 2.5-second limit and a delayed local version policy. **Reintentar** started a new attempt that reached the same notice. **Continuar** opened Bienvenida in the signed-out scenario on both apps. The comparison used offline fixtures, and the product source and simulators were restored.
+
+### Aligned version check timeout dialog
+
+In `version-tiempo-agotado-pulida.png`, both apps use the original iOS title **La comprobación tardó demasiado** and its explanation. The English resources match as well. iOS uses the existing red error icon and primary action. **Continuar** keeps its outlined treatment and the dimmed backdrop reaches all four edges.
+
+The compact Android API 35 dialog uses the same action layout as the unavailable check. **Continuar** and **Reintentar** share one row at standard size and their widths differ by at most one pixel. At 200%, `version-tiempo-agotado-android-200.png` shows the actions stacked and visible while the message scrolls above them. The shared policy stacks them from 130%. With a delayed local version policy, **Reintentar** ran the check again and **Continuar** opened Bienvenida on iPhone 17 iOS 26.5 and Android API 35.
+
+iOS Debug and focused SwiftLint passed. The iPhone 17 iOS 26.5 `fast-unit` suite passed 987 tests with one skipped and `ui-smoke` passed four tests. Android Debug, lint, 586 unit tests, the focused walkthroughs at 100% and 200%, and the API 35 connected suite passed (31 passed, 5 skipped).
+
+The maintainer accepted the revised timeout dialog and advanced to the rejected sign-in state.
+
+### Rejected sign-in with invalid credentials
+
+In `inicio-sesion-credenciales-incorrectas.png`, both apps remain on **Introduce tus credenciales**. Both show **Email o contraseña incorrectos** inline beneath the red password field, preserve the entered email, dismiss the keyboard, disable **Iniciar sesión** and leave **¿Has olvidado tu contraseña?** visible. The iPhone retains the masked password. Android clears the password and shows **Pulsa para escribir**.
+
+The iPhone 17 iOS 26.5 capture used the bundled mock authentication provider with a synthetic email and a rejected password. The focused Android API 35 check passed using the normal sign-in form and authentication error mapping with a local synthetic rejected task. Editing the iOS password cleared the error and enabled **Iniciar sesión**. Both walkthroughs opened password recovery and returned to sign-in without a second submission. iOS returned to an empty form. Android returned to the form with its email and inline error. Both captures were produced locally.
+
+### Retained sign-in password and retry after editing
+
+In `inicio-sesion-reintento.png`, both apps show **Email o contraseña incorrectos**, retain the entered email and mask the retained password. The walkthroughs also reveal the password before submission and verify that the rejected state masks it. **Iniciar sesión** remains disabled until either credential field changes and both fields pass validation. Case and whitespace changes that leave the normalized email equivalent keep the button disabled.
+
+Android restores the submitted password only for an invalid-credentials result that still belongs to the active form and attempt. The password stays in the form's transient state. Both auth actions reject another submission while the credential error is active. The focused tests exercise the blocked repeat, email or password correction and late rejections after a draft edit or route change.
+
+iOS Debug and focused SwiftLint passed. The iPhone 17 iOS 26.5 `fast-unit` suite passed 989 tests with one skipped and `ui-smoke` passed four tests. Android Debug, lint, 588 unit tests, the focused sign-in walkthrough and the API 35 connected suite passed (31 passed, 5 skipped).
+
+The maintainer accepted the revised credential rejection state and advanced to signing in with an unverified email.
+
+#### Sign-in after a network failure
+
+`inicio-sesion-fallo-red.html` compares **Introduce tus credenciales** when a local connectivity failure rejects a sign-in attempt with synthetic inputs. Both apps show **Revisa tu conexión e inténtalo de nuevo** and retain the email. iOS presents the message in the lower feedback card, which temporarily covers **Iniciar sesión**. The password stays masked and the action remains enabled. Android displays the message in red beneath the email field, clears the password and disables **Iniciar sesión** until the valid password is entered again.
+
+The focused iPhone 17 with iOS 26.5 walkthrough and Android API 35 connected check each recorded one local sign-in request and zero successful authentications. The Android host used the production authentication actions, reducer and screens with a local provider. Both captures use Spanish, light appearance and standard text size. Application source was restored after capture.
+
+Both apps now use the Regüerta error dialog **No se pudo iniciar sesión**, with the message **Revisa tu conexión e inténtalo de nuevo** and one **Aceptar** action. Dismissing it leaves the user on the login form with the email preserved. iOS retains and masks the submitted password. Android keeps the password field empty until the user enters it again. The dialog belongs to the current sign-in form and does not submit another request on dismissal.
+
+`inicio-sesion-dialogo-fallo-red.html` compares the native dialogs. The focused offline walkthroughs used synthetic credentials and checked dismissal with one sign-in attempt and no authentication per run. iOS also verified the full-screen backdrop, accessibility isolation, password masking after a deliberate reveal, and dismissal with the largest accessibility text size. Android verified both **Aceptar** and system Back.
+
+On iPhone 17 with iOS 26.5, `fast-unit` passed 1,048 tests with one skipped, `ui-smoke` passed four tests and focused SwiftLint passed. On Android API 35, `app:testDebugUnitTest` passed 665 tests, `app:lintDebug` passed, and the connected suite passed 33 tests with five skipped. The temporary capture fixtures were removed from the workspace before the canonical checks.
+
+#### Sign-in while a request is pending
+
+`inicio-sesion-en-curso.html` compares **Introduce tus credenciales** while a locally held sign-in request is pending. Both apps show a progress indicator inside the disabled **Iniciando sesión…** button, retain the email, and disable the credential inputs. iOS leaves the password masked in its field. Android clears the field when the submission begins. Both captures show the form with the keyboard closed.
+
+The focused walkthroughs used the normal login flow with one synthetic request on iPhone 17 iOS 26.5 and Android API 35. A second tap produced no additional request, and neither walkthrough authenticated a user. This was a visual check with temporary fixtures. Application source was restored, and full test suites were skipped because the application was unchanged.
+
+#### Sign-in after the request times out
+
+`inicio-sesion-tiempo-espera.html` compares the login form after the application's 30-second authentication deadline. iOS clears both fields, shows their validation text in red and places **Revisa tu conexión e inténtalo de nuevo** in a transient card over **Iniciar sesión**. The blank fields and red validation remain after the card disappears. Android keeps the email and displays **No se pudo iniciar sesión ahora mismo** beneath it in red. Its password is empty and the disabled **Iniciar sesión** button is visible. Entering a valid password enables the button again on Android.
+
+On iPhone 17 iOS 26.5 and Android API 35, a suspended local provider let the production deadline elapse. The final walkthroughs recorded one synthetic request on each platform and no authentication. These checks cover the application deadline. The provider-reported failure is recorded separately in [Sign-in after a network failure](#sign-in-after-a-network-failure). Full suites were skipped for this visual comparison, with no application source change.
+
+Both apps now present the shared Regüerta error dialog **No se pudo iniciar sesión**, with **La solicitud tardó demasiado. Inténtalo de nuevo.** and **Aceptar**. The timeout preserves the current login email, clears the password and leaves neutral fields. **Aceptar** dismisses the notice without starting another request. A manual retry requires a valid password and completed cleanup of the timed-out request. A timeout from an abandoned visit cannot replace the later login draft or show a dialog there.
+
+`inicio-sesion-dialogo-tiempo-espera.html` compares the native result at the default 30-second deadline. In the offline walkthroughs, **Aceptar** retained the email and left the password blank without automatic submission. Android exercised a deliberate local retry. iOS verified the full-screen backdrop, readable text and action at the largest accessibility text size, and neutral fields after dismissal. Neither platform authenticated a user.
+
+On iPhone 17 with iOS 26.5, `fast-unit` passed 1,049 tests with one skipped, `ui-smoke` passed four tests and focused SwiftLint passed. On Android API 35, `app:testDebugUnitTest` passed 666 tests, `app:lintDebug` passed, and the connected suite passed 33 tests with five skipped. Both unit suites cover late cleanup and preservation of a later login draft. Capture fixtures were removed before the canonical checks.
+
+### Unverified email at sign-in
+
+In `inicio-sesion-email-no-verificado.png`, both apps remain on **Introduce tus credenciales** after the simulated verification resend. The iPhone empties both fields, leaving the live validation errors visible. Its bottom banner reads **Hemos reenviado el email de verificación. Verifica tu dirección y vuelve a iniciar sesión.** and overlaps the disabled **Iniciar sesión** button. The X dismisses the banner and leaves the form open.
+
+Android preserves the email, clears the password and shows **Verifica tu email antes de iniciar sesión. Te hemos enviado un enlace de verificación** under the email field in red. **Iniciar sesión** is disabled. Password recovery remains available in both apps.
+
+The iPhone 17 iOS 26.5 capture used a temporary local mock sign-in response for a confirmed resend and sign-out. The focused Android API 35 check passed using the normal sign-in provider with an offline test gateway. It observed one sign-in, one reload of an unverified user, one simulated resend and one sign-out, with no token refresh or entry to the authenticated area. No email was sent. The source and simulator environments were restored.
+
+### Shared sign-in verification dialog
+
+In `inicio-sesion-email-no-verificado-dialogo.png`, both apps use the Regüerta informational dialog titled **Verifica tu email**, with the original iOS explanation **Hemos reenviado el email de verificación. Verifica tu dirección y vuelve a iniciar sesión.** and one **Aceptar** action. The English resources also match. The iOS backdrop covers the full screen and accessibility focus excludes the background.
+
+After **Aceptar**, `inicio-sesion-email-no-verificado-despues.png` shows the original email, an empty password, no validation error styling and a disabled **Iniciar sesión** button on both platforms. The walkthroughs used a locally simulated confirmed resend. Android recorded one verification send and one sign-out and no further calls on dismissal. The iPhone returned from the dialog to the same login form and a later login visit showed no stale notice.
+
+iOS Debug and focused SwiftLint passed. The iPhone 17 iOS 26.5 `fast-unit` suite passed 992 tests with one skipped and `ui-smoke` passed four tests. Android Debug, lint, 590 unit tests and the focused walkthrough passed. The connected API 35 suite passed on repeat (31 passed, 5 skipped) after an existing Coverage administration test timed out on the first run.
+
+The maintainer accepted the shared verification dialog and advanced to the account without authorized member access.
+
+#### Sign-in when verification cannot be resent
+
+`inicio-sesion-verificacion-no-reenviada.html` compares an unverified account whose automatic verification resend fails. iOS clears both fields, shows their validation text in red and places **Verifica tu email antes de iniciar sesión. Si no te llegó el mensaje, vuelve a intentarlo para reenviarlo.** in a transient card over **Iniciar sesión**. Android retains the email, clears the password and displays **Demasiados intentos. Inténtalo más tarde** in red below the email. Both apps remain on the login form with submission disabled.
+
+On iPhone 17 with iOS 26.5, the native flow used a local signed-in principal that resolved to verification required, a failed resend and a successful sign-out. Android API 35 used the real provider with an offline gateway and a rate-limit error at resend. Each walkthrough recorded one login, one attempted resend and one sign-out, with no email sent or authorized session. Full suites were skipped because this was a visual check. Temporary fixtures were removed.
+
+After the failed resend and confirmed sign-out, both apps now show one Regüerta error dialog, **No se pudo reenviar el email**, with **Tu email aún no está verificado. Revisa tu bandeja de entrada o vuelve a intentarlo más tarde.** and **Aceptar**. Dismissing it leaves the original email, an empty password and neutral fields. The confirmed-resend outcome still uses the **Verifica tu email** dialog. A resend result from an abandoned login visit stays with that visit.
+
+`inicio-sesion-dialogo-verificacion-no-reenviada.html` compares the native result. On iPhone 17 with iOS 26.5 and Android API 35, the offline walkthroughs each observed one sign-in, one attempted resend and one sign-out. Neither walkthrough sent email or entered an authorized session. **Aceptar** kept the email and did not resend. iOS also verified that the backdrop covers the entire screen and **Aceptar** is reachable by scrolling at the largest accessibility text size.
+
+On iPhone 17 with iOS 26.5, `fast-unit` passed 1,051 tests with one skipped, `ui-smoke` passed four tests and focused SwiftLint passed. On Android API 35, `app:testDebugUnitTest` passed 670 tests, `app:lintDebug` passed, and the connected suite passed 33 tests with five skipped. Regression checks cover ownership of the current form, failed or delayed cleanup and the unchanged confirmed-resend outcome. The temporary capture fixtures were removed before the canonical checks.
+
+### Unauthorized email after sign-in
+
+In `email-no-autorizado.png`, both apps show the green information dialog **Email de usuario no autorizado**, the same instruction to contact a Regüerta administrator and one **Cerrar sesión** action. The backdrop dims Inicio across the screen. The compact Android dialog occupies more of the viewport. The Inicio header is visible, with no authorized member content. The iOS accessibility inspection also returned controls behind the dialog.
+
+The iPhone 17 iOS 26.5 walkthrough used the built-in mock authentication provider and an email absent from the local member directory. The focused Android API 35 check passed with the native shell and the real session resolver receiving a synthetic member-not-found response. Tapping the background left the dialog open in both apps. Android system Back also left it open. **Cerrar sesión** returned to Bienvenida on both. Both simulators were restored after offline checks.
+
+The maintainer accepted the unauthorized email notice and advanced to the expired session state.
+
+#### Sign-in when account data cannot be loaded
+
+`inicio-sesion-datos-no-cargados.html` compares a sign-in whose credentials and membership are accepted but whose initial member list fails to load. Both apps show **Tu cuenta se ha validado, pero no se pudieron cargar sus datos. Inténtalo de nuevo.** iOS clears both fields, marks them red and puts the message in a temporary card over the disabled sign-in button. Android retains the email, leaves the password empty and shows the message in red below the email. Both remain on the login screen.
+
+The iPhone 17 iOS 26.5 and Android API 35 walkthroughs identified a linked local member and rejected the first visible-member read. Each used one synthetic sign-in, closed the local session and never entered the authorized app. Full suites were skipped for this visual comparison. Temporary fixtures were removed.
+
+After the review, both apps use the Regüerta error dialog **No se pudo iniciar sesión**, with **Tu cuenta se ha validado, pero no se pudieron cargar sus datos. Inténtalo de nuevo.** and **Aceptar**. The owned login form retains the email, clears the password and displays neutral fields. **Aceptar** only dismisses the notice. The sign-in action can be retried after cleanup completes and a valid password is entered. An earlier failure cannot replace a newer login draft or show a dialog there.
+
+`inicio-sesion-dialogo-datos-no-cargados.html` compares the native result. On iPhone 17 with iOS 26.5 and Android API 35, the offline walkthroughs each accepted one synthetic login and rejected the initial visible-member read. **Aceptar** retained the email, left the password blank and did not add another sign-in. Both remained signed out. iOS also verified the full-screen backdrop and **Aceptar** at the largest accessibility text size.
+
+On iPhone 17 with iOS 26.5, `fast-unit` passed 1,053 tests with one skipped, `ui-smoke` passed four tests and focused SwiftLint passed. On Android API 35, `app:testDebugUnitTest` passed 671 tests, `app:lintDebug` passed, and the connected suite passed 33 tests with five skipped. The regression checks cover retained form ownership, held cleanup, and a failure after leaving or reopening a login. The temporary capture fixtures were removed before the canonical checks.
+
+### Expired session notice
+
+In `sesion-caducada.png`, both apps show the red **Sesión caducada** dialog over Bienvenida with the same explanation and one **Iniciar sesión otra vez** action. The backdrop covers the full screen. The compact Android card occupies more of the viewport. The iOS accessibility inspection returned Bienvenida controls behind the dialog.
+
+The iPhone 17 iOS 26.5 walkthrough authorized a local member and simulated expiry in the normal foreground refresh of the same process. The focused Android API 35 check passed using the native shell and production authorization and refresh paths with an offline gateway. It advanced the injected clock past the 15-second minimum before foregrounding and used a local missing-user response on reload. Both apps opened the empty sign-in form with **Iniciar sesión otra vez**. Android kept the notice open on background tap and system Back. The iOS source assigns the same sign-in action to dismissal. The iOS walkthrough verified the button. The offline fixtures and both simulators were restored.
+
+### Shorter expired session action
+
+In `sesion-caducada-pulida.png`, the existing **Sesión caducada** dialog uses **Iniciar sesión** on both apps. The matching English label is **Sign in**. Debug builds and focused local expiry walkthroughs on iPhone 17 iOS 26.5 and Android API 35 verified the revised label and the return to the empty sign-in form. The copy-only change used the minimal validation policy.
+
+The maintainer accepted the shorter expired session action and moved to the editable weekly catalog.
+
+### Editable weekly order catalog
+
+At 10:00 Madrid time on Friday 10 September 2027, Marta's **Mi pedido** action shows **Hacer pedido**. In `mi-pedido-abierto.png`, both apps open **Lista de productos** with an empty cart and the same two local Huerta Norte products. **Lechugas** costs **1,50 € / ud.** with 12 available. **Tomates** costs **2,00 € / ud.** in a 1 kg box. Both cards have **Añadir**, a basket placeholder and the packaging information.
+
+The iPhone shows both complete cards at standard text size. The compact Android viewport shows taller cards and the floating search bar over the bottom of the second card at the initial scroll position. `mi-pedido-abierto-android-desplazado.png` shows the tomato price after scrolling. The stock count is green on iOS and orange on Android.
+
+The iPhone 17 iOS 26.5 walkthrough used the production route with a local catalog in mock authentication. The focused Android API 35 check passed using the normal Home and order components with a local empty week-36 lookup. Adding and removing one lettuce restored the empty cart on both apps. The walkthroughs also verified the return to Inicio. Both simulators were restored. No order was submitted.
+
+### Compact Android weekly catalog cards
+
+In `mi-pedido-abierto-pulido.png`, the compact Android fixture shows both complete product cards above the search bar. The Android cards measure 171 dp rather than the previous 203 dp with the smaller catalog thumbnail and closer spacing. The Huerta Norte strip shares the cards' 16 dp inset on both sides. Its opaque theme surface keeps the producer title readable as the strip pins above the scrolling cards.
+
+Android now shows **Quedan: 12 uds.** in the primary green used by iOS. The warning color applies to positive stock below 10. Zero uses the error color. At 200% text size the list scrolls to the tomato price, the producer header stays pinned and the quantity controls remain usable. The focused API 35 walkthrough added and removed a lettuce at both text sizes and retained the empty cart.
+
+Android Debug, lint, 590 unit tests and the connected API 35 suite passed (31 passed, 5 skipped). The local harness was removed and the emulator and original APK were restored. The preceding iOS capture provides the visual reference.
+
+The maintainer accepted the compact Android catalog and advanced to the editable cart.
+
+### Editable weekly order cart
+
+In `mi-pedido-carrito.png`, both apps open **Mi carrito** from the editable weekly catalog for the Huerta Norte fixture at 10:00 Madrid time on Friday 10 September 2027. The toolbar badge shows three units. One lettuce at **1,50 € / ud.** and two boxes of tomatoes at **2,00 € / ud.** produce **Total: 5,50 €**. Both product cards show the unit price and quantity controls. The single unit uses a trash icon and the two units use a minus icon. Each card also has a plus icon. Both cards are fully visible. The Android cards and quantity controls occupy more vertical space in the captured viewport. The enabled **Finalizar pedido** action is at the bottom in both apps.
+
+The Debug walkthrough on iPhone 17 with iOS 26.5 and the focused Android API 35 instrumented check used local fixtures. Both verified that tapping the cart icon again returned to the catalog with the three units still selected. The units were then removed and both environments restored. No order was submitted.
+
+### Compact Android weekly cart
+
+In `mi-pedido-carrito-pulido.png`, the Android sample cards measure 140 dp, 18 dp less per card than before. The thumbnails now use 56 dp and the cards have less internal spacing. The quantity buttons draw 38 dp backgrounds and retain 48 × 48 dp touch targets. **Finalizar pedido** uses the primary button shared with **Añadir producto**, including its adaptive height and Cabin Sketch typography. The loading indicator takes the button's current foreground color.
+
+Both local API 35 walkthroughs passed at standard and 200% text size. Each checked the total, pressed the quantity controls outside their painted background and verified that closing the cart preserved the selection. The walkthroughs stopped before placing an order. The iPhone image uses the previous reference capture.
+
+Debug assembled successfully. Lint and all 590 unit tests passed. The connected API 35 suite passed with 31 tests and five skipped. The temporary capture harness was removed and the emulator and its previous APK were restored.
+
+`mi-pedido-carrito-controles.png` shows the follow-up on Android. The visible gap between the quantity buttons is now 10 dp, down from 18 dp. Their 48 × 48 dp touch targets sit next to each other without overlap. At standard and 200% text size, the focused API 35 walkthrough tapped both sides of the shared edge and verified that each action changed the quantity in the expected direction. Debug assembly, lint, 590 unit tests and 31 connected tests passed again. The connected suite skipped five tests.
+
+### Centered product images in the weekly cart
+
+In `mi-pedido-carrito-imagen-vertical.png`, each product image sits on the left, centered vertically against the name, price and quantity on the right. The images increased from 72 to 80 pt on iOS and from 56 to 64 dp on Android. The quantity label can wrap above the two controls when the available width requires it. The catalog retains its existing image size.
+
+The paired local case shows one lettuce and two boxes of tomatoes, a **5,50 €** total and the enabled **Finalizar pedido** action. On iOS, the checkout footer takes its measured height so the scrollable list ends above the button at enlarged text sizes. The normal-size checkout button kept its previous position.
+
+On Android API 35, both full cards fit at standard and 200% text size. The images align with the vertical centers of the cards within half a pixel. Both focused walkthroughs operated the 48 dp targets and confirmed the expected total. Debug assembly, lint, 590 unit tests and 31 connected tests passed, with five tests skipped by the connected suite. The temporary capture harness was removed and the emulator and prior APK were restored. The walkthroughs stopped before placing an order.
+
+On iPhone 17 with iOS 26.5, the images align with the right column centers within 0.2 pt at standard text size. At maximum Dynamic Type, the second item's quantity label wraps above its buttons. After scrolling, the 44 pt controls clear the checkout button by 24 pt. Decreasing and increasing the quantity changed the total from 5,50 € to 3,50 € and back. Checkout was left untouched.
+
+The iOS Debug build and focused SwiftLint passed. The iOS `fast-unit` lane passed 992 tests with one skipped. The `ui-smoke` lane passed all four tests. The local fixture was removed, the canonical Debug app was restored and the simulator was shut down.
+
+The maintainer accepted the vertically centered cart images and advanced to the checkout result.
+
+### Weekly order checkout success
+
+`pedido-confirmado.png` shows the result of tapping **Finalizar pedido** with the same week-36 cart on both apps. The valid order is saved before the success dialog appears. Both apps show **Pedido realizado con éxito**, **Todo correcto. Total: 5,50 €. Tu pedido se ha guardado.** and the single action **Aceptar**. The green information icon and confirmed order summary are visible in both captures. On the compact Android emulator, the dialog takes up more of the screen and its heading wraps onto two lines. The dimmed background is darker than on iOS.
+
+Tapping **Aceptar** returns to Inicio, which shows **Hecho** and **Ver/modificar pedido**. The iPhone 17 with iOS 26.5 exercised normal checkout against an in-memory order repository. The Android API 35 walkthrough passed using the normal checkout batch and read-back against an isolated localhost Firestore emulator. Local inspection verified one confirmed week-36 order and two lines with the expected quantities and a 5,50 € total. No live order service was used.
+
+The temporary fixtures were removed, both Debug apps were restored and the localhost emulator was shut down. Validation focused on the native checkout walkthroughs for this visual review.
+
+The maintainer accepted the checkout result and advanced to the current order summary.
+
+### Confirmed weekly order reopened from Home
+
+In `resumen-pedido-confirmado.png`, both apps open the same week-36 order from **Inicio → Mi pedido → Ver/modificar pedido**. The screen offers **Editar pedido** and shows the Sunday modification note. **Huerta Norte** is **Pendiente**. The rows show one unit of **Lechugas** for **1,50 €** and two boxes of **Tomates** for **4,00 €**. The producer subtotal and the fixed total bar both show **5,50 €**.
+
+iOS shows **Mi pedido** in the header and a pale producer card with an outline. Android shows the back arrow on its own, a taller edit button and a green producer card. Both captures show the complete order without the success dialog.
+
+The iPhone 17 with iOS 26.5 reproduced checkout and reopening against the in-memory order repository. The Android API 35 walkthrough passed against an isolated localhost Firestore emulator and verified that the two lines still belonged to the same single local order after reopening. Both walkthroughs ended without editing the saved sample order. Validation focused on the native walkthroughs for this visual review.
+
+### Editable weekly order header and card
+
+`resumen-pedido-pulido.png` shows **Mi pedido** under the back button and **Pedido modificable hasta el domingo a las 23:59** directly below the title on both apps. The trailing pencil uses the accessible label **Editar pedido**. The producer card uses the same secondary green surface on both platforms and omits the producer status from the editable summary. The order cutoff remains the existing Madrid schedule.
+
+Tapping the pencil returns to the catalog and restores the cart action with three selected units. The Android checkout documents, including their update times, matched before and after the edit action in the isolated local emulator. The focused checks on iPhone 17 with iOS 26.5 and Android API 35 verified the complete deadline at standard and enlarged text sizes. With Android text at 200%, some quantities and prices wrap within the existing table columns.
+
+The Android focused checks also verified that renewing the same member's session while the summary is open keeps the title and pencil functional. Debug assembly, lint, 589 unit tests and 31 connected API 35 tests passed on the final source. The connected suite skipped five tests. A coverage test had timed out on the earlier run and passed in the final suite. The capture harness and local Firestore listener were removed, and the previous emulator APK and settings were restored.
+
+On iOS, Debug and strict SwiftLint passed. The `fast-unit` lane passed 992 tests with one skipped, including the updated assertion for the exact Spanish deadline. The `ui-smoke` lane passed all four tests. The local fixture was removed, the previous Debug app was restored and the simulator shut down.
+
+The maintainer accepted the editable order summary and advanced through its pencil action.
+
+### Editing a confirmed weekly order
+
+`editar-pedido.png` shows **Lista de productos** at standard text size after tapping the pencil on the week-36 confirmed order. Both apps keep **Huerta Norte**, one unit of **Lechugas**, two boxes of **Tomates**, an active cart badge of three and the search field. The cards use a trash icon and plus for the single unit, and minus and plus for the two units. The Android quantity buttons are visually larger in the paired viewport. Both cards display the tomato description and packaging separately, which repeat the same text in this sample.
+
+The iPhone 17 with iOS 26.5 capture reuses the already verified standard-size snapshot from the editable summary walkthrough. The new Android API 35 walkthrough opened the same catalog and checked the unchanged 5,50 € cart. The visible Android footer still reads **Finalizar pedido** and is disabled in this state. The iOS source uses **Guardar cambios** with the corresponding disabled condition. No quantities were changed and the Android localhost order documents and update times matched before and after the edit action. This read-only comparison used the focused visual checks.
+
+### Catalog descriptions and packaging format
+
+The weekly catalog puts the product description directly under the name, followed by one text element for the container and measure. The container count and configured plural appear when the count exceeds one. A singular name is used when the plural is missing. The measure retains its own quantity, even when it is one, with locale-correct decimals. The catalog displays a description that repeats the packaging line only once after ignoring whitespace and case differences. The active order summary uses the same product formatter.
+
+The paired sample `editar-pedido-formato.png` shows **Lechuga de temporada** above **1 Pieza** and **Tomates maduros** above **2 Cajas 1 kg**. The quantity controls keep the one- and two-unit selections in the catalog.
+
+On Android the visible quantity buttons now measure 38 dp instead of 48 dp. Their 48 × 48 dp touch areas remain separate, and the image has its own space beside them. Focused API 35 checks verified the text order, complete packaging lines and quantity taps at standard and 200% text size. The second enlarged card was checked after scrolling. The taps restored the same quantities and 5,50 € total. The local checkout documents and update times matched before and after the exercise.
+
+Android Debug, lint, 589 unit tests and 31 connected API 35 tests passed. The connected suite skipped five tests. The local harness and Firestore listener were removed, and the previous emulator APK and settings were restored.
+
+On iPhone 17 with iOS 26.5, the native test opened the confirmed order and reopened its catalog through the pencil. Both packaging values appeared exactly once below the corresponding descriptions. The complete tomato format remained on one line after scrolling at the maximum Dynamic Type size. Debug, strict SwiftLint and 993 `fast-unit` tests passed, with one skipped.
+
+The iOS `ui-smoke` lane passed all four tests. The local fixture was removed, the canonical Debug app was restored and the simulator shut down.
+
+The maintainer accepted the catalog format and advanced to the cart with unsaved edits.
+
+### Weekly order cart with unsaved edits
+
+`carrito-pedido-editado.png` shows **Mi carrito** after increasing **Lechugas** from one to two units in a confirmed week-36 order. **Tomates** stays at two units. Both carts show four units, two minus/plus pairs, unit prices and a new total of **7,00 €**. The enabled button says **Guardar cambios** on iOS and **Finalizar pedido** on Android.
+
+Both local walkthroughs opened the cart at **5,50 €** with the action disabled, added the one unit and then restored the original quantity. The action became disabled again at **5,50 €**. The iPhone 17 with iOS 26.5 used the in-memory order repository. The focused Android API 35 check passed against an isolated localhost Firestore emulator and verified that the confirmed order and both lines, including update times, were identical before and after the edit. The visual review stopped before saving the edit.
+
+The maintainer accepted the edited cart and advanced to the result of saving the change.
+
+### Weekly order update saved
+
+`pedido-actualizado.png` shows the confirmation after saving the week-36 quantity change locally. Both apps reuse **Pedido realizado con éxito** and show **Todo correcto. Total: 7,00 €. Tu pedido se ha guardado.** with a single **Aceptar** action. The updated summary is already visible behind the dialog. After accepting and reopening from Inicio, both summaries show two units of **Lechugas** for **3,00 €**, two of **Tomates** for **4,00 €**, and **7,00 €** overall.
+
+The iPhone 17 with iOS 26.5 used the in-memory order repository and verified reopening the overwritten local confirmed snapshot. The focused Android API 35 check passed with the real checkout code against an isolated localhost Firestore emulator. Local inspection verified one order with the same order ID, original creation time and the same two line IDs after saving. No live order service was used. This visual review used focused native walkthroughs.
+
+The maintainer accepted the save confirmation and advanced to the rejected update state.
+
+### Weekly order update rejected
+
+`error-guardado-pedido.png` shows **No se pudo guardar el pedido** with the same message and red **Aceptar** action on both apps. The edited cart remains behind the dialog with two units of each product and a **7,00 €** total. Pressing **Aceptar** returns to the same draft with the save action enabled, without starting another attempt.
+
+The iPhone 17 with iOS 26.5 used an in-memory fixture that accepted the initial W36 order and returned a failure before recording the edit. The Android API 35 walkthrough passed using the normal checkout code with a localhost Firestore rule that rejected the update batch. Its original 5,50 € order, two lines and update times matched before and after the rejection. These focused native checks exercised a definite local rejection before writing. The apps can also use this notice when a read-back fails after a write, which this walkthrough did not exercise.
+
+The maintainer accepted the rejection dialog and advanced to the eco-basket pickup choice.
+
+### Eco-basket pickup choice in the cart
+
+`ecocesta-carrito.png` shows the **Opción de ecocesta** selector with **No recoger** selected in both apps. The same local cart had one eco-basket for **15,00 €**. Both apps selected **Recoger** by default. Switching to **No recoger** kept the quantity and total, and the selection persisted when the cart was closed and reopened.
+
+The focused native walkthrough used an iPhone 17 with iOS 26.5 and Android API 35 at 360 dp, with a local catalog sample. Android truncates the selected **No recoger** label to **No reco…** at that width, while its accessibility label remains complete. The iOS button displays the full label. Both walkthroughs ended before checkout.
+
+### Eco-basket pickup switch in the cart
+
+`ecocesta-interruptor.png` shows **No puedo recoger mi ecocesta** as a single switch in the eco-basket card on both apps. It starts off for a new selection, keeping the usual pickup. Turning it on saves the existing **no pickup** choice for the line. Turning it off restores pickup. The app preserves any previous choice and uses the existing checkout values.
+
+The local W36 walkthrough on iPhone 17 with iOS 26.5 and Android API 35 confirmed that the switch starts off, stays on after closing and reopening the cart, and can be turned back off. Both kept one unit and the **15,00 €** total. Android at 360 dp shows the full label on one line at standard size and wraps it to two lines at 200%. Tapping the label or the switch operates the same control. At the largest iOS accessibility size, scrolling the cart brings all three label lines and the switch into view above the checkout button. The walkthroughs ended before checkout.
+
+The iOS focused SwiftLint, `fast-unit` (993 passed, one skipped) and `ui-smoke` (four passed) checks passed. Android Debug, lint, unit tests (589 passed), connected tests (31 passed, five skipped) and both focused font-size checks passed.
+
+#### Pickup switch label size
+
+The iOS switch label now uses the app's regular 14 pt CabinSketch label style with Dynamic Type scaling. `ecocesta-etiqueta.png` pairs the updated iOS capture with the existing Android capture at 14 sp. The iPhone 17 with iOS 26.5 showed the full label on one line at standard size and all three lines in the initial viewport at the largest accessibility size. The focused Debug build and SwiftLint passed for the typography edit.
+
+The maintainer accepted the revised label size and advanced to the checkout confirmation with pickup declined.
+
+### Eco-basket checkout confirmation without pickup
+
+`ecocesta-confirmada.png` shows **Pedido realizado con éxito** after finalizing one **Ecocesta** from **Huerta Norte** with **No puedo recoger mi ecocesta** turned on. Both apps show **Todo correcto. Total: 15,00 €. No recoges la ecocesta. El pedido se ha guardado.** and **Aceptar**. Android at 360 dp shows a taller dialog with the heading on two lines. On iOS the heading fits on one line.
+
+On both apps, **Aceptar** returns to Inicio. **Ver/modificar pedido** then opens the local order with one Ecocesta and the total of **15,00 €**. The iPhone 17 with iOS 26.5 exercised normal checkout against an in-memory order repository, which recorded one submission with **no_pickup**. The Android API 35 focused test passed against isolated localhost Firestore. A read-back found one confirmed order with one line, quantity 1 and **ecoBasketOptionAtOrder = no_pickup**. Validation focused on these local native walkthroughs for the visual review.
+
+The maintainer accepted the eco-basket checkout confirmation and advanced to the validation for a missing commitment.
+
+### Checkout with a missing eco-basket commitment
+
+`falta-ecocesta.png` shows Marta's local week-36 cart with one unit of **Lechugas** for **1,50 €**. Marta has a weekly eco-basket commitment, and **Ecocesta** is available from **Huerta Norte**. Tapping **Finalizar pedido** shows **Faltan productos de compromiso**, **Necesitas incluir al menos una unidad de: Ecocesta.** and a red **Aceptar** action on both apps. The iOS heading fits on one line. Android at 360 dp shows it on two lines in a taller dialog.
+
+On iPhone 17 with iOS 26.5 and Android API 35, **Aceptar** dismisses the notice and leaves the same one-unit cart with **Finalizar pedido** available. The iOS order repository recorded zero submissions. The focused Android test passed with no invocation of its checkout submission guard. Validation focused on these local native walkthroughs for the visual review.
+
+The maintainer accepted the missing commitment notice and advanced to the catalog with mixed stock.
+
+### Product catalog with sold-out and low-stock items
+
+`stock-mixto.png` shows both Huerta Norte cards in the same week-36 catalog with an empty cart. **Lechugas** costs **1,50 € / ud.** and remains visible with red **Sin stock** on iOS and **Sin Stock** on Android. Its **Añadir** control is disabled on both, with a gray fill on iOS and a pale green fill on Android. **Tomates** costs **2,00 € / ud.** in a 1 kg box and shows amber **Quedan: 4 uds.** with **Añadir** enabled.
+
+The local iPhone 17 with iOS 26.5 and Android API 35 walkthroughs verified that the sold-out item cannot be added. Both apps selected up to four boxes of tomatoes, blocked the next increment, and returned to an empty cart after removal. The Android focused instrumented check passed. The walkthroughs ended before checkout.
+
+#### Disabled add button appearance
+
+`anadir-agotado.png` compares the updated **Añadir** controls in the same Huerta Norte catalog. Android uses a neutral gray surface with muted gray text and icon for the disabled button. iOS adds a 0.75 pt adaptive gray outline inside the disabled button's rounded shape. The green action on **Tomates** provides the enabled reference in both apps.
+
+On iPhone 17 with iOS 26.5 and Android API 35, the controls are visually distinct in light and dark appearance. Tapping the disabled **Lechugas** button leaves the cart empty. Both apps still add and remove **Tomates** with the enabled controls. The iOS Debug build and focused SwiftLint passed. Android Debug, lint, and the focused device check in each appearance passed.
+
+The maintainer accepted the disabled add-button appearance and advanced to catalog search.
+
+### Product search with no matches
+
+`busqueda-sin-resultados.png` shows **Lista de productos** with the software keyboard open and the query **manzanas** in the week-36 Huerta Norte catalog. Both apps show **Ahora mismo no hay productos disponibles para pedir.**, the same text used for a truly empty catalog. iOS presents it in a compact outlined card. Android adds **Recargar** in a lavender card, and the search bar slightly overlaps its lower edge on the 360 dp viewport with the keyboard open.
+
+On iPhone 17 with iOS 26.5 and Android API 35, the X cleared the search and restored **Lechugas** and **Tomates**. Entering **tomates** showed only the matching card, and clearing again restored both. Android's focused device check passed. The local walkthroughs exercised search and clearing without using the reload or checkout actions.
+
+#### Distinguishing an unmatched search from an empty catalog
+
+`busqueda-pulida.png` shows the same **No hay productos que coincidan con tu búsqueda.** text on both apps for **manzanas** with a nonempty local catalog. Both English strings match too. Android uses the app's outlined surface and 16 sp body style, with **Recargar** reserved for the genuinely empty catalog. The Android list scrolls above a separate search footer and the footer sits closer to the software keyboard when it is open.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs verified matching **tomates**, recovering both cards with the X, and the original empty-catalog notice when there are no products to search, even with text in the field. Android also verified **Recargar** invokes refresh for the truly empty catalog. At 360 dp, the full no-results message and the X are visible above the keyboard at standard and 200% text. The bottom of the card is reachable by scrolling at 200%. The regular two-card catalog was checked after closing the keyboard.
+
+iOS Debug, focused SwiftLint, `fast-unit` (993 passed, one skipped) and `ui-smoke` (four passed) passed. Android Debug, lint, unit tests (589 passed), connected tests (31 passed, five skipped), and both focused font-size checks passed.
+
+The maintainer accepted the revised search notice and advanced to the common purchases group in the catalog.
+
+### Common purchases in the product catalog
+
+`compras-reguerta.png` shows the week-36 **Lista de productos** with **Compras Regüerta** and the **Compra común** badge above **Huerta Norte** on both apps. The first group contains **Arroz integral**, **Arroz integral ecológico**, **Bolsa 1 kg** and **3,50 € / ud.** The producer group contains **Lechugas** at **1,50 € / ud.** with **Quedan: 12 uds.** The iOS initial viewport shows both complete cards. At Android 360 dp, scrolling reveals the second card's price and stock.
+
+On iPhone 17 with iOS 26.5 and Android API 35, adding one unit of the common purchase enabled the cart, and removing it restored the empty cart. The Android focused device check passed. The local walkthroughs ended before checkout.
+
+#### Shopping list with a paused producer catalogue
+
+`lista-productos-catalogo-pausado.html` compares **Lista de productos** for the same member in ordering week 36. Both local repositories contain available **Lechugas** and **Tomates**. The **Huerta Norte** producer is active with its catalogue enabled, and the active **Riscos Altos** producer has **Modo no disponible** on. Both apps show only **Huerta Norte** and its **Lechugas**, priced at **1,50 € / ud.** with **12 uds.** available and **Añadir** enabled. The paused producer's heading and product are absent.
+
+Both native walkthroughs opened the shopping list from Home in Spanish, light appearance and standard text size on iPhone 17 with iOS 26.5 and Android API 35. The focused connected Android check also verified that searches for **Riscos Altos** and **Tomates** find no product and **Lechugas** remains searchable. There were no product writes, cart additions or order submissions. The comparison used local data, the temporary fixtures were removed, and the full suites were skipped because no application code changed.
+
+#### Floating catalog search on Android
+
+`buscador-suspendido.png` shows the updated Android catalog beside the existing iOS reference. An 8 dp strip of the app background separates the scrollable cards from the search surface. The Android emulator at 360 dp shows that strip both on entry and after scrolling to the last item's price and stock.
+
+At standard and 200% text on Android API 35, the search field and its clear action remain reachable with the software keyboard open. At 200%, the catalog notice can scroll above the search footer. Android Debug, lint, and the focused checks at both text sizes passed for the spacing change.
+
+The maintainer accepted the Android search separation and advanced to the confirmed order containing a common purchase and a producer item.
+
+### Confirmed order with a common purchase and a producer item
+
+`pedido-mixto.png` shows **Mi pedido** reopened after the local week-36 checkout. Both apps show **Huerta Norte** first, with one unit of **Lechugas** and a subtotal of **1,50 €**. The second card is **Regüerta**, with one **Arroz integral** box of 1 kg and a subtotal of **3,50 €**. The confirmed summary uses the producer name **Regüerta** for the common purchase. Both cards, **Suma total pedido: 5,00 €**, the edit pencil and the Sunday 23:59 deadline are visible on both apps.
+
+On iPhone 17 with iOS 26.5 and Android API 35, the walkthrough confirmed a local order, tapped **Aceptar**, and reopened it from Inicio with **Ver/modificar pedido**. The iOS in-memory repository and Android isolated localhost Firestore recorded one order with two lines, each with a quantity of one. The Android focused device check passed.
+
+The maintainer accepted the confirmed mixed order and advanced to the seasonal quantity limit in the catalog.
+
+### Seasonal commitment quantity limit in the product catalog
+
+`compromiso-temporada.png` shows Marta's week-36 catalog with **Arroz integral** at **2 uds.** and a cart badge of **2**. The common purchase costs **3,50 € / ud.** and has unlimited stock. The active seasonal commitment fixes the quantity at two units for the offered week. Both apps show **Compra común**, with the minus button available and the plus button dimmed. The card gives no text explaining the commitment limit.
+
+The local iPhone 17 with iOS 26.5 and Android API 35 walkthroughs selected two units, attempted a third and verified that the quantity stayed at two. Decreasing to one made the plus button usable and restored the quantity to two. The Android focused device check passed. The walkthroughs ended before checkout.
+
+#### Initial catalog with a second Huerta Norte product
+
+`huerta-norte-inicial.png` shows the initial catalog on both apps with the same two units of **Arroz integral** selected and an additional local **Tomates** item in **Huerta Norte** below **Lechugas**. Tomates costs **2,00 € / ud.** in a 1 kg box with four in stock. The initial iPhone 17 with iOS 26.5 viewport shows the start of the Tomates card behind the translucent search surface. Android API 35 at 360 dp clips the Lechugas card before its price and stock, leaves the background gap above the search surface, and keeps Tomates below the viewport.
+
+Both native checks captured the three-product fixture at the initial position. The Android focused device check passed.
+
+#### Android catalog draws behind the search field
+
+`buscador-superpuesto.png` pairs the previous initial iOS reference with the updated Android 360 dp viewport at the same initial catalog position. The Android list extends behind the translucent rounded search surface. **Lechugas** is visible through the upper part of the surface, and the start of **Tomates** shows beneath its lower part. The bottom placement accounts for Android navigation insets. At the end of the list, the measured footer clearance lets **Tomates**, its price and stock, and its **Añadir** action scroll fully above search.
+
+Android reserves dedicated space for search with the keyboard open or while showing an empty state. The API 35 focused checks at standard and 200% text verified the search focus, clear action, and no-matches notice with the keyboard open.
+
+Android Debug, lint, and 589 unit tests passed. The second connected API 35 run passed with 31 passed and five skipped after a timeout in the Coverage administration test on the first run.
+
+#### Search field contrast on Android
+
+`buscador-contraste.png` shows the updated Android initial viewport beside the existing iOS reference. The Android search uses the theme's primary surface color and a 1 dp green outline. Its fill is translucent over the catalog and opaque when the keyboard is open. The change makes the field distinct from the product cards while leaving the start of **Tomates** visible.
+
+Android API 35 focused checks passed in light and dark appearance, including keyboard focus and the clear action. Debug and lint passed for the visual change.
+
+The maintainer accepted the search appearance and continued to the empty consultation view for the previous order.
+
+### Previous order consultation with no recorded order
+
+`ultimo-pedido-vacio.png` shows **Mi último pedido** opened via **Inicio → Mi pedido → Ver último pedido** at 10:00 Madrid time on Tuesday 7 September 2027. The local lookup returned no order for week 35. Both apps show red **No hay ningún pedido registrado la semana pasada** under the heading. The message occupies two lines on iPhone 17 with iOS 26.5 and one line on the Android API 35 compact viewport.
+
+The normal iOS mock order repository was empty. Android exercised the actual order query against isolated localhost Firestore configured for read-only access and verified zero orders and lines. The focused Android test passed. The leading back action returned to Inicio in both apps.
+
+#### Informational card for an empty previous order
+
+`ultimo-pedido-tarjeta.png` shows the same empty consultation with the existing neutral outlined notice style on both apps. The Spanish text is aligned to the leading edge and wraps to two lines at standard size on both devices. The notice uses the palette and type style established in catalog search.
+
+The iPhone 17 with iOS 26.5 showed the card in light and dark appearance. The same normal route was successful after a clean app-target rebuild following a crash on the initial incremental build. Focused SwiftLint passed. Android API 35 verified the notice and return to Inicio at standard and 200% text. Android Debug and lint passed.
+
+The maintainer accepted the informational empty card and continued to the previous-order read failure.
+
+### Previous order read failure and retry
+
+`ultimo-pedido-error.png` shows **Mi último pedido** after the first local lookup for week 35 fails during the Tuesday consultation window. Both apps show **No se pudo cargar tu pedido de la semana anterior.** and **Reintentar**. iOS presents a neutral card with a thin outline. Android presents a lavender card. Both retry actions are styled as text.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs counted two attempts for the same week: one injected failure and one successful lookup after a single tap on **Reintentar**. iOS returned an empty result from the local repository. Android performed the second lookup against isolated read-only localhost Firestore. Both then displayed the previously verified empty card, and the back action returned to Inicio. The Android focused device check passed.
+
+#### Neutral previous-order error card with a primary retry action
+
+`ultimo-pedido-reintentar.png` shows the same prior-week error message in the outlined notice style used for the empty state. Both apps use a centered green primary **Reintentar** button below the message. The Spanish and English message and action resources match.
+
+The iPhone 17 with iOS 26.5 checked the standard size and the largest accessibility text size. Android API 35 passed the focused walkthrough at standard and 200% text. Both kept the action legible and usable with enlarged text. Tapping once performs one new lookup for week 35 and recovers to the empty notice on a successful empty result. The iOS clean Debug build and focused SwiftLint passed. Android Debug and lint passed.
+
+The maintainer accepted the revised retry screen and continued to the personal order history.
+
+### Personal order history for a week without an order
+
+`historial-semana-vacia.png` shows **Mi pedido de la semana** opened via **Inicio → Todos mis pedidos**. In the local fixture, Marta has orders in weeks 33 and 35 of 2027. Moving back from week 35 to **2027 Semana 34** shows **23 ago - 29 ago** and **No hay ningún pedido registrado para esta semana** in red below the selector on both apps. The centered message wraps to two lines on iOS and fits on one line on the Android compact viewport.
+
+The iPhone 17 with iOS 26.5 and Android API 35 both exercised a successful lookup for a week without an order. Both week arrows were available in week 34. Moving forward returned to Huerta Norte's 5,50 € order in week 35. Android's focused device test passed. The two apps used in-memory order repositories for the review.
+
+#### Informational card for the empty personal order history
+
+`historial-semana-tarjeta.png` shows the notice below the week selector on both apps. The same outlined card style as **Mi último pedido** uses the app's secondary text color and leading alignment for **No hay ningún pedido registrado para esta semana**.
+
+The same local walkthrough on iPhone 17 with iOS 26.5 and Android API 35 moved from week 35 to the empty week 34 and returned to the order in week 35. The notice fit at standard size and at the largest iOS accessibility text size or Android 200% text. iOS Debug and focused SwiftLint passed. Android Debug, the focused device checks at both text sizes, unit tests and lint passed.
+
+The maintainer accepted the informational card and continued to the history read failure.
+
+### Personal order history read failure
+
+`historial-semana-error.png` shows **Mi pedido de la semana** after the first local lookup for week 34 fails. The heading and selector still show **23 ago - 29 ago** and **2027 Semana 34**. iOS shows **No hemos podido cargar este pedido.** in a neutral outlined card. Android shows **No se pudo cargar este pedido.** in a lavender card. Both apps show **Reintentar** as a text action.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs used the same local member with orders in weeks 33 and 35. Each first read of week 34 returned an error. One tap on **Reintentar** made one further read of week 34 and displayed the informational card for the successful empty result. The next-week arrow showed the 5,50 € order in week 35 on both apps. The focused Android device check passed.
+
+#### Neutral personal history error card with a primary retry action
+
+`historial-semana-reintentar.png` shows the shared **Mi último pedido** error card below the week selector on both apps. The neutral outlined card uses **No se pudo cargar este pedido.** and a centered primary **Reintentar** button.
+
+The focused iPhone 17 with iOS 26.5 and Android API 35 walkthroughs exercised the same failed week 34 at standard text size and at the largest iOS accessibility size or Android 200% text. The message and action fit, and tapping **Reintentar** made one additional lookup and recovered to the empty notice for week 34. Both apps then showed the order in week 35 via the next-week arrow. iOS Debug and focused SwiftLint passed. Android Debug, the two focused device checks, unit tests and lint passed.
+
+`historial-semana-reintentar-espacio.png` shows the shared order failure card after increasing the vertical gap between the message and **Reintentar** to 16 pt on iOS and a nominal 16 dp on Android (15 dp in the compact viewport). The same card and retry action remained visible and legible at standard text size and enlarged text on iPhone 17 with iOS 26.5 and Android API 35. Focused native checks confirmed one additional lookup for week 34. Debug builds passed on both platforms.
+
+The maintainer accepted the retry spacing and continued to the producer's received-order history.
+
+### Received order history for a week without orders
+
+`historial-recibidos-vacio.png` shows **Pedidos recibidos** entered from **Histórico de pedidos** in the producer's menu. In the local fixture, weeks 33 and 35 have received orders. Moving back to **2027 Semana 34**, **23 ago - 29 ago**, shows **No hay pedidos recibidos para esta semana.** centered in red below **Por producto** and **Por regüertense** on both apps.
+
+The notice wraps to two lines on iPhone 17 with iOS 26.5 and fits on one line on the Android API 35 compact viewport. Switching to **Por regüertense** kept the same notice without starting a new lookup. Both week arrows were available. The next-week arrow showed Lechugas and Tomates again in week 35. The focused Android device check passed. The two apps used in-memory order repositories for the review.
+
+#### Informational card for empty received order history
+
+`historial-recibidos-tarjeta.png` shows **No hay pedidos recibidos para esta semana.** inside the same neutral outlined notice style used for **Mi pedido de la semana**. The notice stays immediately below the tabs on both apps.
+
+The focused iPhone 17 with iOS 26.5 and Android API 35 walkthroughs verified the notice and both tabs at standard text size and at the largest iOS accessibility size or Android 200% text. Switching tabs kept the same empty result without a new lookup. The next-week arrow showed Lechugas and Tomates again in week 35. Debug passed on both platforms, focused SwiftLint passed on iOS, and both focused Android device checks passed.
+
+The maintainer accepted the informational card and continued to the received-order history read failure.
+
+### Received order history read failure
+
+`historial-recibidos-error.png` shows **Pedidos recibidos** after the first local lookup for **2027 Semana 34** fails. Both apps show **No se pudieron cargar los pedidos** in red, the instruction **Revisa la conexión y vuelve a intentarlo.**, and **Reintentar**. iOS presents a neutral card with an outline and a full-width green button. Android presents a lavender card with a leading text action.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs used the producer history with local orders in weeks 33 and 35. One tap on **Reintentar** made one additional lookup for week 34. Its successful empty result displayed the informational card for that week. The next arrow showed Lechugas and Tomates again in week 35. The focused Android device check passed.
+
+#### Neutral received history error card with a primary retry action
+
+`historial-recibidos-reintentar.png` shows the same outlined error card style as **Mi pedido de la semana**. The notice and connection guidance use the app's normal text palette, with a centered green **Reintentar** button and the same separation above it on both apps.
+
+The focused iPhone 17 with iOS 26.5 and Android API 35 walkthroughs verified the texts and centered action at standard and enlarged sizes. On iOS at the largest accessibility text size and on Android in a 360 × 560 dp window at 200%, the error card scrolled independently below the week and tab controls and made the full button reachable. One tap retried week 34 once and recovered to the same week’s empty notice. Debug passed on both platforms. iOS focused SwiftLint, Android unit tests and lint, and the three focused Android device checks passed.
+
+The maintainer accepted the styled history error and continued to the current list of orders to prepare.
+
+### Empty current list of orders to prepare
+
+`pedidos-preparar-vacio.png` shows **Pedidos a preparar**, opened from the **Pedidos recibidos** control on Inicio, at 10:00 Madrid time on Tuesday 7 September 2027. The local lookup returned no orders to prepare for week 35. Both apps show **Sin pedidos recibidos** and **No hay líneas de pedido para preparar en la semana 2027-W35.** under the tabs. iOS presents a neutral card with an outline. Android presents a lavender card.
+
+The focused iPhone 17 with iOS 26.5 and Android API 35 walkthroughs used the producer’s current preparation route with local data. Switching to **Por regüertense** kept the same notice without starting a new lookup. Both apps returned to Inicio with the back control. The successful lookup found no rows to update, and the focused Android device check passed.
+
+#### Neutral preparation notice with week dates
+
+`pedidos-preparar-tarjeta.png` shows **No hay pedidos para preparar** with **30 ago - 5 sept** below it for the same fixture week. iOS and Android use the existing localized order-week range and the neutral outlined notice style. The dates come from the week selected for preparation.
+
+The focused iPhone 17 with iOS 26.5 and Android API 35 walkthroughs verified the notice and both tabs at standard text size and at the largest iOS accessibility size or Android 200% text. Switching tabs did not reload week 35. Both apps returned to Inicio, with zero updates to orders. Debug passed on both platforms. Android unit tests, lint and the two focused device checks passed.
+
+The iOS date formatter now uses the zone of the calendar that computed the week. The cross-year regression test failed before the fix and passed afterward against the same production source under UTC. Week 35 rendered as 30 August through 5 September in processes configured for Madrid, Los Angeles and UTC. The iOS fast-unit run passed with 994 tests passed and one skipped, including both time-zone cases. Focused SwiftLint passed.
+
+The maintainer accepted the preparation notice and continued to the preparation read failure.
+
+### Current preparation list read failure
+
+`pedidos-preparar-error.png` shows **Pedidos a preparar** after the first lookup for week 35 fails during the open preparation window. Both apps show **No se pudieron cargar los pedidos**, **Revisa la conexión y vuelve a intentarlo.**, and **Reintentar**. iOS presents an outlined card and a full-width green button. Android presents a lavender card and a compact filled button aligned to the leading edge.
+
+The focused iPhone 17 with iOS 26.5 and Android API 35 walkthroughs entered from Inicio and used the same local producer and week. One tap on **Reintentar** made one additional lookup for week 35. The successful empty result displayed **No hay pedidos para preparar** and **30 ago - 5 sept**. Both apps returned to Inicio with the back control, with zero order updates. The focused Android device check passed.
+
+#### Shared preparation error card with a primary retry action
+
+`pedidos-preparar-reintentar.png` shows the **Pedidos a preparar** failure using the same outlined card as the received-order history. Both texts use the normal palette and the primary green **Reintentar** button is centered with the established spacing.
+
+The focused iPhone 17 with iOS 26.5 and Android API 35 walkthroughs verified the texts and the centered action at standard and enlarged sizes. The entire card and button fit at the largest iOS accessibility size and Android 200% in the tested viewports. On both apps, one tap made one additional week 35 lookup and recovered to **No hay pedidos para preparar** with **30 ago - 5 sept**. Back returned to Inicio, with zero order updates. Debug passed on both platforms. Focused SwiftLint passed on iOS, and Android unit tests, lint and both focused device checks passed.
+
+The maintainer accepted the preparation retry style and continued to the preparation-window notice.
+
+### Orders to prepare outside the preparation window
+
+`pedidos-preparar-horario.png` shows **Pedidos a preparar** after entering from **Pedidos recibidos** on Inicio as a producer at 10:00 Madrid time on Sunday 5 September 2027. Both apps show **La preparación empieza el lunes** and **Desde entonces y hasta el día de reparto, podrás revisar los pedidos y marcarlos como preparados.** below the tabs. iOS uses a pale green card and a calendar-and-clock icon. Android uses a light lavender card with purple text and a green information icon.
+
+The focused iPhone 17 with iOS 26.5 and Android API 35 walkthroughs entered from Inicio and verified that switching to **Por regüertense** kept the same notice. Both back controls returned to Inicio. The Android focused check passed and counted zero order lookups and updates. The iOS walkthrough used the ordinary Debug build with local sign-in and date overrides. Its existing unit test verifies that the view model skips order lookups outside the window.
+
+#### Green preparation window notice on Android
+
+`pedidos-preparar-horario-verde.png` pairs the updated Android notice with the iOS reference. Android uses a soft primary-green tint, the app's normal text palette and its existing calendar icon. Both cards retain **La preparación empieza el lunes** and the explanation about reviewing and preparing orders through delivery day.
+
+Android Debug and focused API 35 checks passed at standard text size and at 200%. The full message remained legible. Switching tabs preserved the notice and the back control returned to Inicio, with zero order lookups or updates.
+
+The maintainer accepted the preparation-window notice and continued to the producer status action.
+
+### Marking a producer order as prepared
+
+`pedidos-preparado.png` shows **Pedidos a preparar → Por regüertense** after the producer taps **Pendiente** on the local week-35 order. Both apps show **Preparado** on the same card after the operation succeeds. The Lechugas and Tomates amounts and the **5,50 €** total stay visible.
+
+Observed on iPhone 17 (iOS 26.5) and Android API 35. A single tap registered one status update in each isolated in-memory test repository and changed the label to amber **Preparado** on the same card. Both retained the same products, line amounts and total, and the back action returned to Home. The tomato quantity is displayed as **2 (2 kg)** on iOS and **2 (cajas)** on Android. No external writes were made.
+
+#### Explicit preparation status actions
+
+`pedidos-preparar-acciones.html` compares **Pedidos a preparar → Por regüertense** with two synthetic orders for Huerta Norte in week 51. Luis's card shows **Preparado** with a checkmark and an outlined **Volver a recibido** button. Marta's card shows **Recibido** and the primary **Marcar como preparado** button. The status labels sit by the member names, with each action centered beneath its card's **13,00 €** total. The Android list reserves space for the overall total so the last action stays reachable by scrolling.
+
+Both native walkthroughs marked the selected order as prepared, returned it to received and verified that a failed save kept the prior state. The action shows progress during a save and the route disables status actions on all cards until it finishes. Delivered orders and history display their status as information.
+
+The iPhone 17 with iOS 26.5 walkthrough reached both actions at the largest accessibility text size. The buttons use the shared rounded rectangle at that size to keep multiline labels readable. iOS passed `ui-smoke` before this radius adjustment, and the final Debug build, focused SwiftLint, AX5 walkthrough, and `fast-unit` passed (1,044 passed and one skipped). The Android API 35 checks passed at standard text and 150% on a compact emulator. Android passed 657 unit tests and the connected suite with 33 passed and five skipped, and lint passed. The Android emulator fixture used loopback Firestore and restored the local environment after verification.
+
+#### Compact grouped preparation controls
+
+`pedidos-preparar-compacto.html` shows the same two Huerta Norte orders with the status and its smaller action together below each card total. The confirmed state remains an informational label. **Marcar como preparado** uses compact primary styling, and **Volver a recibido** uses a compact outline. When space or accessibility text requires it, the status appears directly above the action.
+
+The focused iPhone 17 with iOS 26.5 and Android API 35 walkthroughs verified both status transitions, including presses within the touch target above or below the visible button face. The iOS targets are at least 44 pt high and the Android targets are at least 48 dp high. Both actions were reachable after scrolling at iOS AX5 and Android 150% text. On the compact Android emulator, the second card action is reached by scrolling. The paired Android capture uses a taller viewport to show both cards at once.
+
+iOS `fast-unit` passed 1,044 tests with one skipped, and all four `ui-smoke` tests passed. Android passed 657 unit tests and lint. Its connected rerun passed 33 tests with five skipped after the first run timed out in the unrelated coverage administration acceptance test. Both focused Android preparation checks passed.
+
+#### Short preparation action label
+
+The Spanish primary action now reads **Marcar preparado** in both apps. The short label retains an action verb distinct from the **Preparado** status label. `pedidos-preparar-texto-corto.html` compares the shorter button beside **Recibido** on the same week 51 cards.
+
+Both Debug builds passed. The iPhone 17 with iOS 26.5 and the Android API 35 walkthroughs verified the label on one line and used it to mark a local order prepared. The focused connected Android check also verified reversal. The full suites were skipped under the copy-only exception.
+
+#### Delivered order in the active preparation list
+
+`pedidos-preparar-entregado.html` compares **Pedidos a preparar → Por regüertense** with two synthetic Huerta Norte orders in week 51. Luis already has **Entregado**, a green informational label. Marta shows **Preparado** with a checkmark and **Volver a recibido**. Both cards display one **13,00 €** Ecocesta and the general total is **26,00 €**.
+
+The focused iPhone 17 with iOS 26.5 walkthrough and connected Android API 35 check opened the seeded states through the native preparation route. Android verified both informational labels, a single enabled **Volver a recibido** action, and four loopback Firestore documents matching their baseline. The taller Android viewport shows both cards together. The walkthrough changed no app code.
+
+#### Marking a prepared order delivered
+
+`pedidos-preparar-marcar-entregado.html` compares week 51 on both apps. The green **Marcar entregado** and outlined **Volver a recibido** actions sit together beneath **Preparado**. The actions stack when space or enlarged text requires it. On a confirmed delivery, the card displays the informational **Entregado** label. A denied save keeps **Preparado** and shows **No se pudo marcar el pedido como entregado** in the shared error dialog.
+
+Delivery writes the acting producer's status and audit fields while preserving the legacy order status. A producer without a scoped status starts at unread when the legacy field reflects a different scoped vendor. The Firestore rules require a prepared status for the first delivery write and preserve the terminal status thereafter. The updated rules must be deployed to the target environment before releasing clients with this action. [Producer status rules](../../orders/hu-045-firestore-security-for-producer-order-status/spec.md#implemented-rule-contract).
+
+Native walkthroughs on iPhone 17 with iOS 26.5 and Android API 35 verified success, denied delivery, and the two actions at iOS AX5 and Android 150% text. Android loopback Firestore verified the acting vendor transitioned while the other vendor entry and legacy status were preserved. The iOS `fast-unit` suite passed 1,046 tests with one skipped and all four `ui-smoke` tests passed. Android passed 662 unit tests, 33 connected tests with five skipped, and lint. Firestore emulator validation passed 36 producer-status cases against the four Rules variants and 13 Develop writer-fence cases. Functions lint and build passed.
+
+#### Informational status text in preparation cards
+
+`pedidos-preparar-estado-texto.html` shows **Estado: Entregado** and **Estado: Preparado** as plain secondary text under each total in iOS and Android. The checkmark for **Preparado** is decorative. The compact buttons sit below the state in the same card section.
+
+Both Debug builds passed. The iPhone 17 with iOS 26.5 walkthrough and two focused Android API 35 checks verified static status labels and interactive buttons, including iOS AX5 and Android 150% text. Full suites were skipped for this presentation-only adjustment.
+
+#### Delivery permission rejection dialog
+
+`pedidos-preparar-entrega-rechazada.html` compares the Regüerta dialog after tapping **Marcar entregado** on Marta's prepared week 51 order. Both apps show **Error al guardar**, **No se pudo marcar el pedido como entregado. No tienes permiso para cambiar el estado de este pedido.**, and **Aceptar**. Dismissing returns to **Estado: Preparado** and both actions are still available.
+
+The focused iPhone 17 with iOS 26.5 walkthrough used an injected denial in its local fixture. The connected Android API 35 check rejected the write against its loopback Firestore rules and confirmed all four source documents and update timestamps matched their baseline. The walkthrough changed no app code.
+
+#### Preparation quantities by product
+
+`pedidos-preparar-por-producto.html` shows **Pedidos a preparar → Por producto** for the same two week 51 orders. Both apps group the product into one **Ecocesta de Huerta Norte** card with **Ecocesta 1 ud.** and a quantity of **2 Ecocestas**. The aggregate includes Luis's prepared order and Marta's received order. The iOS card places the count beneath the description and the Android card uses a trailing quantity column.
+
+The focused iPhone 17 with iOS 26.5 walkthrough and connected Android API 35 check switched from **Por regüertense** to **Por producto** without changing app code. All four Android fixture documents and their update timestamps matched their loopback Firestore baseline after the switch.
+
+#### Wider product description on iOS
+
+`pedidos-preparar-producto-centrado.html` shows the updated iOS product card alongside the Android reference with the same week 51 data. The iOS image and quantity use compact side columns and move toward the card edges. The center takes the remaining width for the name and packaging. **Ecocesta de Huerta Norte** fits on one line at standard size. It wraps to two lines at the largest standard text size while keeping the amount alongside. The compact layout preserves all content at the largest accessibility text size.
+
+The focused iPhone 17 with iOS 26.5 walkthrough checked the native preparation list and producer history, which share the iOS card. The fresh iOS capture shows the quantity of **2 Ecocestas** and format **Ecocesta 1 ud.** The comparison reuses the already verified Android capture for the same orders.
+
+iOS Debug and focused SwiftLint passed. The canonical iOS `fast-unit` suite passed 1,044 tests with one skipped, and all four `ui-smoke` tests passed.
+
+### Package counts and bulk weights in orders to prepare
+
+Formerly the same two boxes of tomatoes appeared as **2 (2 kg)** on iOS and **2 (cajas)** on Android. The updated cards show **1 (pieza)** for lettuce, **2 (cajas)** for tomatoes and **0,75 kg** for bulk carrots in the member view. The product view uses the same quantities and units in its totals column. The bulk packaging subtitle reads **A granel**.
+
+The preparation projection uses the ordered weight from the order-line snapshot and sums it in kg. Recognized legacy gram quantities retain their prior interpretation and convert to kg. If a producer changes a product from packaged to bulk during the week, the product view shows separate totals for the two selling units.
+
+Paired captures `pedidos-preparar-cantidad-reguertense.png` and `pedidos-preparar-cantidad-producto.png` show the same prepared week-35 order on iPhone 17 with iOS 26.5 and Android API 35. Both local walkthroughs verified the two tabs and return to Home, one read and zero updates. The member total is 7,75 € on both. iOS Debug, focused SwiftLint and fast-unit passed (996 passed, 1 skipped). Android Debug, unit tests (593), lint and the focused Android API 35 check passed. The full connected Android rerun passed (31 passed, 5 skipped) after its first run reproduced a previously observed timeout in the coverage administration acceptance test.
+
+The maintainer accepted the quantity labels and continued to the failed status save.
+
+### Failure to mark a producer order as prepared
+
+`pedidos-preparar-estado-error.png` shows **Pedidos a preparar → Por regüertense** after the producer taps **Pendiente** on the week-35 order and the local repository returns a confirmed write failure. Both apps show **No se pudo guardar el estado de productor. Inténtalo de nuevo.** in red above Marta's card. The card still shows **Pendiente**, the three product quantities and the **7,75 €** total. The **Pendiente** button is available again.
+
+Observed on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough made one request to set the same pending order to Prepared, received the injected failure and applied zero updates. The quantities, line amounts and total stayed visible. The action became available again and Back returned to Home. The focused connected Android check passed. The iOS walkthrough verified the actual screen and accessibility button role. The walkthroughs used isolated in-memory test data.
+
+### Preparation error dialog and Received producer status
+
+When the preparation update fails, both clients show the Regüerta error dialog titled **No se pudo marcar el pedido como preparado**, with **Inténtalo de nuevo.** and **Aceptar**. The backdrop covers the full screen and blocks access to the order behind it. The producer's order stays **Recibido**. **Aceptar** dismisses the dialog and restores access to the order. The same label is used for the producer's history.
+
+The reverse update has its own error title, **No se pudo volver a marcar el pedido como recibido**. Permission rejection uses the title for the attempted change with the permission explanation. Status updates keep the existing persistence values. Dismissal is a presentation action.
+
+Paired captures `pedidos-preparar-dialogo-error.png`, `pedidos-preparar-recibido.png`, and `pedidos-preparar-dialogo-error-accesibilidad.png` show the same week-35 order on iPhone 17 with iOS 26.5 and Android API 35. The walkthroughs verified the whole title and action at standard size, iOS AX5 and Android 200%. Each attempted the update once, applied zero writes, dismissed with Aceptar, and returned to Recibido with the three items and total of 7,75 €. iOS also verified Estado: Recibido in the producer history. iOS Debug, focused SwiftLint, fast-unit (997 passed, 1 skipped) and all four UI smoke tests passed. Android Debug, 598 unit tests, lint and both focused device checks passed. The full connected rerun passed (31 passed, 5 skipped) after an initial known timeout in a coverage administration test.
+
+#### Short heading in the preparation error dialog
+
+`pedidos-preparar-error-al-guardar.png` shows **Error al guardar** as the heading in both apps. The single message reads **No se pudo marcar el pedido como preparado. Inténtalo de nuevo.** Reverse and permission failures use the same heading and describe their own attempted change and cause in the message.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs verified the heading, full message and Aceptar at standard size, iOS AX5 and Android 200%. The enlarged pair is `pedidos-preparar-error-al-guardar-accesibilidad.png`. Both Debug builds and the two focused Android device checks passed. Resource comparison matched Spanish and English across both transitions and failure causes. The copy-only change used these focused checks in place of full suites.
+
+The maintainer accepted the short heading and continued to the producer history.
+
+### Prepared order in the producer history
+
+`historial-pedido-preparado.png` shows **Inicio → Histórico de pedidos → Por regüertense** for **2027 Semana 35**, **30 ago - 5 sept**. Both apps show the card for Marta Miembro with **Estado: Preparado** as static text and a total of **7,75 €**.
+
+The genuine historical projection labels the tomatoes as **2 (2 kg)** on iOS and **2 cajas** on Android. Both derive three historical steps for the same **0,75 kg** bulk carrot line. iOS presents **3 (0,75 kg)** and Android presents **3** with **A granel** and a **0.25 kilos** step subtitle. Android outlines the prepared card in amber. The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 check each read the week index once and week 35 once, exercised the historical status label, returned to Home and applied zero order writes using local fixtures.
+
+### Package counts and bulk weights in the producer history
+
+In **Por regüertense** the same order now shows **1 (pieza)** for lettuce, **2 (cajas)** for tomatoes and **0,75 kg** for bulk carrots. **Por producto** shows the corresponding totals and units. The bulk packaging subtitle reads **A granel**. The quantity projection and formatting are shared with **Pedidos a preparar**, while the historical lookup uses its existing read-only status policy.
+
+The Android historical card deliberately uses an amber outline for **Preparado**, a subtle outline for **Recibido**, and a green outline for **Entregado**.
+
+Paired captures `historial-pedidos-cantidades-reguertense.png` and `historial-pedidos-cantidades-producto.png` show the same week-35 order on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough read the week index once and week 35 once and made zero writes. The member card shows Estado: Preparado and 7,75 € on both. iOS Debug, focused SwiftLint, and fast-unit passed (997 passed, 1 skipped). Android Debug, 598 unit tests, lint, and the focused device check passed. The full connected Android rerun passed (31 passed, 5 skipped) after its first run reproduced the known coverage administration timeout. Focused projection tests covered mixed sale formats under one product ID and recognized legacy gram quantities.
+
+#### Neutral order borders in the Android producer history
+
+In the Android producer history, all **Por regüertense** cards now draw the same subtle outline from the theme. Each card displays the order status as a text label. The colored status control is used on the active preparation screen. iOS presents the historical status as secondary text.
+
+Paired capture `historial-pedidos-borde-neutro.png` uses the iPhone 17 reference and a new Android API 35 capture of the same prepared week-35 order. The Android boundary sample changed from #DCA74E to the neutral outline composited as #CDD9B7. Debug and the focused Android device check passed. The history displayed the same status, quantities and 7,75 € total after one index lookup and one read-only week lookup. The change is limited to the card border, so validation used the focused visual check.
+
+The maintainer accepted the neutral history cards and continued to member Settings.
+
+#### Prepared and received Ecocesta orders in producer history
+
+`historial-productor-por-reguertense.html` shows **Histórico de pedidos → Pedidos recibidos → Por regüertense** for the same two synthetic Huerta Norte orders in week 51. Both apps show **14 dic – 20 dic**, **Estado: Preparado** for Luis, **Estado: Recibido** for Marta, and one **13,00 €** Ecocesta in each card. The states are informational labels and the general total is **26,00 €**.
+
+The focused iPhone 17 with iOS 26.5 walkthrough used seeded statuses through the production projection. The connected Android API 35 check passed against loopback Firestore and confirmed all four source documents and update timestamps matched their baseline. The walkthrough changed no app code.
+
+#### Ecocesta quantities by product in producer history
+
+`historial-productor-por-producto.html` shows **Pedidos recibidos → Por producto** for the same two synthetic week 51 orders. Both apps show **14 dic – 20 dic** and one **Ecocesta de Huerta Norte** card with **Ecocesta 1 ud.** and **2 Ecocestas** in the trailing column. The product has no photo in the fixture. The iOS card shows the basket illustration and the Android history card shows its generic image icon.
+
+The focused iPhone 17 with iOS 26.5 walkthrough and connected Android API 35 check switched from **Por regüertense** to **Por producto** for the same week. The four Android loopback Firestore documents and their update timestamps matched their baseline after switching tabs. The walkthrough changed no app code.
+
+#### Shared basket illustration for products without a photo
+
+`historial-productor-ilustracion-cesta.html` pairs the updated Android history with the iOS reference. **Por producto** on Android now uses the same bundled basket illustration as **Pedidos a preparar** for a missing product photo. The iOS and Android basket assets have identical bytes.
+
+Android Debug and the focused connected API 35 walkthrough passed. The week 51 card showed the basket, **Ecocesta 1 ud.**, and **2 Ecocestas**. The four loopback Firestore documents matched their baseline. Full suites were skipped for this visual resource substitution.
+
+#### Paid Ecocesta without pickup in the producer history
+
+`historico-productor-ecocesta-sin-recogida.html` compares **Histórico de pedidos → Pedidos recibidos** for the same single paid order as the [empty preparation tab](#preparation-when-nobody-is-collecting-an-ecocesta). For **2026 Semana 51**, both apps show one **Ecocesta de Huerta Norte** under **Por producto**. Under **Por regüertense**, Marta's order keeps the **13,00 €** line and total, with **Estado: Recibido** as an informational label.
+
+The iPhone 17 with iOS 26.5 exercised the history projection with the saved pickup choice. The focused connected Android API 35 walkthrough exercised the producer history repository with a local Firestore emulator and a standard 360 × 640 dp viewport. Both walkthroughs opened both tabs and recorded zero writes. The two Android documents matched their baseline. The visual comparison changed no app code.
+
+### General Settings with system appearance
+
+`ajustes-general.html` compares **Inicio → Ajustes → General** for the same regular member, with **Sistema** selected and the device set to light appearance. Both apps show the same **Apariencia** explanation and the options **Sistema**, **Claro**, and **Oscuro**. iOS presents the options in one native segmented control. Android presents them in a vertical radio group. Both show only **General** for this role.
+
+The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 check opened Settings from the Home menu with an isolated local session in Spanish and standard text size. The Android check passed. The preference was preserved, and full suites were skipped for this visual comparison.
+
+#### Settings with member, producer and administrator roles
+
+`ajustes-tres-roles.html` compares **Ajustes** from the Home menu using the same local account with the member, producer and administrator roles. Both apps show **General**, **Productores** and **Administradores** in that order. **Sistema** is selected and **Modo no disponible** is off. The App Appearance section uses the compact iOS dropdown and the three visible Android radio options.
+
+Under **Administradores**, both show **Precio de la ecocesta**, **Calendario de reparto** and **Planificación de turnos** in that order. Both price and calendar actions are enabled with a local week 51 delivery. **Cambiar día de reparto** is left aligned on iOS and centered on Android. Both initial season fields are reachable by scrolling, and **Previsualizar** is disabled while they are empty.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs used Spanish, light appearance and standard text size. Neither changed a preference, opened a management form or ran a price operation. The focused Android instrumentation check passed. The local fixtures were removed, and the full suites were skipped because the comparison changed no application code.
+
+#### Centered delivery calendar action
+
+`ajustes-cambiar-dia-centrado.html` shows **Cambiar día** centered below **Calendario de reparto** on both apps. The iOS button's midpoint matches **Programar precio** and its 216-point standard width is retained. The localized launcher reads **Change day** in English. Opening it presents the editor titled **Cambiar día de reparto** in Spanish.
+
+The focused walkthroughs opened the existing editor with one future delivery in week 51 on iPhone 17 with iOS 26.5 and Android API 35. **Guardar** was disabled on entry and closing returned to Settings without saving. Android's Debug and test APKs built successfully and its focused instrumentation check passed. The broader Android suites were skipped for the resource-only change.
+
+At iOS AX5, the centered action expanded to 370 × 66 points and remained readable and tappable. The editor was verified visually because the simulator accessibility inspector did not enumerate its native picker. The focused iOS build, changed-file SwiftLint, fast-unit lane (1,063 passed and one skipped) and all four UI smoke tests passed. Temporary fixtures were removed.
+
+#### Appearance dropdown on iOS
+
+`ajustes-apariencia-desplegable-ios.html` shows the new **Apariencia** dropdown closed and open. The field displays the active option in the app font with a down chevron. The native menu shows **Sistema**, **Claro**, and **Oscuro**, with a checkmark beside the current choice. The setting uses the existing stored preference.
+
+On iPhone 17 with iOS 26.5, selecting **Oscuro** changed the app to dark appearance on a device set to light. Reopening Settings preserved the selection. All three options remained visible and selectable at the largest accessibility text size. Selecting **Sistema** restored the light appearance. The Debug build and focused SwiftLint passed. The iOS 26.5 `fast-unit` lane passed 1,053 tests with one skipped, and all four `ui-smoke` tests passed.
+
+### Dark appearance in member Settings
+
+`ajustes-apariencia-oscuro.png` shows **Inicio → Ajustes → General → Apariencia** for a regular member with **Oscuro** selected and the simulator's system appearance set to light. iOS presents **Sistema**, **Claro**, and **Oscuro** in a horizontal segmented control. Android presents the same options as a vertical radio group. Both use the same description.
+
+The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 check selected Oscuro from Sistema, returned to the dark Home screen, and reopened Settings with Oscuro still selected. iOS stored the preference in AppStorage and Android used its normal DataStore implementation with an isolated file. The Android status-bar clock and icons remain dark against the dark app background when the system appearance is light. The focused Android host used the same edge-to-edge initialization as MainActivity. Both checks used the regular member fixture and local preferences.
+
+#### Android status bar follows the app appearance
+
+MainActivity resolves the status-bar icon color from the same appearance value as the Compose theme. **Oscuro** selects light icons, **Claro** selects dark icons, and **Sistema** follows the device. The window uses the theme background underneath transparent bars so that the launch background does not set the contrast of the status icons. Edge-to-edge setup uses the AndroidX window API and retains system-based navigation flags and button-navigation contrast.
+
+The focused API 35 check ran MainActivity in an isolated offline emulator profile and changed the real DataStore preference while the welcome screen was visible. It verified Sistema on a light device, Oscuro and Claro on that same device appearance, and Claro after relaunch with a dark device appearance. The captured clock drew light on the dark background and dark on the light background, with no launch color showing through. The navigation flags remained system-based and the gesture indicator was visible in the captures. Android Debug, 598 unit tests, lint, both focused device checks and the connected Android suite (31 passed, 5 skipped) passed.
+
+The maintainer accepted the Android status bar and continued to the producer Settings.
+
+### Producer Unavailable mode after activation
+
+`ajustes-modo-no-disponible-activo.png` shows **Ajustes → Productores** after Pablo turns on **Modo no disponible**. The switch reflects the acknowledged update and both apps show the same explanation. Android also displays the transient **Catálogo pausado.** notice. iOS presents the enabled switch as confirmation.
+
+The iPhone 17 iOS 26.5 walkthrough and focused Android API 35 check tapped the switch once as a producer using local in-memory data. Both returned to Home and reopened Settings with the switch still enabled. Android counted one member visibility update to false and zero product writes. The iOS walkthrough observed the confirmed member-derived state through the existing mock repository. The paired capture compares the screens at confirmation, including the transient Android notice. This was a focused native visual review.
+
+#### Shared catalog pause confirmation dialog
+
+When a producer enables **Modo no disponible** and the update is confirmed, both apps show the Regüerta information dialog **Catálogo pausado**. The message reads **Tus productos quedan ocultos en la lista de compra hasta que desactives «Modo no disponible».** and the button is **Aceptar**. The acknowledged producer state and dialog dismissal are separate actions.
+
+Paired capture `ajustes-dialogo-catalogo-pausado.png` shows the same confirmed pause on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough activated the switch once, confirmed the title, message and Aceptar, and returned to the enabled switch after dismissing. Reopening Settings kept the switch enabled. Android counted one local member update and zero product writes. iOS Debug, focused SwiftLint, fast-unit (998 passed, 1 skipped) and UI smoke (4 passed) passed. Android Debug, 601 unit tests, lint, the focused device test and the connected suite (31 passed, 5 skipped) passed. The focused tests exercised write failure, readback failure after a confirmed write, and scope changes while the write was pending.
+
+### Producer catalog visible again
+
+`ajustes-catalogo-visible.png` shows **Ajustes → Productores** after Pablo turns off **Modo no disponible** for a paused local catalog. iOS presents the switch off as confirmation. Android also displays the transient **Catálogo visible de nuevo.** notice. The switch reflects the acknowledged update on both platforms.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs used isolated in-memory data. iOS paused the catalog locally to prepare the case, then tapped once to reactivate it. Android started from a seeded pause and counted one member visibility update to true and zero product writes. Both reopened Settings with the switch still off. The Android focused device check passed. The walkthrough reviewed the producer confirmation in Settings.
+
+#### Shared catalog reactivation confirmation dialog
+
+When a producer disables **Modo no disponible** and the update is confirmed, both apps show the Regüerta information dialog **Catálogo visible de nuevo**. The message reads **Tus productos volverán a aparecer en la lista de productos disponibles.** and the button is **Aceptar**. Dismissing the dialog leaves the switch off. The success dialog replaces Android's transient reactivation notice.
+
+Paired capture `ajustes-dialogo-catalogo-visible.png` shows the dialog on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough used local data and checked the title, message and Aceptar. After dismissal and reopening Settings, the switch stayed off and the dialog stayed closed. The iOS walkthrough also checked the complete dialog at AX5. The focused Android test observed one member visibility update and zero product writes. iOS Debug, focused SwiftLint, fast-unit (998 passed, 1 skipped) and UI smoke (4 passed) passed. Android Debug, 601 unit tests, lint with no errors, the focused device test and the connected suite (31 passed, 5 skipped) passed.
+
+### Catalog reactivation save failure
+
+`ajustes-fallo-reactivar-catalogo.png` shows **Ajustes → Productores** after Pablo's reactivation attempt is rejected before the local member update. Both apps show **No se pudieron guardar los cambios** and leave **Modo no disponible** on. iOS presents the message in the lower feedback card with an X. Android presents a transient snackbar. The success dialog stays closed in both apps.
+
+The iPhone 17 with iOS 26.5 and Android API 35 checks used isolated in-memory data. One attempted reactivation in each capture session reached the simulated pre-write rejection. The focused Android device check passed and observed zero member and product writes on reactivation. This walkthrough reviewed the current feedback with temporary fixtures.
+
+#### Shared catalog reactivation error dialog
+
+When the reactivation fails during the current Settings visit, both apps now show the Regüerta error dialog **Error al guardar**. The message reads **No se pudo reactivar el catálogo. Inténtalo de nuevo.** and the button is **Aceptar**. Dismissing it leaves **Modo no disponible** on and available for a manual retry. A failure during refresh after an acknowledged write retains its separate feedback path.
+
+Paired capture `ajustes-dialogo-error-reactivar-catalogo.png` shows the dialog on iPhone 17 with iOS 26.5 and Android API 35. Each capture used one reactivation attempt rejected by the local fixture before writing. In both apps, Aceptar dismissed the dialog without retrying, and the switch was still on after reopening Settings. The iOS walkthrough checked that the complete dialog fit at AX5. The focused Android test also verified the fallback notice when leaving Settings with the write pending. iOS Debug, focused SwiftLint, fast-unit (999 passed, 1 skipped) and UI smoke (4 passed) passed. Android Debug, 602 unit tests, lint with no errors, the focused device test and the connected suite (31 passed, 5 skipped) passed.
+
+#### Catalog pause save failure
+
+`ajustes-fallo-pausar-catalogo.html` compares **Ajustes → Productores** when Pablo tries to enable **Modo no disponible** from a visible catalogue and the local write is rejected. The switch stays off, and both apps show **No se pudieron guardar los cambios**. Android uses the standard bottom snackbar. The focused connected check runs the production Settings route and session action with the same Material snackbar host as the normal shell.
+
+iOS shows the same text in the bottom feedback card with a red error treatment and a close action. Both local repositories recorded one rejected attempt and zero writes, preserving catalogue visibility. The focused Android API 35 check passed, and the iPhone 17 with iOS 26.5 walkthrough captured the message before its automatic dismissal. The review changed no app code.
+
+After the review, both platforms use the Regüerta error dialog **Error al guardar**, with **No se pudo pausar el catálogo. Inténtalo de nuevo.** and **Aceptar**. The error belongs to the Settings visit that attempted the change, and the switch reflects the original visible catalogue. Accepting dismisses the notice without retrying. A failure during refresh after an acknowledged write still uses load feedback.
+
+The focused Android API 35 check verified the dialog, one rejected attempt, zero saves, and no duplicate snackbar. **Aceptar** restored the available switch with **Modo no disponible** off. Android passed 662 unit tests, `lintDebug`, and 33 connected tests with five skipped by their run conditions.
+
+`ajustes-dialogo-error-pausar-catalogo.html` shows both error dialogs. In iOS the scrim covers the full screen and the complete notice fits at the largest accessibility text size. The native iPhone walkthrough recorded one rejected write attempt and zero saves, without a duplicate lower banner. **Aceptar** dismissed the dialog and left the switch off. On iPhone 17 with iOS 26.5, `fast-unit` passed 1,046 tests with one skipped and `ui-smoke` passed all four tests.
+
+#### Catalog pause while saving
+
+`ajustes-pausa-catalogo-pendiente.html` compares **Ajustes → Productores** while a local catalogue pause request is held before the repository writes. Both switches remain off and appear dimmed, with no progress indicator or status text. Each walkthrough confirmed one attempt and zero saves after a second interaction. The Android API 35 connected check reported the switch disabled. RocketSim reported the off value on iPhone 17 with iOS 26.5 and still exposed the control as enabled. The native repeat activation did not start another request. The review changed no app code.
+
+### Saved delivery day in Settings
+
+`ajustes-reparto-jueves-guardado.png` shows **Ajustes → Administradores → Calendario de reparto → Cambiar día de reparto** reopened after Ana saves a local exception. Both editors show **2027-W36 · 9 sept 2027**, **Jueves** and the instruction for removing the exception by returning to the regular day. **Guardar** is disabled on reopening. The previous draft-only comparison is [Change delivery day from Settings](#change-delivery-day-from-settings-baseline-on-28-november).
+
+On iPhone 17 with iOS 26.5 and Android API 35, the local calendar started with no exceptions and a regular Wednesday 8 September 2027 assignment. Each repository recorded one upsert and read back Thursday 9 September in Europe/Madrid. The editor closed directly to Settings after the save on both platforms. The focused Android check passed. The iOS native wheel was checked through gestures and screenshots because the accessibility inspector could not enumerate the sheet.
+
+On Android the gesture indicator overlaps the bottom of the disabled Save button in the initial half-expanded sheet, while the label stays readable. The same overlap was reproduced with MainActivity's edge-to-edge window settings.
+
+#### Guided delivery calendar editor
+
+Both editors put **Elige la semana en la que quieres cambiar el día de reparto.** above the week selector and **Usa las flechas para elegir el nuevo día.** above weekday navigation. A saved exception adds **Para quitar la excepción, vuelve al día habitual.** beneath the day controls. Both select the first offered week strictly after the current Madrid ISO week on opening. If the current week is the only eligible one, it is selected. Eligible weeks remain selectable.
+
+The paired capture `ajustes-calendario-reparto-pulido.png` shows week 37 and Wednesday 15 September 2027 selected by default with the clock in week 36. On iPhone 17 the standard sheet is about 44 pt shorter than the previous capture, with the native week wheel still visible. The Android sheet opens with the button 24 dp above the gesture navigation area. Android uses Madrid for the editor dates, week identifiers and override timestamp, matching the calendar adapter and the iOS calendar.
+
+Both walkthroughs opened on W37, selected the eligible W36 manually and saved Thursday 16 September for W37. Each local repository recorded one update and read back the same Thursday. Reopening kept the save action disabled and displayed the exception instruction. With iOS AX5 and Android 200% text, the calendar controls and the exception instruction remained readable by scrolling, and Android kept the save action clear of the gesture bar.
+
+iOS Debug, focused SwiftLint, fast-unit (1001 passed, 1 skipped) and UI smoke (4 passed) passed. Android Debug, 607 unit tests, lint with no errors and the two focused device checks passed. The connected suite passed on repetition with 31 passed and 5 skipped after the recurring coverage administration timeout. The Android calendar-specific tests passed with a UTC default. An extra whole-suite run with UTC exposed a pre-existing shift-board date assertion that passed in the standard suite.
+
+### Returning to the usual delivery day
+
+`ajustes-quitar-excepcion-reparto.png` shows **Cambiar día de reparto** after Ana selects **Miércoles**, before saving. For week 37, the week selector still shows the stored date **16 sept 2027**. The selected day says **Miércoles**, the exception instruction is visible and **Guardar** is enabled in both apps.
+
+On iPhone 17 with iOS 26.5 and Android API 35, each isolated calendar started with one Thursday 16 September exception. One tap of **Guardar** deleted only `2027-W37`, returned to Settings and refreshed the calendar. No upsert was recorded. Reopening showed **15 sept 2027**, **Miércoles**, a disabled **Guardar** action and no exception instruction. The iOS local trace and focused Android test confirmed the removal and read-back.
+
+#### Delivery calendar while saving
+
+`calendario-reparto-guardando.html` compares **Cambiar día de reparto** while the move from Wednesday 16 to Thursday 17 December 2026 in week 51 is held before the local save. Both keep the original date in the week selector and show **Jueves** as the selected day. On iPhone 17 with iOS 26.5, the progress indicator replaces the toolbar Save icon. The X, weekday arrows and week selector are disabled while saving. A downward drag keeps the sheet open.
+
+On Android API 35, the disabled **Guardar** action displays progress beside the label. The X and weekday arrows are disabled, while the week menu still opens. After closing that menu, a system Back press hides the sheet while the same save remains pending. Releasing the response records one local write, and reopening shows **Jueves**, 17 December, with **Guardar** disabled. The focused connected check passed.
+
+Both native walkthroughs used the same local administrator, Spanish, light appearance and standard text size. Further save taps did not repeat the request, and there were zero writes while held. Once released, iOS also recorded one write and reloaded the new date, which was visible on reopening. Temporary capture fixtures were removed, without contacting Firebase or changing application code. The full suites were skipped for this visual comparison.
+
+#### Android delivery calendar controls during a save
+
+While saving a delivery calendar change, Android disables the week field and its menu and consumes system Back inside the sheet. The sheet continues to show the selected day and the **Guardar** progress indicator. When a rejected save returns the editor to its editable state, the week choices and Back are available again.
+
+`calendario-reparto-guardado-bloqueado.html` shows Android API 35 after a system Back press while the local save is held. A tap on the week field did not open the menu. **Jueves** and the progress indicator remained visible. Releasing the response recorded one write and reloaded Thursday 17 December for week 51. After reopening, the week menu was available and Back closed the editor. The temporary capture exercised the normal Settings route against local data.
+
+`DeliveryCalendarWeekPickerDialogTest` exercises the same controls with two eligible weeks. It checks that a touch on the disabled field cannot open the menu, Back keeps the pending sheet and progress visible, and the second week can be selected once the save state clears.
+
+Android passed 673 unit tests and lint. The connected suite passed on API 35 with 36 tests passed and five opt-in tests skipped after the regression stopped pressing Espresso Back during popup dismissal. The separate native walkthrough verified Back once the sheet was editable. Temporary capture fixtures were removed.
+
+### Delivery calendar save failure
+
+`ajustes-fallo-guardar-reparto.png` shows **Cambiar día de reparto** after a rejected attempt to move week 37 from Wednesday 15 to Thursday 16 September 2027. The sheet stays open with **Jueves** selected and **Guardar** available again in both apps. The week selector still shows the stored date, **15 sept 2027**.
+
+The open sheet covers the global **No se pudieron guardar los cambios** notice on both apps. `ajustes-fallo-guardar-reparto-aviso.png` shows the notice after promptly closing the sheet. iOS presents the dismissible feedback card, and Android presents the transient snackbar.
+
+The iPhone 17 with iOS 26.5 and Android API 35 rehearsals recorded one simulated rejection before writing. Both local calendars still had zero exceptions and reopening showed **Miércoles** with **Guardar** disabled. The focused Android test passed, and the iOS trace and screenshots confirmed the same sequence.
+
+### Delivery calendar without upcoming weeks
+
+`ajustes-calendario-reparto-sin-semanas.png` shows **Ajustes → Administradores** after Ana's local shift and calendar loads complete with no upcoming delivery weeks. Both apps show **No hay semanas de reparto futuras en los turnos cargados.** below **Calendario de reparto**. The edit action is absent and **Planificación de turnos** appears below the calendar.
+
+The iPhone 17 with iOS 26.5 used the existing mock session with an empty shift feed and a regular Wednesday calendar. The focused Android API 35 check verified successful shift and calendar reads with the equivalent data. Both returned to Home from Settings without any write attempt.
+
+#### Delivery calendar while loading in Settings
+
+`calendario-reparto-cargando.html` compares **Ajustes → Calendario de reparto** with the local entry read held. Both apps show **Cargando calendario…** as plain text below the heading. **Programar precio** and **Planificación de turnos** stay visible, and **Cambiar día** is absent until the read resolves. With a future Wednesday delivery in week 51, the successful response shows the instruction and the centered **Cambiar día** action.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs used the Home menu as the same local administrator, in Spanish, light appearance and standard text size. Both held one Settings read with no overrides or writes. The iOS session prefetch completed before the held entry read. The focused connected Android check passed. Temporary fixtures were removed, and the full suites were skipped because the visual comparison changed no application code.
+
+### Delivery calendar load failure
+
+`ajustes-fallo-cargar-calendario.png` shows **Ajustes → Administradores** when Ana's future delivery shifts load and the local calendar override read fails. Both apps show **Algunos datos no se pudieron actualizar. Puedes seguir usando la información disponible.** in the global feedback area and keep **Cambiar día de reparto** enabled. On iOS the notice has a dismiss action. Android presents it in a transient snackbar after an automatic retry.
+
+The iPhone 17 with iOS 26.5 used an isolated mock session, and no calendar override read succeeded. After dismissing the notice, the editor opened with the base Wednesday 15 September 2027 for W37 and **Guardar** disabled. The focused Android API 35 check passed. It observed a successful shift feed, two rejected calendar reads ten seconds apart and one notice. The action remained enabled after the notice expired. Both walkthroughs recorded zero writes.
+
+#### Shared delivery calendar load error dialog
+
+A final failed calendar read initiated in the current Settings visit now opens the Regüerta error dialog **Error al cargar** in both apps. The existing message reads **Algunos datos no se pudieron actualizar. Puedes seguir usando la información disponible.** and the action is **Aceptar**. Dismissing it leaves **Cambiar día de reparto** available when shifts have loaded and does not start another read. The Android automatic retry precedes the dialog. Background reads and post-save refreshes still use their existing feedback paths.
+
+Paired capture `ajustes-dialogo-error-cargar-calendario.png` shows the dialog on iPhone 17 with iOS 26.5 and Android API 35. The walkthroughs verified the title, complete message and Aceptar with local calendar read rejection and a successful shift feed. They observed zero writes and no duplicate global notice from the Settings read. The focused Android test also verified that a pending error waits until the open calendar editor closes during an automatic retry. iOS Debug, strict SwiftLint, fast-unit (1003 passed, 1 skipped) and UI smoke (4 passed) passed. Android Debug, 611 unit tests, lint with no errors, the focused device test and the connected suite (31 passed, 5 skipped) passed.
+
+### First saved community profile
+
+`comunidad-perfil-guardado.png` shows **Comunidad** after Pablo creates **Familia de Pablo** from **Mi perfil → Mi familia**. Both apps show the Regüerta information dialog **Perfil guardado**, the message **Tu perfil de comunidad se ha guardado correctamente.** and the **Aceptar** action. After dismissing, the new family card is visible alongside the two pre-existing local profiles.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs made one save from an empty local profile, with a family name, description and no photo. Reopening **Mi perfil** showed the saved name and description in both apps. The focused Android test passed with one in-memory upsert and no uploads. The previous comparison covered the [form before saving](#polished-mi-familia-form).
+
+### Own community profile detail
+
+`comunidad-perfil-propio.png` shows **Familia de Pablo** opened from **Comunidad** and the **La Regüerta** carousel as Pablo. Both apps show the family title and description, a full-width primary **Editar perfil** button and a text action **Borrar perfil compartido**. The detail has no photo in the local fixture. Source review confirms that the delete action directly initiates profile deletion, and the visual walkthrough did not invoke it.
+
+On iPhone 17 with iOS 26.5 and Android API 35, the shell's back arrow returned to Home. Android system Back returned from the detail to the carousel and then Comunidad. Both compared the same locally prepared profile without editing or deleting it. The focused Android device check passed.
+
+#### Community profile toolbar and deletion confirmation
+
+The owner detail moves **Editar perfil** and **Borrar perfil** to pencil and trash toolbar icons. The icons do not appear in the list, carousel, editor or another member's detail. The pencil opens **Mi familia** with the saved name and description. The trash opens the Regüerta destructive dialog **¿Borrar perfil?** with **Tu ficha dejará de aparecer en Comunidad.**, **Cancelar** and **Borrar**. The actions share the row at standard text size and stack at accessibility sizes.
+
+The paired captures are `comunidad-perfil-propio-toolbar.png` and `comunidad-borrar-perfil-confirmacion.png`. On iPhone 17 with iOS 26.5 and Android API 35 the local walkthroughs confirmed that **Cancelar** retains the detail, the pencil opens the existing editor, and a single confirmed local deletion returns to Comunidad with the two other families still visible. The Android check also verified that a rejected deletion keeps the detail and actions available. iOS Debug, strict SwiftLint, fast-unit (1006 passed, 1 skipped) and UI smoke passed. Android Debug, 612 unit tests, lint with no errors, both focused device checks (standard and 200% text), and the connected suite (31 passed, 5 skipped) passed.
+
+### Community after profile deletion
+
+`comunidad-perfil-borrado.png` shows **Comunidad** after both local deletes acknowledged. Only Ana's and Marta's family cards remain. Both show **Perfil compartido borrado correctamente**. iOS presents the message in red in its dismissible lower card, and Android presents it in a dark snackbar. Both notices cover the **Mi perfil** label while visible.
+
+The comparison uses the post-acknowledgement captures from the [toolbar and confirmation walkthrough](#community-profile-toolbar-and-deletion-confirmation) on iPhone 17 with iOS 26.5 and Android API 35.
+
+#### Shared community profile deletion result dialog
+
+After a confirmed deletion from the current community profile detail, both apps return to Comunidad and show the Regüerta information dialog **Perfil borrado** with **Perfil compartido borrado correctamente**. It uses the same component as **Perfil guardado**. **Aceptar** dismisses the notice and leaves **Mi perfil** available. A rejected or cancelled deletion cannot present the success dialog.
+
+Paired capture `comunidad-dialogo-perfil-borrado.png` shows the iPhone 17 with iOS 26.5 and Android API 35 after the local deletion. The other families remain in Comunidad. Each walkthrough confirmed the complete message, dismissal, and reopening **Mi perfil** as an empty form. The Android focused checks verified standard text, 200% text and a success that arrives after leaving the detail. iOS Debug, strict SwiftLint, fast-unit (1006 passed, 1 skipped) and UI smoke (4 passed) passed. Android Debug, 613 unit tests, lint with no errors and the connected suite (31 passed, 5 skipped) passed.
+
+#### Rejected community profile deletion
+
+`comunidad-fallo-borrar-perfil.png` shows **Familia de Pablo** immediately after a rejected deletion. After confirming **Borrar**, the confirmation closes. The detail remains open and the pencil and trash actions are available again. Both apps show **No se pudo borrar el perfil compartido**. iOS presents a bottom card with red text and a close action. Android presents a temporary dark snackbar.
+
+The iPhone 17 with iOS 26.5 and Android API 35 checks each used one local rejection before writing. Both retained the profile, skipped the **Perfil borrado** dialog and performed no automatic retry. On iOS, the trash opened a fresh confirmation that was cancelled, and reopening Comunidad still showed all three families. The focused connected Android test verified zero writes and that the detail persisted after the notice expired. Temporary fixtures were removed.
+
+#### Shared community profile deletion error dialog
+
+A rejected deletion from the current own-profile detail opens **Error al borrar**, with **No se pudo borrar el perfil compartido** and **Aceptar**. The Regüerta dialog blocks the detail until acknowledged. **Aceptar** keeps the family and its edit and delete actions available. An off-route completion in the same session retains the general feedback, and a response from an earlier visit cannot open a dialog on the new detail.
+
+Paired capture `comunidad-dialogo-error-borrar-perfil.png` shows the dialog on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough rejected one local deletion before any write. The original detail remained open without a duplicate notice, and **Aceptar** left the saved profile and toolbar available without retrying. The Android focused checks also covered 200% text and a rejection received after reopening the same detail. iOS Debug, strict SwiftLint, fast-unit (1006 passed, 1 skipped) and UI smoke (4 passed) passed. Android Debug, 614 unit tests, lint with no errors and the connected suite (31 passed, 5 skipped) passed.
+
+### Rejected community profile edit
+
+`comunidad-fallo-guardar-perfil.png` shows **Mi familia** after attempting to rename **Familia de Pablo** to **Familia de Pablo y Lucía** with **Guardar cambios**. The editor keeps the draft name and the unchanged description. Both apps show **No se pudieron guardar los cambios**. iOS shows a lower card with red text and a close action. Android presents a temporary dark snackbar. Both notices obscure the save button label while visible. Once the notice closes or expires, the button is visible and enabled with the draft intact.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs used one local rejection before writing. Both retained the original published name and description. iOS reopened the family detail from Comunidad, and the focused Android device check verified the original profile against the repository and feed.
+
+#### Shared community profile save error dialog
+
+A rejected save from the current **Mi familia** form opens **Error al guardar** with **No se pudieron guardar los cambios** and **Aceptar**, using the same Regüerta error dialog as **Error al borrar**. **Aceptar** leaves the form open with the draft and the save action available. A failure from a previous editor visit does not open a dialog over the new editor. Other save errors retain their existing handling.
+
+Paired capture `comunidad-dialogo-error-guardar-perfil.png` shows **Mi familia** on iPhone 17 with iOS 26.5 and Android API 35. Each walkthrough rejected one local save before any write. The draft **Familia de Pablo y Lucía** and its description remained in the form. After **Aceptar**, the save action was available and the published **Familia de Pablo** name stayed intact. The Android focused checks also covered 200% text, success in the active editor, and late failure and success after reopening. iOS Debug, strict SwiftLint, fast-unit (1007 passed, 1 skipped) and UI smoke (4 passed) passed. Android Debug, 615 unit tests, lint with no errors and the connected suite (31 passed, 5 skipped) passed.
+
+### Empty community list
+
+`comunidad-vacia.png` shows **Comunidad** after a successful read of a local repository with zero profiles. Both apps show the introduction, **No hay ningún perfil aún.** as plain text, and **Mi perfil** at the bottom. The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs verified that **Mi perfil** opens **Mi familia** with empty fields and **Guardar perfil** disabled. The local reads succeeded and there were zero writes. The focused connected Android check passed.
+
+#### Community empty state card
+
+Both apps put **No hay ningún perfil aún** below the introduction in a secondary-surface card with the body font, 16 pt/dp internal spacing and a 14 pt/dp corner radius. This follows the cards for empty requests and notices in [Coverage](#empty-coverage-cards-and-header-spacing-polish-on-28-november). The message fills the content width and remains static text. **Mi perfil** still opens the first-profile form.
+
+Paired capture `comunidad-vacia-tarjeta.png` shows the card following a successful local read with no profiles. Both focused device walkthroughs verified the readable, noninteractive card and an empty **Mi familia** form with **Guardar perfil** disabled after tapping **Mi perfil**. Android API 35 passed at standard text and 200%. On iPhone 17 with iOS 26.5, the entire card was reachable by scrolling at AX5, with the button still available. No writes were attempted. Both Debug builds, focused strict SwiftLint and Android lint passed. Broad suites were skipped because the change affects only presentation.
+
+### Community initial load failure
+
+`comunidad-fallo-carga.png` shows **Comunidad** after a locally rejected read with no cached profiles. Both apps show **Algunos datos no se pudieron actualizar. Puedes seguir usando la información disponible.** together with **No hay ningún perfil aún**. The iOS notice uses red text in a dismissible bottom card. Android uses a temporary dark snackbar. Both cover the **Mi perfil** label while visible. After dismissing or waiting for the notice, the empty-state card remains and the button is readable again. The screen offers no inline retry. Returning to Inicio and reopening Comunidad initiates another read.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs rejected one entry read in isolated local repositories with no cached profiles. The iOS fixture cancelled the sign-in prefetch to isolate the entry error. The Android focused check started from an authorized fixture without a prefetch, observed loading and passed. Each entry read completed once without success or retry, and neither walkthrough attempted a write.
+
+#### Community load error dialog
+
+If the read initiated by opening **Comunidad** fails in the current visit, both apps show **Error al cargar**, **Algunos datos no se pudieron actualizar. Puedes seguir usando la información disponible.**, and **Aceptar** in the Regüerta error dialog. Acknowledging the dialog leaves **Mi perfil** available and does not issue another read. Previously loaded profiles remain usable. The empty card appears after a successful read with zero profiles. Background and off-route failures retain their existing handling.
+
+Paired capture `comunidad-dialogo-fallo-carga.png` shows the dialog with no cached profiles after a local rejection. Both local walkthroughs confirmed one entry rejection, no empty card on failure or after Aceptar, and a successful empty read when reentering Comunidad. No writes or automatic retries were attempted. The focused Android checks also covered 200% text, cached profiles, navigation during the read and post-save feedback. iOS Debug, focused SwiftLint, fast-unit (1009 passed, 1 skipped) and UI smoke (4 passed) passed. Android Debug, 617 unit tests, lint with no errors and the connected suite (31 passed, 5 skipped) passed.
+
+### Community initial loading
+
+`comunidad-cargando.png` shows **Comunidad** while the first profile read is pending and there are no cached profiles. Both apps show **Cargando perfiles compartidos…** as text below the introduction and keep **Mi perfil** at the bottom. The loading label has no animation or card. The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs completed the same pending read with zero profiles and verified that the empty-state card replaced the loading label. Both used isolated local data and neither attempted a write. The focused connected Android check passed.
+
+#### Community profile action during loading
+
+Before the change, **Mi perfil** opened **Mi familia** using the current local draft before the profile list could populate it. Both apps now keep the action visible and disabled while the read is pending. When the read finishes, the editor action is available again, including after dismissing the load error dialog.
+
+Paired capture `comunidad-perfil-espera.png` shows the disabled action during the first local read. The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs verified blocked taps during loading, then an enabled action after a successful read. Both opened the empty form after an empty response and the prefilled form after a response containing the signed-in member's profile. The Android focused checks also verified 200% text, first render, read failure, cancellation, and a superseding read. No writes were attempted. iOS Debug, focused SwiftLint, fast-unit (1009 passed, 1 skipped) and UI smoke (4 passed) passed. Android Debug, 617 unit tests, lint with no errors and the connected suite (31 passed, 5 skipped) passed.
+
+### Community profile photo source
+
+`mi-familia-origen-foto.png` shows the source picker opened from the photo pencil in **Mi familia**, with the same locally saved profile and no photo. Both apps show **Selecciona el origen de la imagen**, **Elige de dónde quieres obtener la imagen.**, **Galería** and **Cámara**. On the iPhone 17 with iOS 26.5 it is an anchored system popover, with Galería above Cámara. Tapping outside dismissed it. On Android API 35 it is the Regüerta information dialog, with Cámara above the primary Galería action in the compact viewport. System Back dismissed it. Neither presentation displayed a Cancel button in these device configurations.
+
+Both focused walkthroughs left the editor fields and empty photo placeholder intact with Guardar cambios disabled. The Android connected check passed and verified the camera permission was unchanged. No source was selected and neither walkthrough attempted an upload or profile write.
+
+#### Shared family photo source dialog
+
+The photo pencil in **Mi familia** opens the Regüerta information dialog in both apps. At standard text size, **Cámara** and **Galería** appear in one row with equal width. The actions can stack with accessible text sizes. The iOS overlay covers the full screen and dismisses by tapping outside the card. Android retains system Back. The photo-source presentation change is scoped to the family editor.
+
+Paired capture `mi-familia-dialogo-foto.png` shows the selector over the same local family profile with no photo. The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs measured equal action widths, verified the enlarged-text layouts (AX5 and 200%) and dismissed the selector without changing the form. On iOS, the native Photos picker opened after choosing Galería and closed without selecting an image. The iOS dialog now measures the card directly so a tap on the scrim can dismiss dismissible dialogs without passing through to the underlying view. No uploads or profile writes were attempted. iOS Debug, focused SwiftLint, fast-unit (1012 passed, 1 skipped) and UI smoke (4 passed) passed. Android Debug, 617 unit tests, lint with no errors and the connected suite (31 passed, 5 skipped) passed.
+
+### Family photo system picker
+
+`mi-familia-galeria.png` shows the system photo picker opened from **Galería** in the Regüerta photo dialog over **Mi familia**. The iPhone 17 with iOS 26.5 shows **Fotos** and **Colecciones**, a private-access notice and an X. Android API 35 shows **Fotos** and **Álbumes**, an access notice and a system suggestion to select a Google Photos account. The same test logo appears in both libraries. The iOS simulator also contains Apple's stock sample images, while the Android emulator has only the test logo.
+
+Closing iOS with the X and Android with system Back returned to the intact editor with **Guardar cambios** disabled. The focused connected Android check passed. The walkthroughs chose no image and attempted no upload or profile write.
+
+### Family photo preview before saving
+
+`mi-familia-foto-borrador.png` shows **Mi familia** after selecting the common test image through **Galería**. The preview has a pencil and trash action, and **Guardar cambios** is enabled with the family name and description intact. The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs selected the same test JPEG once in their system picker. A local upload double received the selection and returned a renderable URL to the normal editor. Android briefly displayed **Imagen de perfil subida.** before the stable screen shown in the comparison. Both profiles retained their original published data. The focused connected Android check passed. The walkthroughs made no profile writes or remote uploads.
+
+### Family editor spacing and photo actions
+
+Both **Mi familia** forms now separate the name, photo and **Sobre nosotros** groups with the existing 20 pt/dp spacing token. The pencil and trash actions sit in a centered row below the photo, with 12 pt/dp between them. The iOS description field uses a subtle border and a white interior in light appearance. It adapts in dark appearance. The layout is scoped to the family editor.
+
+Paired capture `mi-familia-foto-pulida.png` shows the same test image in the draft on both apps. The iPhone 17 with iOS 26.5 and compact Android API 35 walkthroughs verified the editor after photo selection using a local JPEG. Clearing the photo affected only the draft, with no profile writes or remote uploads. Android starts the description at three lines and expands it for longer text so the initial field and save action fit on the compact screen. The keyboard and scroll checks covered Android at 200% font scale and iOS at AX5. The iOS description was also verified in dark appearance. iOS Debug, focused SwiftLint, fast-unit (1012 passed, 1 skipped) and UI smoke (4 passed) passed. Android Debug, 617 unit tests, lint with no errors and the connected suite (31 passed, 5 skipped) passed. The first connected run timed out in a Coverage administration check. The same suite passed on retry.
+
+### Saved family photo in Community
+
+`mi-familia-foto-guardada.png` shows the result of **Guardar cambios** after adding the test JPEG to the existing **Familia de Pablo** profile. Both apps return to **Comunidad** and show **Perfil guardado**, **Tu perfil de comunidad se ha guardado correctamente.**, and **Aceptar**. `comunidad-foto-actualizada.png` shows the same family card with its new photo after **Aceptar**. The family name and description remain intact.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs each acknowledged one save in a local in-memory repository. Both confirmed the updated photo on the existing card and opened its detail to verify the photo and description. No changes were sent to a remote repository. The app code was unchanged.
+
+### Family detail with the saved photo
+
+`detalle-familia-con-foto.png` pairs the native detail captures from the [local save walkthrough](#saved-family-photo-in-community). Opening **Familia de Pablo** from Comunidad shows the saved photo centered above the unchanged description on both apps. The pencil and trash are in the owner toolbar in both captures. iOS presents the toolbar icons on light circular backgrounds, and Android shows them directly against the screen background.
+
+### Removing the saved family photo from the draft
+
+`mi-familia-foto-quitada.png` shows **Mi familia** after using the photo's trash action on the existing **Familia de Pablo** local profile. Both apps show the empty photo placeholder and pencil, keep the name and description, and enable **Guardar cambios**. The tap updates the draft immediately.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs reopened the saved detail after leaving the editor without saving and verified that it still showed the same photo and description. Both walks used the same seeded local profile with zero writes or uploads. The focused connected Android check also verified that system Back retains the draft until a fresh Comunidad read restores the saved photo in the editor. The app code was unchanged.
+
+### Family detail after saving without a photo
+
+`detalle-familia-sin-foto.png` shows the owner detail for **Familia de Pablo** after removing the saved test photo, tapping **Guardar cambios**, acknowledging **Perfil guardado**, and reopening the profile from **Comunidad**.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs each acknowledged one update to the same local family record with an absent photo URL and the original name and description. Both restarted the Comunidad journey from Inicio and verified the profile after a fresh repository read. The list shows the generic avatar. The owner detail puts the description directly below the title and retains its edit and delete controls. The focused connected Android check passed. The walkthroughs uploaded nothing and made no remote writes. The app code was unchanged.
+
+### Family photo upload failure
+
+`mi-familia-fallo-foto.png` shows **Mi familia** after selecting a valid test JPEG for the existing **Familia de Pablo** profile and rejecting its upload locally.
+
+iOS shows **No se pudieron guardar los cambios** in a dismissible bottom card. Android shows **No se pudo subir la imagen del perfil.** in a temporary snackbar. Both cover the save action while visible. After dismissing the iOS card or waiting for the Android snackbar to expire, both apps retain the name, description, empty avatar and disabled **Guardar cambios** action.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs selected the same JPEG through the native picker and each recorded one local rejection before any upload. No profile writes or remote uploads occurred. The focused connected Android check passed. The app code was unchanged.
+
+#### Shared family photo upload error dialog
+
+A rejected upload from the current **Mi familia** editor opens the Regüerta error dialog **Error al subir la foto**, with **No se pudo subir la foto del perfil** and **Aceptar**. Acknowledging the dialog leaves the form open with the previous photo and text intact. A failure from an earlier editor visit cannot present a dialog over a new visit. The feedback uses the photo-specific message when the upload result falls back to global feedback.
+
+`mi-familia-dialogo-fallo-foto.png` compares the dialog in both apps. The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs selected the same JPEG through the native picker and rejected its upload locally once. Each showed the matching error dialog with no duplicate banner and left the unchanged editor and disabled save action after Aceptar. iOS also verified the complete dialog at AX5 and blocked a tap on the underlying back button. Android verified system Back while the dialog was open, a late failure after reopening the editor, and a failure after the draft revision changed. No profile writes or remote uploads occurred. iOS Debug, focused SwiftLint, fast-unit (1013 passed, 1 skipped) and UI smoke (4 passed) passed. Android Debug, 617 unit tests, lint with no errors, three focused device checks and the connected suite (31 passed, 5 skipped) passed.
+
+### Family detail with a portrait photo
+
+`familia-foto-vertical.png` shows **Familia de Pablo** with the same local 360 × 540 JPEG in both apps. The portrait photo appears on the left and the description starts at its upper right.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs verified the whole description and owner actions at standard text size. Android retained the whole text at 200%. In `familia-foto-vertical-letra-ampliada.png`, the iOS photo grows at AX5 and the description is missing from both the visual layout and the accessibility tree. Scrolling did not reveal the description. Returning to standard size restored the text. The focused Android checks passed at both sizes. The fixture supplied an already stored portrait JPEG because both production upload pipelines crop newly uploaded photos to a square. Both walkthroughs were read-only and the app code was unchanged.
+
+#### Adaptive iOS portrait family detail
+
+The iOS **Familia de Pablo** detail checks the available width and the scaled width needed by the portrait and its description. It keeps both side by side when they fit. In a narrower viewport or at a larger text size, the description uses the full width below the portrait.
+
+`familia-foto-vertical-ios-adaptada.png` compares the normal and maximum accessibility text sizes with the same portrait JPEG. The iPhone 17 with iOS 26.5 showed the same description bounds and identical pixels below the status bar at standard text size. XXL still fits both columns. At AX1 and AX5 the photo and description stack. At AX5 the complete description is present in the accessibility tree and can be read through the last line by scrolling. Returning to standard size restores the original two-column layout. The walkthrough performed no writes or uploads. iOS Debug, focused SwiftLint, fast-unit (1013 passed, 1 skipped) and UI smoke (4 passed) passed. This change only touches the iOS portrait detail.
+
+### Empty notifications inbox
+
+`notificaciones-vacias.png` compares the global **Notificaciones** inbox opened from the bell in **Inicio**. After a successful local read with no notifications, both apps show **Aún no tienes notificaciones** as red text.
+
+The Spanish, light-appearance walkthroughs on iPhone 17 with iOS 26.5 and Android API 35 opened the inbox from Inicio and verified that the empty result persisted after the local read completed. The notification permission provider was set to allowed in each local fixture. No permission prompts or error notices appeared, and Volver returned to Inicio with no read markers or other writes. The focused connected Android check passed. The app code was unchanged.
+
+#### Neutral notifications empty state card
+
+When the inbox is empty, both apps show **Aún no tienes notificaciones** in the [Comunidad empty state card](#community-empty-state-card) style: a secondary surface across the content width, body text in the neutral foreground, 16 pt/dp internal padding and a 14 pt/dp corner radius. The card is static text.
+
+`notificaciones-vacias-tarjeta.png` shows the result on both platforms. The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs opened an empty inbox from the Home bell after an acknowledged local read. The card matched the Comunidad surface in both captures. At iOS AX5 and Android 200%, the complete message wraps inside the card. The focused Android checks also confirmed that loading still precedes the empty state, the two routes share the same card rendering, and leaving does not write read receipts.
+
+iOS Debug, focused SwiftLint, fast-unit (1013 passed, 1 skipped) and UI smoke (4 passed) passed. Android Debug, 617 unit tests, lint with no errors, both focused device checks and the connected suite (31 passed, 5 skipped) passed.
+
+### Notifications inbox load failure
+
+`notificaciones-fallo-carga.png` shows the global **Notificaciones** inbox after a locally rejected read from the Home bell with no cached notifications.
+
+Both apps show **Algunos datos no se pudieron actualizar. Puedes seguir usando la información disponible.** in the global lower notice while **Aún no tienes notificaciones** remains visible in the card below the title. iOS presents a dismissible red-text card. Android presents a dark snackbar. After dismissal or expiry only the empty inbox card remains, although the load never succeeded. The inbox has no inline retry action.
+
+The iPhone 17 with iOS 26.5 walkthrough cancelled the sign-in prefetch separately, then rejected one entry read. Android API 35 started without a prefetch, rejected the entry read, observed the empty card between attempts, and rejected the automatic retry 10 seconds later. Each returned to Inicio with no writes or read markers. The focused connected Android check passed. The app code was unchanged.
+
+#### Notifications inbox load failure card and retry
+
+When the active inbox load fails, both apps show **No se pudieron cargar las notificaciones** in a neutral card with a centered primary **Reintentar**. The empty inbox card represents a successful empty result. The failed load preserves previously available notifications.
+
+`notificaciones-carga-reintentar.png` shows the error card on both platforms. The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs rejected the inbox entry load, showed the error card, and used Reintentar to request a new read. The empty card returned only after that read succeeded with zero notifications. Android retains its automatic 10-second entry retry and shows loading while waiting. The manual action starts one immediate read. Both apps verified the readable card and centered action at standard and enlarged text sizes. In the relevant unit tests, the inbox retained available notifications on failure, suppressed stale results from an abandoned visit, and recovered a pushed detail after a manual retry. No profile or notification writes occurred in the visual walkthroughs.
+
+iOS Debug, focused SwiftLint, fast-unit (1017 passed, 1 skipped) and UI smoke (4 passed) passed. The final fast-unit run includes the existing notification permission test after session context reconciliation was moved before opening the inbox visit. Android Debug, 620 unit tests, lint with no errors, both focused device checks and the connected suite (31 passed, 5 skipped) passed.
+
+#### Inbox retry with a previously read notice
+
+`notificaciones-reintentar-con-aviso.html` compares a failed reentry into **Notificaciones** with **Recogida de ecocestas** already read. The centered **Reintentar** action sits inside the neutral error card, and the previous notice stays visible below. One manual retry removes the error and displays the newly available, unread **Recordatorio del huerto** first. The previous notice remains read and appears once.
+
+Both native walkthroughs used the Home bell as the same local member, in Spanish, light appearance and standard text size, on iPhone 17 with iOS 26.5 and Android API 35. iOS rejected one reentry attempt. Android rejected that attempt and the automatic retry before presenting the card. The subsequent manual retry performed one read per platform, with no read acknowledgements or sends during the walkthroughs. The focused Android instrumentation check passed. Temporary fixtures were removed, and the full suites were skipped because the comparison changed no application code.
+
+### Notifications inbox with push permission disabled
+
+`notificaciones-permiso.png` shows **Notificaciones** reached from the Home bell after an acknowledged local empty read with push permissions reported inactive. The Regüerta dialog shows **Las notificaciones push no están activadas**, **Ir a Ajustes** and **Cerrar**.
+
+The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs saw the same title, message and actions. With standard text size, iOS puts Cerrar and Ir a Ajustes in a row while Android stacks them. Cerrar dismisses the notice and leaves the empty inbox visible without reloading it. The permission was simulated in the local fixtures. Neither walkthrough opened Settings, changed real permissions or wrote notification data. The focused connected Android check passed. The app code was unchanged.
+
+#### Aligned notification permission dialog actions
+
+The Android permission dialog opts into the shared equal-width action layout, matching the iOS order and standard arrangement: **Cerrar** on the left and **Ir a Ajustes** on the right. With enlarged accessibility text, the shared layout stacks the two actions.
+
+`notificaciones-permiso-botones.png` shows both Android sizes. The focused API 35 walkthrough on a compact 360 dp viewport measured the same action row and equal widths within one pixel of rounding at standard text size. At 200%, both actions remained visible below the scrollable message and used the full action width, one per row. Cerrar dismissed the dialog and left the inbox open in both runs. The permission was simulated and Settings was not opened. Android Debug, 620 unit tests, lint with no errors, both focused device checks and the connected suite (31 passed, 5 skipped) passed. This change only touches the Android permission dialog.
+
+### System settings opened from the notifications dialog
+
+`notificaciones-ajustes-sistema.png` compares the native destination of **Ir a Ajustes** from the notifications permission dialog. iOS invokes the general app settings URL. Android invokes the app notification settings intent for the installed package.
+
+The iPhone 17 with iOS 26.5 launched the native Settings app at its home page. A second capture after 14 seconds showed the same destination. Only the permission response was simulated and the button delegated to the production settings provider. Android API 35 opened the native notification settings for the installed Debug package, showed its master notification switch off and returned to the inbox on Back. The Android focused check passed. No switches were changed or notification writes issued. The app code was unchanged.
+
+#### Direct iOS notification settings link
+
+**Ir a Ajustes** now calls `UIApplication.openNotificationSettingsURLString`, the [public UIKit link to app notification settings](https://developer.apple.com/documentation/uikit/uiapplication/opennotificationsettingsurlstring).
+
+On iPhone 17 simulators running iOS 26.5 and 27.0, tapping the action from the inbox permission dialog opened the Settings home after the real system permission was denied. The 26.5 simulator also opened Settings home before permission had been requested. The walkthrough used local data and the production settings provider. It performed no notification writes or remote registration. Verify the destination on a physical iPhone with notifications denied.
+
+Debug built and the changed file passed SwiftLint. On iPhone 17 with iOS 26.5, `fast-unit` passed (1,017 passed, one skipped) and all four `ui-smoke` journeys passed.
+
+##### Physical iPhone notification settings check
+
+On 14 December 2026, the signed local rehearsal of `01b1b881` on an iPhone 11 with iOS 27.3 passed `testPhysicalNotificationSettingsAfterDenyingPermission`. The test denied the operating system prompt for the isolated app, opened Notificaciones and tapped **Ir a Ajustes**. Settings opened the notification controls for the app and **Permitir notificaciones** was off. The test used local data and made no remote registration. The rehearsal app and test runner were removed after the check.
+
+### Notifications inbox during its initial load
+
+`notificaciones-carga-inicial.png` compares the inbox opened from the bell on Home while a local test read was held. The iPhone 17 with iOS 26.5 and the Android API 35 emulator used the same producer fixture, Spanish, light appearance and standard text size. Both displayed **Cargando notificaciones…** below the heading. The accessibility trees exposed the message as static text. The empty card only appeared after the pending read returned zero notifications, and Back returned to Home. The focused Android instrumentation check passed and the iOS simulator walkthrough verified the same transition. The test only used local data and issued zero notification writes. The app code was unchanged.
+
+#### Notifications loading card styled like Shifts
+
+Both platforms use their existing Shifts loading card for **Cargando notificaciones…**. The loading card is shown once while the read is pending.
+
+`notificaciones-carga-tarjeta.png` shows the updated inbox on both platforms. The iPhone 17 with iOS 26.5 and Android API 35 walkthroughs opened the inbox from Home with the same local producer fixture and a held read. The message fit at standard size, at iOS AX5 and at Android 200% font scale. Android uses a small existing spacing token above the card so its shadow fits inside the scroll viewport. Releasing the read with zero notifications replaced the loading card with the empty card. Back returned to Home. The local walkthroughs issued zero notification writes.
+
+Both Debug builds passed. SwiftLint found zero violations. The iOS fast-unit lane passed 1,017 tests and skipped one, and ui-smoke passed all four journeys. Android passed 620 unit tests and lint reported zero errors. The isolated API 35 connected suite passed 31 tests and skipped five. Two focused Android checks passed at standard and enlarged text sizes.
+
+## Annual Develop policy and official v2 preview on 26 November
+
+The canonical candidate preserved the published rotation prefixes and proposed one credit use on 5 July 2028. The source producer initially stopped at the shared 20-device read limit for a Develop profile with 56 device records. The preview runtime reads the complete history up to 64 in Develop. The ordinary planner, release and dispatch limits remain 20. Functions build, lint, the seven source-producer emulator checks and the private HTTP lifecycle emulator test passed.
+
+Cloud Functions deployed two private HTTPS services in `reguerta-9f27f`: `resolveShiftPlanningRequestContext` at revision `resolveshiftplanningrequestcontext-00001-vez` and `previewDevelopShiftPlanning` at revision `previewdevelopshiftplanning-00001-cut`. The artifact supports one authenticated Develop v2 request for the 2027–28 preview. Deployed probes rejected public access, an invalid Firebase credential, production scope and activation. All 28 pre-existing Functions and the Firestore Rules release matched their pre-deployment observations. The services use the existing shifts runtime.
+
+A Firestore transaction at 12:43:49 Madrid time replaced the migration policy with the annual policy and advanced the two candidate frontiers from the migration sentinel to 2027. Only `sourcePolicy` and the two rotation documents changed. The published shifts, active write epoch, credit, coverage cases, reserves and verified Sheets references matched the preimage. The policy retains the verified workbook receipt at version 321. Independent Drive reads observed version 323. The preview performs no workbook writes.
+
+At 12:44:45 Madrid time, the authenticated official v2 request completed in Develop. The private bundle and preview receipt agree over both 2027–28 subplans and propose one credit transition to consumed on 5 July 2028 in round 3. On that date the substitute's ordinary lead position is omitted and another lead is assigned. The proposal uses no spacing exception. Repeating the exact request returned the original response and preserved all four private records' update timestamps. An independent read matched the current write epoch, 72 published shifts, the one pending credit, existing coverage cases and reserves, the previous Sheets receipt and the sampled publication collections to their preimages. The workbook inspector again read version 323 with the same six-tab digest. No plan was staged or published.
+
+## Develop reserve admission and 2027–28 preview on 26 November
+
+At 12:27:21 Madrid time, administration registered Socio de pruebas Turnos from the normal Develop app on the Xiaomi. Firestore verified one transaction with the membership state at revision 1, an active reserve entry for each type, and one operation receipt. Both entries record admission after round 2. The outstanding delivery credit and the accepted market case were preserved. An earlier selection of a different member left one audit receipt and zero changes to membership state, reserves, credits or cases.
+
+A single read-only Firestore snapshot captured the current credit, the reconciled member, both exact 2027–28 prefixes and the 54 delivery rows used for spacing. The canonical delivery planner, market planner and credit publication calculation ran twice with identical digests. The proposal admits the substitute in round 3 and uses the delivery credit exactly once on 5 July 2028. It skips the substitute's ordinary lead position and assigns a different lead. There is no deferral or spacing exception. The credit manifest proposes one pending-to-consumed transition, one release of its claim, one ledger revision and one membership acknowledgement for both types. The independent read at 12:28:39 Madrid time verified that the live credit still has one pending record. No annual plan or workbook changes were published.
+
+This calculation verified the two canonical seasonal subplans and credit transitions locally with live Develop inputs. The later [official preview](#annual-develop-policy-and-official-v2-preview-on-26-november) verified the same credit use in the deployed service.
+
+## Develop credit planning and market readiness on 26 November
+
+The established delivery credit remains pending. A read-only transaction passed the current Develop documents to the normal planning source producer. The producer returned `invalid_planning_transaction` before calculating assignments because `sourcePolicy` is still the migration policy. It has `planningEnabled: false` and no annual continuity, inherited prefix or reviewed frontier. Both rotations retain the migration sentinel 2025 and no fairness snapshot exists. The v2 planning context and request worker are absent in the configured region. The canonical calendar confirms that 2026–27 is complete with 52 deliveries and ten markets. By specification, markets run from September to June. The 2027–28 shifts form exact prefixes of both calendars. Delivery has two of 53 dates and resumes on 15 September 2027. Market has eight of ten dates and resumes on 20 May 2028, followed by 17 June. Both rotations continue after the 54 published positions for their type. These observations establish the candidate frontiers while preserving all published dates and owners. The blocked attempt neither consumed the credit nor published a plan. [Inherited horizon](develop-planner-base-preparation.md#differences-that-remain-visible).
+
+The two 2027–28 prefixes passed the same rotation contract used by the planner. The planner's source capture then returned `membership_source_not_reconciled`. Of 49 profiles, 33 are eligible and 32 are in both frozen cohorts. The substitute holding the pending credit is the sole unrecorded entrant. The current administration read identifies valid eligibility evidence and permits **Actualizar situación** for that profile. The effect of admission can be verified in the reserve and the planning source. Reconcile that membership after the market test, since enrolling the member earlier would change selection through the currently empty reserve. Keep the 54 published positions per rotation and the current effective assignments. Then evaluate the actual credit with the candidate annual policy and the reconciled membership source.
+
+The 19 December market has three distinct owners and assignees, an available third place and no open coverage or pending swap. The admitted administrator and participants have active verified Develop links. The reserve is empty, so the running coverage policy can proceed through volunteering without changing the reserve. The read-only workbook inspector and the terminal submission receipt agree at version 320. By design, a new coverage claim starts from that terminal receipt even when an individual partition still references an earlier revision. Both deployed coverage delivery workers match the reviewed builds and admit the same 49 members. The third-place member can open the absence from the iPhone before administration starts selection on the Xiaomi. [Market journey readiness criteria](#develop-services-and-mobile-readiness-on-24-november-2026).
+
+## Market absence opened on 26 November
+
+At 09:08:37 Madrid time the administrator used the iPhone to open the absence for the effective assignee of the third place in the 19 December market. Firestore showed one case at revision 1 and one opening receipt. The three effective places and the three ordinary owners remain distinct. The market reserve had no active entries at read-back. On the Xiaomi, administration started reserve selection at 12:07:50 Madrid time and advanced the empty reserve at 12:08:12. Firestore verified one receipt per action and the volunteers phase at revision 3. At read-back the phase had no volunteers and no offers. Its deadline is 3 December at 12:08:12 Madrid time. The administrator registered as the first volunteer from the iPhone. The Xiaomi sent the first offer once at 12:13:58 and Firestore created one private inbox entry. The administrator declined from the iPhone at 12:14:27. Firestore verified one decline receipt, revision 6, no active offer and the first recipient marked as attempted in that case. The substitute uses a separate account for the second offer.
+
+## Market offer accepted on 26 November
+
+The substitute signed in on iPhone and Firestore recorded one new iOS notification destination before volunteering. Android offered the next place at 12:18:07 Madrid time. The private inbox entry and one FCM acceptance receipt were verified. The maintainer opened the alert on iPhone, reached the 19 December market and accepted it. Firestore confirmed a single acceptance at 12:18:53, case revision 9 and public shift revision 3. The effective substitute occupies the third place. The first two places and the original rotation owners are intact, and the three effective assignees are distinct. After refreshing the same case in the Xiaomi, administration confirmed **Aceptada** with the correct substitute.
+
+The worker verified one market row and its operation marker against the Sheets write-back receipt at version 321 and released four acceptance notices. All four inboxes exist. FCM accepted one of the four notices and the other three recipients had no destination. An independent inspection observed Drive version 322 before and after a Sheets connector read verified all twelve final cells in the affected market block. The inspection did not attribute the subsequent Drive revision to a specific operation. Firestore retained exactly one acceptance effect and one workbook batch receipt. The second offer and the four acceptance notices retained a single dispatch receipt per recipient and no retries. Only the name and phone cells for the third place changed compared with the preimage recorded in the receipt.
+
+## Develop coverage refresh on 26 November
+
+The iPhone displayed «No se pudieron actualizar los datos» while opening and refreshing Coverages. Cloud Logging recorded its two Develop coverage reads at 08:00:37 and 08:00:58 Madrid time. Both returned HTTP 200 after instance startup, taking 23.93 and 17.27 seconds. Both exceeded the installed iOS client's 15-second request timeout. The corresponding access checks returned HTTP 200 within 0.36 seconds. The iOS and Android changes give coverage access, overview, detail, notification and administration reads 40 seconds. Coverage commands retain the existing transport timeout and retry behavior.
+
+The iOS unit lane on iPhone 17 with iOS 26.5 passed 941 tests, with one skipped and zero failures. SwiftLint reported zero violations. Android passed 545 unit tests, and Android lint reported zero errors. The corrected Debug app was installed and launched on the physical iPhone 11 using the existing Develop app identity. After the maintainer reopened Coverages, the phone received access responses in under half a second and a coverage response in 1.04 seconds at 08:19:25 Madrid time. All returned HTTP 200. The maintainer confirmed that the 25 November delivery was visible in Coverages.
+
+## Delivery completion and single credit on 26 November
+
+The maintainer confirmed the 25 November delivery from the normal Develop app on the iPhone 11 and saw **Realizada**. At 08:20:49 Madrid time, one Firestore transaction moved the case to revision 5, recorded one completion receipt and created one pending delivery credit for the substitute. An independent read checked that the credit belongs to the accepted substitute and the same shift, and that its creation time matches the completion receipt and case update. The completion effect also reached its completed state. Applying or deferring this credit in the next eligible Develop plan remains to be verified.
+
+## Original delivery notices at workbook version 320
+
+On 26 November at 07:56:15 Madrid time, Firestore committed the four original inbox entries, the reconciliation journal, the accepted effect, the shared workbook pointer and the delivery source policy in one eight-document transaction in Develop. The inspector observed version 320 and the same six-tab content digest before and after reconciliation. The operator made zero changes to the workbook. Reading the existing journal returned the same four entries with zero further writes. [Version 320 decision](../../../docs/decisions/0032-limit-the-historical-exception-to-the-accepted-develop-delivery.md#decision-for-the-four-notices-at-version-320)
+
+The independent Firestore read at 07:56:41 confirmed the journal and the four unique original event IDs at the same commit timestamp, a verified acceptance projection and case revision 4. Each recipient had one distinct push claim. FCM accepted one submission for one target. The other three recipients had no target, and no sends were repeated. Physical receipt of this acceptance push is unverified. The administrator was notified that they can now choose **Confirmar cobertura realizada** for the 25 November delivery on the iPhone. [Physical confirmation and credit readback](#delivery-completion-and-single-credit-on-26-november).
+
+## Registered recovery with packet 10a13b38
+
+On 26 November the maintainer explicitly authorized one Develop generation of sealed packet `10a13b38`. Admission verified workbook version 318 and the operator registered the generation. The operator encountered an error while verifying the Drive content restriction. The first OAuth cleanup produced no verified withdrawal receipt.
+
+| Madrid time on 26 November | Independent postflight |
+| --- | --- |
+| 00:20:56 | Firestore retained the accepted delivery at case revision 4. The generation was registered in stage `acquiring`, with the hold in `preparing`. There were zero of four original inbox entries, zero push attempts and no reconciliation receipt. |
+| 00:21:04 | Two stable Drive readings gave workbook version 319. The six-tab content digest matched the version 318 baseline. The identity and ownership of any restriction still required a direct read. |
+| 00:37:28 | Firestore still showed the same generation in `acquiring`, the delivery accepted at revision 4, zero of four inbox entries and zero push attempts. |
+| 00:37:35 | The Drive reader again observed stable version 319 and the same six-tab content digest as at 318. The runtime account lacks permission to read the owner restriction directly. |
+| 07:17:40 | The registered generation was still acquiring the restriction. The case remained accepted at revision 4 with zero of four original inbox entries and zero push attempts. |
+| 07:21:40 | Using the owner session, the retirement operator verified that the version 319 restriction belonged to the signed generation. Firestore recorded the hold as `revoked` and the outcome as `abandoned`. The exit receipt was still absent. |
+| 07:21:54 | A separate read observed version 320 before and after reading the six tabs. Their content digest matched the version 318 baseline. |
+| 07:24:13 | The follow-up retirement session also returned `drive_release_unconfirmed`. Firestore retained `revoked/abandoned`, zero original inbox entries and no exit receipt. |
+| 07:24:34 | The independent reader again observed stable version 320 and the six-tab content digest matched the baseline. |
+| 07:31:28 | The owner read the Develop workbook twice through Drive v2 and once through v3. All three reads showed version 320 with zero restrictions. The two native v2 ETags equalled those previously observed in 318 and 319. The six-tab digest, the original marker and all twelve cells matched the recorded baseline. Revocation of this read-only session returned HTTP 200 and both Drive and Sheets probes returned HTTP 401. |
+| 07:38:25 | The second postflight verified the same signed generation and fence in `released` state, outcome `abandoned`, held version 319 and exit receipt for 320. The submission pointer was unchanged. The case remained accepted at revision 4. The four original inbox entries, push attempts and business reconciliation journal were all absent. |
+
+The first continuation reached the private sign-in prompt on the Mac. At 00:37 the Terminal session expired before application sign-in completed (`acceso_cancelado`). Google consent never opened and the operator never resumed the Firestore operation. The original OAuth revocation request still lacks a verified receipt.
+
+The execution window expired at **01:19:57 Madrid time on 26 November**. The maintainer authorized retirement of the existing reservation. Each of the two retirement sessions verified withdrawal of both of its temporary Google grants, with three HTTP 401 responses per session. The initial overnight session still lacks its own revocation receipt. The version 319 restriction has been removed. The signed operator expected the native ETag to change at release, which prevented it from recording the unblocked version 320. The earlier HTTP 412 on the diagnostic spreadsheet followed a modification of its date, which changed its ETag. That experiment leaves conditional rejection of restriction-only races on the delivery workbook unverified. Packet `10a13b38` is retired from further notice recovery. The maintainer explicitly authorized Firestore closure packet `5f6420e3`. The administrator signed in through Terminal. The existing workbook evidence and read-only inspector sufficed without a new Google owner session. One transaction updated the generation and fence and created the exit receipt, for three document changes. The operator returned exit code 0, reported `replayed: false` and verified the receipt. Two postflight reads confirmed the closure. The reservation for `10a13b38` is closed. The maintainer subsequently authorized the separate recovery of the four original acceptance notices. [Verified result](#original-delivery-notices-at-workbook-version-320).
+
+A local Firestore emulator run exercised the proposed exit for an abandoned generation with the same ETag in versions 318, 319 and 320. The successful transaction advanced the fence and generation and created the exit receipt with `pointerAdvanced: false`. Comparing every fixture document before and after confirmed exactly those three writes, and zero further writes on replay. A conflicting receipt, replaced reservation, existing inbox entry, changed workbook version or different owner evidence each stopped the transaction. All six scenarios passed (seven TAP results including the parent test). The iPhone step follows the later recovery of the four original inbox entries. [Reviewed packet and scope](#conditional-recovery-of-the-four-delivery-notices)
+
+## Conditional recovery of the four delivery notices
+
+The reviewed executable packet has SHA-256 seal `10a13b388a1e6f1498e7b3faaba5e3931ceef4223cda598208c27fd7d40cf7ef` covering 750 entries. All 68 TAP results in its five local reports passed (one enclosing test, zero failures or skips). Before authorization the local status check returned `autorizacionLocal: false`. [Subsequent authorization and registered execution](#registered-recovery-with-packet-10a13b38)
+
+The delivery read at 23:41 Madrid time on 25 November found the accepted substitute at case revision 4, workbook version 318 and zero of the four original inbox entries. The prior execution and its one continuation are closed. Only the separate diagnostic spreadsheet received the HTTP 412 with a genuine stale ETag and HTTP 500 with a synthetic ETag. The response from the original delivery request lacks a request trace. [Original execution](#develop-attempt-with-packet-b9e7199e) · [Diagnostic reads](#retained-file-etag-check-on-26-november-2026)
+
+The revised local Drive adapter reads the exact workbook metadata before changing its restriction. Each of its two possible PATCHes uses the genuine strong ETag of that read in `If-Match`. A changed preimage or HTTP 412 stops that write. A successful response must advance exactly one version and match the independent readback. If the response is lost, only the expected next version, owner and restriction state can establish the result. Reconciliation can reuse this evidence without issuing the write again. All 11 local adapter tests passed, covering acquisition, removal, races, provider denials, lost responses and replay. [Adapter tests](../../../functions/test/develop-acceptance-drive-restriction.test.cjs)
+
+Functions lint and build passed. The operator ran against a local Firestore emulator and a simulated Drive provider. All 23 scenarios passed (24 TAP results including their enclosing test), with zero failures or skips. A concurrent change before acquisition left zero inbox entries. A conflict during unlock preserved the restriction and the four entries. Replaying a lost acknowledgement preserved the original identifiers and receipts with zero Sheets updates. Three local approval tests passed. The signed approval binds the exact package seal, so the previous signature cannot authorize the successor.
+
+The packet requires authorization bound to its digest, acceptance of the two October history gaps and one generation of up to 60 minutes. Picker selects the delivery workbook. The temporary grant may also retain visibility of the single known diagnostic spreadsheet after checking its identity, owner and private diagnostic marker. Eleven owner-access tests passed, including rejection of other files and validation of the conditional PATCH. Only the delivery workbook's restriction may be changed. While that book is protected, the operator checks the original marker and the twelve cells in A19:F20. The Firestore transaction reconciles the four original inbox entries at their original IDs. The recovery writes zero cells and creates zero credits.
+
+The iPhone confirmation is due after the four inbox entries, workbook exit receipt and removal of the restriction have been verified. Inbox creation and device delivery have separate receipts. [Decision and scope](../../../docs/decisions/0032-limit-the-historical-exception-to-the-accepted-develop-delivery.md#conditional-drive-updates-on-26-november-2026)
+
+## Retained file ETag check on 26 November 2026
+
+At 00:00 Madrid time the operator recorded version 5 and the ETag returned by Drive for the retained diagnostic spreadsheet. The preceding diagnostic had ended at version 4. A single authorized `files.touch` returned HTTP 200. A subsequent read confirmed a later modification date, version 6 and a different ETag.
+
+| Conditional request on the diagnostic file | Drive response | Readback |
+| --- | --- | --- |
+| Empty PATCH with the authentic version 5 ETag in `If-Match` | HTTP 412, `conditionNotMet` | Version 6, modification date and ETag matched the read immediately before the request. |
+| Empty PATCH with the operator's synthetic ETag | HTTP 500 | Version 6, modification date and ETag also matched the preceding read. |
+
+The operator stopped after the synthetic ETag returned HTTP 500. Google accepted revocation with HTTP 200 and a read with the same credential returned HTTP 401. The two responses isolate the difference on this diagnostic file. The earlier HTTP 500s on the delivery attempt remain aggregate observations without a request trace.
+
+This diagnostic made no call to Firestore or the delivery workbook. Its result informed the revised recovery adapter. [Local correction and remaining authorization](#conditional-recovery-of-the-four-delivery-notices).
+
+## Isolated Drive diagnostic on 25 November 2026
+
+At 23:52 Madrid time Drive created one empty diagnostic spreadsheet and accepted one conditional title change. Both requests returned HTTP 200. The final read confirmed the new title and file version 4. Google accepted the revocation with HTTP 200. A subsequent Drive account read with the same token returned HTTP 401.
+
+The operator stopped after the first read following the rename. Its receipt records `distinctVersionAndTag: false`, the combined result of checking for a higher version and a different ETag. It omits the two observations needed to identify which condition failed and to recover the original ETag. The request log contains zero stale or synthetic ETag probes. Neither HTTP 412 nor HTTP 500 occurred in this diagnostic. Its calls were confined to the diagnostic file, account check and access revocation. The last observations of the delivery workbook and Firestore remain those at 23:41 in the [delivery attempt](#develop-attempt-with-packet-b9e7199e).
+
+The maintainer subsequently authorized one update to the modification date on the retained file. [Result of the ETag check](#retained-file-etag-check-on-26-november-2026). [Drive v2 files.touch](https://developers.google.com/workspace/drive/api/reference/rest/v2/files/touch).
+
+## Develop attempt with packet b9e7199e
+
+On 25 November the maintainer authorized one Develop execution. The operator verified both logins and the recovery plan, then signed the local authorization at 23:33 Madrid time. At 23:34 Firestore still showed the accepted delivery at case revision 4 and zero of four original inbox entries. There was no remote reservation, reconciliation journal or workbook hold. At 23:35 Drive still reported version 318 and the same content digest for all six tabs as at 23:33.
+
+Monitoring for the OAuth project counted one Drive v2 PATCH returning HTTP 500 during the interval. The timing and method match the operator’s empty conditional PATCH before the Firestore reservation. The metric lacks a request-level trace, so the exact request and cause remain unconfirmed. Automatic cleanup produced no verified OAuth revocation receipt. The owner reported that the Google connections panel showed no linked apps.
+
+The operator resumed the same signed generation once at 23:41. At 23:41:46 Firestore confirmed the accepted case at revision 4, the same four pending notice identities and zero inbox entries, with no reservation, reconciliation journal or hold. At 23:41:47 Drive still reported version 318 and the original six-tab content digest. Monitoring counted exactly one Drive v2 PATCH with HTTP 500 in this second interval as well. Neither interval has a request trace identifying the cause. The automatic cleanup again produced no verified revocation receipt. After the operator exited, a fresh view of the owner's Google connections panel showed “Aún no has vinculado ninguna aplicación”.
+
+This packet is closed to further runs against the delivery workbook. The maintainer subsequently authorized the [isolated Drive diagnostic](#isolated-drive-diagnostic-on-25-november-2026). A future delivery packet requires proof that Drive rejects the stale request with HTTP 412 and preserves the file. No further mobile action or manual check of A19:F20 is due. The iPhone step requires the four original inbox entries, the final workbook receipt and verified removal of the restriction.
+
+## Local validation of the version 318 packet
+
+The private operator for the accepted 25 November delivery was sealed as `b9e7199ece3ec63983444dc3025f5a9062f9f92532a059318c5897a6afd42af5`. A separate check verified both the new seal and the earlier version 317 seal. Preparation created no execution approval. The original records reproduced the same four recipient and event pairs, two assignments and twelve cells. The version 318 packet receipt is bound to the preceding joint read.
+
+Twenty Firestore emulator checks passed. The operator created the four inbox documents and the reconciliation receipt atomically. After a lost commit acknowledgement, replay preserved the four original document creation times. A competing entry, a change to the assigned delivery or an inactive recipient between the protected Sheets read and the commit prevented the remaining writes. The emulator also exercised recovery of the Drive restriction and the final workbook pointer. The workbook provider, authentication and full case history were simulated. The packet check used authentic archived evidence separately. Functions build and lint passed.
+
+The maintainer subsequently authorized one Develop execution of this packet with its temporary workbook restriction and historical risk. [Develop attempt](#develop-attempt-with-packet-b9e7199e). [Scope and stop conditions](../../../docs/decisions/0032-limit-the-historical-exception-to-the-accepted-develop-delivery.md#replacement-packet-for-version-318).
+
+## Joint Develop read at workbook version 318
+
+On 25 November 2026 at 23:16 Madrid time, two Firestore reads bracketed a read of the Develop workbook. Both found the accepted delivery at case revision 4, the original two assignments and four pending notices with their original recipient and event IDs. The current Firestore observation was stable throughout. One unrelated profile still had the previously observed update time. The original digest of all Firestore document versions remains unresolved.
+
+The workbook owner confirmed one matching marker. All twelve typed cells in A19:F20 and the independent Sheets readback digest matched the original batch. Drive reported version 318 both before and after, with zero content restrictions. The temporary owner grant was revoked and the reader verified revocation against both APIs.
+
+The sealed operator requires version 317 at entry and stopped. The reads do not establish what advanced the version, and the four notices are still pending. The maintainer subsequently approved local preparation of the version 318 replacement. [Local package validation](#local-validation-of-the-version-318-packet). [Version requirement and recovery scope](../../../docs/decisions/0032-limit-the-historical-exception-to-the-accepted-develop-delivery.md).
+
+## Archived reconstruction of the 25 November delivery
+
+The private replay reconstructed the original acceptance effect, submitted batch and Sheets projection from archived evidence. All three digests matched. The reconstructed assignments and helpers for 18 and 25 November reproduced the four original recipient and event pairs. The twelve reconstructed cell values agreed with the earlier owner readback at Drive version 317. Four local checks exercised the authentic case, each of the twelve cells in turn, a changed recipient or helper, and a device identifier change on an unrelated profile. [Verifier](../../../functions/src/shift-coverage-delivery-reprojection.ts).
+
+The subsequent [joint Develop read](#joint-develop-read-at-workbook-version-318) checked the accepted case and its offer, neighboring assignments, directory, calendar, original receipts, marker and cells.
+
+## Develop source-version check on 25 November 2026
+
+The app administrator authenticated, the owner completed both Google grants, and the operator reached the canonical Firestore preparation. The check returned `coverage_effects_source_changed` before the approval envelope, workbook hold or release transaction. The two temporary grants were revoked and three access probes returned HTTP 401.
+
+A read-only Firestore transaction verified the accepted case at revision 4, both published delivery rows, their planning authority, the original submission and the four empty inbox paths. Among the current shifts, users and delivery calendar documents, one user outside the four recipients had a newer update time than the submission. Comparing the saved morning profile with the current profile showed a change to the last device identifier. Substituting the saved version did not reproduce the original fingerprint of Firestore source document versions. The historical source therefore remains unresolved. The new read-only preflight invokes the same preparation checks before requesting either login.
+
+## Local recovery rehearsal for the 25 November delivery
+
+The reviewed packet binds the original acceptance at case revision 4, the four original inbox destinations and the applied projection at Drive version 317. The local tests cover changed or missing evidence, concurrent recovery, a committed transaction whose response was lost, and restart during lock acquisition or removal. A separate Firestore emulator suite checks revision reconciliation and detects changes to other tabs, the marker and the shared submission pointer. These checks use simulated Drive and recipients.
+
+At preparation time the auxiliary OAuth project had Google Picker disabled. It was subsequently enabled and the owner completed the temporary access described above. The private package, historical receipts and run instructions are retained together. Release of the four notices and the final administrative confirmation remain open. [ADR-0032](../../../docs/decisions/0032-limit-the-historical-exception-to-the-accepted-develop-delivery.md).
 
 
-## Coverage detail refresh / Actualizar el detalle de Coberturas
+## Develop workbook writer and offer window on 24 November 2026
 
-### Keeping a coverage detail visible after a failed refresh
+The owner granted `reguerta-shifts-runtime` editor access directly on the Develop test workbook. Reopening the sharing panel confirmed the runtime as editor, the existing owner and four readers, and restricted general access. The owner’s sharing menu offers manual removal. Operations will remove the grant after reconciliation or cancellation, with 20 December 2026 as the manual cutoff for this run.
 
-**Actualizar** reads the open coverage detail. After a temporary failure both apps keep the last card visible and show the Regüerta dialog **No se pudo actualizar la cobertura** with **Inténtalo de nuevo.** and **Cerrar**. Closing enables a new refresh. The offer actions stay disabled until a successful read. An explicit loss of access clears the card and blocks refresh for that visit.
+At 11:07:47 UTC Firestore acknowledged one conditional update to the Develop source policy. The independent read returned `coverage.maximumOfferWindowMillis = 3600000`. All other policy fields, the maintenance state and the v2 receipt and marker matched the pre-write read. Coverage and credits were still disabled at that point. The per-offer cap also respects the shift start and the applicable phase boundary. [D07](ratification.md).
 
-**Actualizar** consulta la cobertura abierta. Si la lectura falla de forma recuperable, ambas apps conservan la última ficha y muestran el diálogo **No se pudo actualizar la cobertura** con **Inténtalo de nuevo.** y **Cerrar**. Al cerrarlo se puede reintentar. Las acciones de la oferta siguen deshabilitadas hasta que se recupere la lectura. Si se retira el acceso, la ficha se elimina y se bloquea la actualización de esa visita.
+After the sharing change the deployed read-only inspector returned Drive revision 314 before and after its six-tab read. The digest of values and formulas across all six tabs matched the migration projection. A separate Sheets read matched all 744 selected cells across the four seasonal tabs.
 
-The earlier comparison `dialogo-actualizar-cobertura.html` used the normal app route on iPhone 17 with iOS 26.5 and Android API 35. After the failed read, the walkthrough closed the dialog and recovered the same Market detail with one overview read, three reads of the same notice and zero writes per app.
+The deployed `onShiftCoverageEffectCreated` worker listens only for coverage effects created under Develop. Revision `onshiftcoverageeffectcreated-00002-qig` received all traffic and read both expected migration markers with `reguerta-shifts-runtime`. The other 24 Functions retained their deployed versions. At 12:00:21 UTC the operator confirmed the conditional update and reread the Develop source policy. Market and delivery both advanced from workbook revision 313 to 314 and from state revision 2 to 3 in one document write. The operation wrote nothing to Sheets and sent zero notifications.
 
+## Develop services and mobile readiness on 24 November 2026
 
-## News list / Lista de noticias
+All three remaining services are deployed with `reguerta-shifts-runtime`. Both HTTP endpoints, `resolveShiftCoverageAccess` and `shiftCoverage`, rejected a request in the normal app format without a signed-in user (HTTP 401). Eventarc targets `onShiftCoverageInboxCreated` only for the Develop notice path. The checks sent zero member notifications and initiated no coverage cases.
 
-### News cards stay visible during refresh
+At 14:53:09 UTC Firestore published the reviewed Rules. Readback matched the approved source, which adds permissions under the Develop path for the 48 reviewed members. Revision `resolveauthorizedmember-00020-tav` served 100% of traffic to the shared sign-in service. Its IAM, service configuration and production handler matched the reviewed configuration. A Develop request without a session received HTTP 401. The physical sign-in check is recorded below.
 
-Both apps use **Cargando noticias…** in a shared card while the first read is pending and **Todavía no hay noticias para mostrar.** after a successful empty read. Previously loaded articles remain visible during a refresh. The administrative actions on each card are disabled during the read and become available again after it finishes. Android uses a compact **Nueva noticia** button that floats above the list and grows with larger text.
+At 14:54:46.545 UTC one Firestore transaction opened Develop maintenance and enabled coverage and credits at write epoch 2. Its 63 writes updated the technical metadata on 57 future shifts (42 delivery and 15 market) and the previous unfinished delivery, plus five policy, maintenance and audit documents. Readback confirmed the dates, assignments and balances were preserved and the other 14 historical shifts retained their previous versions. Seasonal publication stayed disabled, the per-offer maximum was 60 minutes, and the six workbook tabs matched the expected digest at revision 314. The opening made zero direct Sheets writes and sent zero notifications.
 
-Ambas apps muestran **Cargando noticias…** en una tarjeta durante la carga inicial y **Todavía no hay noticias para mostrar.** si la consulta termina sin artículos. Las noticias ya cargadas siguen visibles durante la actualización. Las acciones de administración de cada tarjeta se deshabilitan durante la consulta. En Android, **Nueva noticia** flota sobre la lista y puede crecer con letra ampliada.
+At 14:55:04 UTC the capture journal contained 58 distinct keys for the 58 technical changes. Each key matched the expected shift path, before and after document versions and content digests. Eventarc can redeliver a change. The user journeys will check delivery of a real offer and the effects of an actual retry.
 
-The earlier comparisons `noticias-carga-tarjeta.png` and `noticias-visibles-al-actualizar.html` exercised initial loading, a successful empty read and a refresh with an existing article on iPhone 17 with iOS 26.5 and Android API 35. The refresh fetched the new article first and kept the existing article below it, with zero article writes.
+On the Xiaomi the selected substitute successfully signed in to Firebase at 15:57 and 16:11 UTC on 24 November. The normal client reported completion of the email verification request after each sign-in. At 16:19 UTC the tester reported that neither message was visible in the inbox or spam folder. At 16:20 UTC Firebase still reported the address as unverified. These observations do not establish mail delivery. Further sign-in attempts are unnecessary for this diagnosis.
 
+On the first iPhone attempt, the user saw a version-check warning followed by a sign-in failure. The cause of that attempt is unknown. The iPhone 11 subsequently completed its version check using the prepared Develop build. The user confirmed that administrator sign-in worked and the 25 November delivery was available to manage in Turnos → Coberturas. These checks required no cloud change.
 
-## Notification permission / Permiso de notificaciones
+On Android, the user reported a version-check warning and a sign-in failure with the intended substitute’s account. The account is active. The public Develop policy returned Android 0.3.0.1 as current, matching the prepared APK. The local Android build now preserves network, rejected-credential and rate-limit errors when Play Services wraps them. The [sign-in regression test](../../../android/Reguerta/app/src/androidTest/java/com/reguerta/user/data/access/FirebaseAuthTaskFailureTest.kt) passed on API 35, including the fallback for an unknown error. On the same clean emulator, the normal entry point reached the welcome screen with no version warning.
 
-### Native notification settings
+The Xiaomi had the 27 October APK installed. Its package, version and signing certificate matched the prepared APK, but all five bundled Firebase resources differed. The installed app requested the version policy from a different project and received Firestore `PERMISSION_DENIED` for that project. This accounts for the version warning on this handset. The underlying cause of the reported credential failure was not captured. The prepared APK targets `reguerta-9f27f`. At 15:32 UTC the APK was installed over the existing copy on the Xiaomi. The installed APK’s SHA-256 matched the verified candidate and the normal app reached the welcome screen without a version warning. The tester selected an alternative and confirmed control of the mailbox. At 15:43 UTC, a read-only check found one active participant profile among the 48. It was distinct from the administrator and the absent member and met the eligibility checks for the 25 November delivery, including its neighboring shifts and claims. The email was still unverified and the account and profile had no existing or conflicting link. The published Develop sign-in service reads existing links. The maintainer subsequently chose a [new test member](#incremental-develop-test-member-on-24-november-2026) for the Xiaomi.
 
-At standard text size the Android permission dialog places **Cerrar** and **Ir a Ajustes** side by side at equal widths. At an accessibility text size the shared dialog stacks the actions. Android continues to request app-specific notification settings for the installed package. On iOS, **Ir a Ajustes** requests the app-specific notification settings URL.
+## Incremental Develop test member on 24 November 2026
 
-Con letra normal, el diálogo de Android muestra **Cerrar** e **Ir a Ajustes** en una fila con el mismo ancho. Con letra ampliada, el diálogo compartido coloca las acciones una debajo de otra. Android solicita los ajustes de notificaciones del paquete instalado. En iOS, **Ir a Ajustes** solicita directamente la página de notificaciones de la app.
+At 19:51 UTC the operator created the member profile, directory entry and eligibility-period record in Develop. Readback confirmed the three records and the ordinary member role. A separate Firebase Auth lookup at 19:51 UTC found no account yet.
 
-The earlier comparisons `notificaciones-permiso-botones.png` and `notificaciones-ajustes-sistema.png` documented both sizes on Android and verified the app notification page there. The iPhone 17 simulators running iOS 26.5 and 27.0 opened the Settings home even after real notification permission was denied. The physical iPhone destination remains an open check.
+At 19:52 UTC the planner resolved the new profile for Sheets, but showed no eligibility observation or active reserve entry for either delivery or market. At 20:00:27 UTC the participant Rules were published. A source readback confirmed that the Develop list added the 49th member and retained all of the original 48. Each of the five updated Functions served 100% of its traffic on the verified revision. All three HTTP endpoints required authentication.
+
+The tester verified the email on the Mac and Firebase confirmed its status. The first Xiaomi sign-in attempt reported unauthorized access before the operator linked the member and account. The operator then applied and reread the reciprocal link. At 20:05:41 UTC the member had zero registered Android devices. After signing in again, the tester reported seeing the home screen. At 20:11 UTC readback confirmed one registered Android device with a notification destination for the linked member.
+
+At 20:12:54 UTC the 25 November delivery had neither an absence nor an offer. The new member was eligible for a direct offer from administration at that reading. Admission closes at 01:00 Madrid time on 25 November. Ordinary reserve enrollment still needs membership reconciliation for FIFO. The direct offer is available independently of that step.
+
+After the tester tapped “Retry same operation” on the iPhone, Firestore recorded one opening at 20:53:41 UTC. Readback found one operation, one receipt and one open case at revision 1. The tester confirmed the case was visible on the iPhone. At 20:54:05 UTC the case still had no offer. The cause of the initial unconfirmed-result message is unknown.
+
+Retrying the offer left one direct offer at case revision 3. Its deadline was set to 22:56:54 Madrid time. The tester could see the offer by opening Coverage on the Xiaomi. Firestore contained the offer effect and no matching inbox entry. At 21:07:19 UTC the operator projected that effect and verified the single private inbox entry and completed effect in the same commit. Its trigger acknowledged the event and returned before calling FCM.
+
+Both Develop workers were built with the legacy background-event signature. A local test through the Functions Framework reproduced the loss of CloudEvent metadata. The fix explicitly registers the two CloudEvent handlers. The deployed inbox and effect revisions registered the corrected signature at 21:16:25 and 21:18:07 UTC, respectively, and each serves all traffic for its service. The original inbox event had already been acknowledged. At 21:24:37 UTC a temporary job using the existing runtime identity made one provider call for the original inbox event. FCM accepted one destination. The job completed one task with zero retries, and Firestore confirmed one accepted receipt. At 21:24:46 UTC the physical Xiaomi showed one notification from the Develop app, up from zero before dispatch. The operator removed the temporary job and image and verified that both resources were absent at 21:25 UTC. The recovery made zero Sheets writes.
+
+The tester confirmed that tapping the original notification on the Xiaomi opened the 25 November delivery directly and that they accepted the offer. At 21:28:38 UTC Firestore recorded one acceptance, advanced the case from revision 3 to 4 and assigned the test member as the effective substitute. Service completion is still pending. The acceptance effect is marked `reconciliationRequired` for two Sheets rows. Its four notices await release. Independent readback of A19:F20 in the delivery tab matched all 12 expected cell values. The three changes were F19, B20 and the clearing of C20. Drive returned version 317 before and after the independent inspection, compared with the pre-submission revision of 314. A later read using the workbook owner’s temporary read-only grant found a unique original operation marker, matching the recorded projection digest. The canonical Sheets inspector verified the same operation and readback digest with Drive stable at 317. The grant was revoked and the provider rejected its further use. The worker recorded the batch and required reconciliation after its readback. Live inspection later found four active original recipients, zero inbox entries, zero push attempts and no recovery authorization. Develop retained its open writer epoch 2. Its logs did not retain the reason for that decision. The delivery and market journeys remain at 0 of 2 completed. [Journey criteria](plan.md#remaining-work-as-of-2026-11-20).
+
+The local acceptance recovery passed 163 unit tests, 67 Firestore emulator effect tests and seven separate controller lifecycle tests. Concurrency and replay produced four original inbox entries and one recovery receipt. Losing protection before commit kept the case accepted and its four notices pending. The shift, case, credit data and write epoch retained their original values throughout recovery. The integrated local run used simulated Google and control providers. The next day's writer inspection is recorded below. The four retained maintenance records from attempts 10, 12, 13 and 15 do not establish how many old submissions, if any, could still write this workbook. The Develop acceptance remains at revision 4 with four pending notices. [Scoped recovery decision](../../../docs/decisions/0031-reconcile-an-applied-develop-coverage-acceptance.md).
+
+The tester requested visibly smaller base text on Android Home, Shifts and Coverage with the Xiaomi at its normal settings (393 dp, font scale 1.0). The existing UX pass will compare 20/24 sp and 16/18 sp headings on the same screen before selecting sizes, address the duplicate Coverage heading and preserve system font scaling. Also review the generic Android message that may appear on a second registration attempt for an existing account.
+
+## Develop writer inspection on 25 November 2026
+
+The Drive owner read the workbook and its parent twice. Only the owner and the coverage runtime could edit the workbook. The other four principals had reader access. Only the owner appeared on the parent. The file was at Drive version 317 and the temporary grant was revoked. The owner's Google dashboards showed zero linked or installed Marketplace apps, zero visible Apps Script projects or triggers and zero executions in the last seven days.
+
+The [private connector](../../../functions/scripts/develop-coverage-workbook-readiness.cjs) joins Drive permissions to service revisions, IAM and workbook submissions. The delivery effect worker uses the editor account. The four older entry points run as a current reader. Their archived configuration named this same workbook. The journals of migration attempts 10, 12, 13 and 15 recorded zero Sheets dispatches and zero calls still in progress at termination. The later Sheets continuation had a verified batch, as did the current acceptance. The Firestore inspection found no other tracked workbook submission pending. All five identifiable older executions were correlated with their request logs. They dispatched zero Sheets writes. The closure report joined the private receipts and identified eight relevant services. The nine new connector tests passed within the 172-test Functions coverage suite. Eight separate collector checks also passed. The older service did not retain a complete per-request ledger, which leaves its history partially unknown. The current policy requires a complete outcome for any prior submission that could reach the workbook. Operations preserved the accepted delivery and its four pending notices. [Recovery procedure](../../../docs/testing/hu084-backend-handoff-rehearsal.md#recovering-an-applied-delivery-acceptance-in-develop).
+
+## Verified Develop initialization on 24 November 2026
+
+The authorized package `92967a75` submitted one Firestore transaction at 10:55:23 UTC. It created 48 private membership records, two zero-balance ledgers, the v2 operation receipt and its marker (52 records in total). An independent read verified the receipt and marker, the common commit time of all 52 records, and all 176 expected documents. The 124 original documents retained their contents and versions.
+
+The workbook stayed at Drive version 313 with its contents unchanged. The run made zero Sheets writes and sent zero notifications. By 10:57:15 UTC, the Firebase session had closed and Google had accepted revocation of the temporary owner grant (HTTP 200). Both Drive and Sheets rejected the revoked credential (HTTP 401). Maintenance remained closed.
+
+Both normal-app journeys were pending when initialization finished. The subsequent [workbook grant and offer limit](#develop-workbook-writer-and-offer-window-on-24-november-2026) record the approved settings. Reopening maintenance and enabling coverage and credits require a separate operational decision. [Journey preparation](../../../docs/testing/hu084-backend-handoff-rehearsal.md#preparing-the-two-normal-develop-journeys) · [D07 deadline policy](ratification.md).
+
+## Closed Rules and Develop data on 24 November 2026
+
+At 07:12:44 UTC Firebase released the closed coverage Rules from PR #278. The active Firestore release was read before and after publication. The previous source matched the writer controls. The new source matches the candidate byte for byte (SHA-256 `54c4175ca4c1d6ff70e754236c8c079c12c5ac5a88ec42dd89b4f17831790912`). The deployment targeted only `firestore:rules`. The 24 deployed Function records and the routing metadata of the 11 inspected services matched their pre-release snapshots. Develop client writes remain closed. [Published source](../../../firestore.develop-coverage.rules).
+
+The maintainer made all Develop accounts available. The backend and the prepared journey Rules contain the same 48 member IDs. The real workbook matched the verified migration result in all 744 selected cells across four seasonal tabs, including formulas. Fifteen linked members meet the shift criteria. None of the candidates for the selected shifts currently has a push destination accepted by the dispatcher. Both native journeys remain pending.
+
+The owner read Drive version 313 before and after the full Sheets capture. The workbook image matched the migration result, including its 53 projected cells and two markers. Under closed maintenance, the operator committed and reread one Develop policy document at 07:29 UTC. Both the market and delivery partitions advanced from workbook version 307 to 313 and the transaction write limit was set to 500.
+
+Two subsequent read-only Firestore transactions inspected 124 documents covering 48 members, 72 shifts, two rotations and two planning-state records. The reviewed plan calls for 48 membership observations, two zero-balance ledger records, the operation receipt and its marker. ADR-0030 records the package’s historical-risk exception. [Initialization guide](../../../docs/testing/hu084-initial-state-bootstrap.md#develop-initialization-on-24-november-2026) · [ADR-0030](../../../docs/decisions/0030-limit-develop-historical-risk-to-coverage-initialization.md).
+
+The first read found the shared project’s IAM API disabled. Service Usage confirmed it was enabled at 08:00:30 UTC on 24 November. At 08:01:19 UTC the sealed operator passed the live access check. The first attempt then obtained the owner’s workbook read. The Firebase sign-in prompt expired while waiting for the local email and password entry to finish. The operator stopped before collecting the maintenance controls or submitting the transaction. Google returned 200 for revocation and the same credential received 401 from Drive and Sheets. The operator recorded zero business submissions and zero creates. An independent read at 08:12:44 UTC confirmed the 124 original documents and their versions. The [continuation](#develop-initialization-continuation-on-24-november-2026) verified the Firebase session before claiming the attempt.
+
+The first offline package, built from `03ef1563`, contained the two coverage HTTP functions and the two delivery workers with the gate closed. A succeeding local candidate includes the ADR-0030 receipt reader. Nine checks exercised schema 2 against its compiled reader and activation contract. A separate normal-login candidate uses the archived production callback and restricts Develop to the 48 participants with reciprocal active links. The session candidate passed 28 handler cases and three checks with the real Firebase SDK and network disabled. Both candidates await deployment. [Receipt reader](../../../functions/src/shift-coverage-bootstrap-firestore.ts) · [Participant scope](../../../docs/testing/hu084-backend-handoff-rehearsal.md#preparing-the-two-normal-develop-journeys).
+
+At the pre-grant inspection the member resolver rejected normal Develop sign-in, the four coverage Functions were absent, and the deployed sync reader had read-only access. Verify sign-in, the worker's effective workbook access and device registration before opening the cases. The earliest reviewed delivery is dated 25 November at 00:00 UTC (11 eligible linked candidates). The 2 December delivery is an alternative (12 candidates). The earliest reviewed market is dated 19 December at 00:00 UTC (13 candidates). In both journeys the absence must open before the scheduled instant and completion must follow the service. A normal-app run on 24 November cannot establish completion for either sample. [Coverage store](../../../functions/src/shift-coverage-store.ts) · [Shared journey criteria](plan.md#remaining-work-as-of-2026-11-20).
+
+### Develop initialization continuation on 24 November 2026
+
+The successor passed 27 local checks and verified the Firebase administrator’s session before the attempt. It rechecked IAM, the workbook and Firestore sources. The owner and administrators confirmed the two maintenance agreements, followed by a third, current activity observation.
+
+At 08:35:50.266 UTC the operator sealed its evidence with 9.554 seconds left before expiry at 08:35:59.820. The next full read completed at 08:36:37.249. The attempt stopped during `initialReadBack`, before business admission. There were zero Firestore submissions and zero creates out of 52. The Firebase session closed locally. Google accepted withdrawal of the temporary grant (200) and the same credential was rejected by both Drive and Sheets (401). At 08:37:56.130 UTC independent inspection verified the 124 original documents and their versions. Neither normal-app journey has completed.
+
+The private operator reproduced the 9.554-second margin using the recorded timing. With a full technical read after the third genuine confirmation, the local run completed exactly one transaction with 52 creates. An expired agreement, missing response or changed source prevented submission. The five terminal prompts display their deadlines in Madrid time. [Initialization contract](../../../docs/testing/hu084-initial-state-bootstrap.md#develop-initialization-on-24-november-2026).
+
+### Early stop during the first control sample on 24 November 2026
+
+The operator claimed the single authorized attempt for package `a2ace596`. The workbook owner confirmed at 09:15:10.547 UTC and the administrators confirmed at 09:15:20.543 UTC. Both receipts matched their agreement and fell inside the authorized window. The operator then stopped in `coverage-controls` with the generic error `phase_failed`, before it recorded the first technical sample (`sample-start`). The third confirmation and the evidence refresh validated in the previous local regression come later.
+
+The operator recorded zero Firestore submissions and zero attempted creates out of 52. The Firebase session closed. At 09:15:38.462 UTC Google accepted revocation of the owner’s temporary grant (200) and the same credential received 401 from Drive and Sheets. At 09:15:54.342 UTC an independent read found the 124 original source documents and their versions intact. The attempt is consumed. The market and delivery journeys remain at 0 of 2.
+
+A separate read-only diagnostic repeated the Cloud and census reads. All 368 observed requests succeeded. The census revision and classification matched the expected values. The audit query found no error entries for the operator during the failure interval. The original receipt cannot identify which read or validation stopped the attempt. Local checks of the diagnostic patch and inventory confirmed that the operator records the failing stage, the specific check, a filtered error code and the Cloud service when its provider identifies it. The next section records the successor and its local verification. The 52-create transaction was still pending at that checkpoint.
+
+### Sealed Develop initializer with failure diagnostics
+
+Package `11e83b6c` incorporates the diagnostic change. Its verified manifest binds all three consumed attempts to their receipts and independent inspections. Each recorded zero submissions and the original 124 source documents. The 20 operator and inventory checks and the 16 predecessor checks passed locally. They covered a service error reaching the receipt, a simulated failure after the single transaction, and rejection of all three previous approvals.
+
+The maintainer authorized one run of this package in Develop. The planned transaction creates 48 private membership records, two zero balances, one receipt and one marker. The operator checks workbook revision 313 in read-only mode. Acceptance requires the receipt and marker, the 176 expected documents and closure of temporary access. The two normal-app journeys follow initialization.
+
+### Cloud Functions read interruption during Develop initialization
+
+The authorized package `11e83b6c` stopped at the first technical sample after both maintenance confirmations. Its receipt identified the reviewed Cloud controls and the Cloud Functions transport. It did not retain an HTTP status or an underlying network code. Firestore received zero business transactions and zero creates. The Firebase session closed, Google acknowledged revocation and both Drive and Sheets returned 401. At 09:36:41 UTC a separate inspection verified the original 124 source documents and their versions, with the initialization marker absent.
+
+In the minute containing the incident the project metric for `GetFunction` recorded 23 responses, compared with 24 in each of the two preceding minutes. All recorded responses had HTTP status 200. A read-only comparison after the attempt matched all 24 reviewed function descriptions twice. That fourth attempt consumed its authorization.
+
+### Sealed Develop initializer with limited concurrent reads
+
+Package `92967a75` limits the Cloud Functions reader to four concurrent GET requests. The 67 passing local checks covered the reader (24), its integration with the operator (8) and the four prior attempts and their authorizations (35). Independent review verified the manifest against the sealed package.
+
+Two read-only passes against Develop each verified 24 Cloud Functions and three scheduled jobs. The full inventory then completed in 30.422 seconds. All three passes used at most four concurrent Cloud Functions GETs and recorded zero retries and zero remote writes.
+
+The maintainer subsequently authorized the single run of `92967a75`. [Verified initialization](#verified-develop-initialization-on-24-november-2026).
 
 ## Integrated candidate and Develop admission on 24 November 2026
 
 Merge `35d3dbb9` contains main at `7491ebae` and the completed coverage work at `a2c1c8b7`. GitHub confirmed a conflict-free draft PR with zero commits behind main. Both changelog histories were retained. The integrated Android catalog uses AGP 9.5.1 and Navigation 3 1.2.1. The Xcode project and package pins preserve the Firestore certificate update from main. [Candidate](https://github.com/JFrancoG/ReguertaPlus/pull/278).
 
-A read-only check of the shared project found 24 deployed Functions. The coverage access and command endpoints and both delivery workers were absent. Develop maintenance was closed, coverage and the credit ledger were disabled, and the initialization receipt was missing. The deployed Rules closed direct Develop writes and allowed overly broad reads of coverage data. The Drive owner's sharing panel showed restricted access, one owner, four readers and no additional editor. The reviewed runtime identity had reader access. Offline reconstruction of the last verified workbook and a minimal read of the current Develop member directory resolved all 108 assignments on the 72 published shifts, with zero ambiguous matches. The prepared map covers the four seasonal tabs and 43 decoration rows. Recheck Drive's native file version and the worker's access after the authorized permission change. These findings apply to this inspection date. The two shared journeys are pending. [Closed fence and participant package](../../../docs/testing/hu084-backend-handoff-rehearsal.md#preparing-the-two-normal-develop-journeys).
+Before the closed Rules release, a read-only check of the shared project found 24 deployed Functions. The coverage access and command endpoints and both delivery workers were absent. Develop maintenance was closed, coverage and the credit ledger were disabled, and the initialization receipt was missing. The deployed Rules closed direct Develop writes and allowed overly broad reads of coverage data. The Drive owner's sharing panel showed restricted access, one owner, four readers and no additional editor. The reviewed runtime identity had reader access. Offline reconstruction of the last verified workbook and a minimal read of the current Develop member directory resolved all 108 assignments on the 72 published shifts, with zero ambiguous matches. The prepared map covers the four seasonal tabs and 43 decoration rows. Recheck Drive's native file version and the worker's access after the authorized permission change. These findings apply to this inspection date. The two shared journeys are pending. [Closed fence and participant package](../../../docs/testing/hu084-backend-handoff-rehearsal.md#preparing-the-two-normal-develop-journeys).
 
 The integrated backend passed build, lint and 704 local checks. After the participant boundary changed, its affected suites passed again, including 80 final access, command and delivery checks. The optional live public-beacon check was outside this integration. Six additional emulator cases exercised the generated journey Rules, including device registration on iOS and Android, planning preview and stage, and withdrawal of access. Replaying a completion with lost Sheets acknowledgement produced one batch, one inbox entry and one accepted push after administrative recovery. The compiled HTTP and event exports were checked with injected providers. [Integrated code](https://github.com/JFrancoG/ReguertaPlus/commit/7e285468) · [Completion journey](../../../functions/test/shift-coverage-effects.emulator.test.cjs) · [Journey Rules](../../../functions/test/firestore/develop-coverage-journeys.rules.test.cjs).
 
@@ -356,7 +5916,7 @@ Android passed 544 unit and 29 instrumented tests on API 35. Five opt-in tests w
 Before scheduling either journey:
 
 1. Review the exact Develop Rules successor and the selected Functions and identities together, including the ordinary Sheets writer and the planner used to redeem the credit. Check that the other namespace preserves its deployed behavior. Obtain the real writer's effective workbook access, approved tab aliases and import layout, and confirm that the test members can sign in, have reciprocal links and a registered test device. The coverage notification opens through the authenticated coverage endpoint.
-2. Under the closed maintenance barrier, inspect the initial coverage state, validate the proposed membership and ledger writes against the agreed baseline, and retain the reviewed operation and digest. Obtain separate authorization for the scoped deployment, initialization and reopening. The earlier seasonal migration is already complete. [Bootstrap scope and operator](../../../docs/testing/hu084-initial-state-bootstrap.md).
+2. Initialization under closed maintenance was completed and independently verified on 24 November. Review the scoped deployment and reopening separately. [Initialization receipt and inspection](#verified-develop-initialization-on-24-november-2026).
 3. After the authorized changes, verify deployed revisions, private Rules, policy and initialization receipt. Check normal session admission and workbook access for the runtime identity before inviting the participants. Run the market and delivery journeys once. Reconcile their receipts and check the actual member notice on the target device. [Acceptance criteria](plan.md#remaining-work-as-of-2026-11-20).
 
 ## Completed coverage delivery on 21 November 2026

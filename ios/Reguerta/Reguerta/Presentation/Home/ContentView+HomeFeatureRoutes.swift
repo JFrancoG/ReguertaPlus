@@ -270,13 +270,7 @@ extension HomeShellView {
     }
 
     var newsEditorRoute: some View {
-        NewsEditorRouteView(
-            tokens: tokens,
-            viewModel: rootViewModel.newsNotificationsViewModel,
-            onSaveSuccess: {
-                rootViewModel.homeDestination = .news
-            }
-        )
+        NewsEditorRouteView(tokens: tokens, viewModel: rootViewModel.newsNotificationsViewModel)
     }
 
     var productsRoute: some View {
@@ -314,9 +308,6 @@ extension HomeShellView {
             cartOpenRequests: rootViewModel.myOrderCartOpenRequests,
             onCartUnitsChange: { units in
                 rootViewModel.myOrderCartUnits = units
-            },
-            onReadOnlyModeChange: { isReadOnly in
-                rootViewModel.myOrderReadOnlyMode = isReadOnly
             },
             onCheckoutSuccessAcknowledge: {
                 rootViewModel.homeDestination = .dashboard
@@ -363,6 +354,22 @@ extension HomeShellView {
         )
     }
 
+    func notificationDetailFailureDialog(id: UInt64) -> some View {
+        let dismiss = { rootViewModel.newsNotificationsViewModel.dismissNotificationDetailFailure(id: id) }
+        return reguertaDialog(
+            type: .error,
+            title: l10n(AccessL10nKey.notificationsShiftDetailFailureTitle),
+            message: l10n(AccessL10nKey.feedbackUnableLoadData),
+            primaryAction: ReguertaDialogAction(
+                title: l10n(AccessL10nKey.shiftSwapRequestActionAcknowledge),
+                accessibilityIdentifier: "notifications.shiftDetail.failureDismiss",
+                action: dismiss
+            ),
+            keepsContentInsideSafeArea: true
+        )
+        .accessibilityAction(.escape, dismiss)
+    }
+
     var notificationsListRoute: some View {
         let newsNotificationsViewModel = rootViewModel.newsNotificationsViewModel
         return NotificationsListRouteView(
@@ -371,8 +378,15 @@ extension HomeShellView {
             notificationDateText: { notification in
                 localizedNotificationDate(notification.sentAtMillis)
             },
-            onOpenCoverage: { eventID in
-                Task { _ = await rootViewModel.openShiftNotificationPush(eventID: eventID) }
+            onToggleShiftDetail: { eventID in
+                Task {
+                    guard rootViewModel.isHomeRoute, rootViewModel.homeDestination == .notifications else { return }
+                    if ShiftNotificationPushReference(eventID: eventID).isCoverage {
+                        _ = await rootViewModel.openShiftNotificationPush(eventID: eventID)
+                    } else {
+                        await newsNotificationsViewModel.toggleNotificationDetail(eventID: eventID)
+                    }
+                }
             }
         )
     }
@@ -384,21 +398,13 @@ extension HomeShellView {
                 tokens: tokens,
                 session: session,
                 viewModel: rootViewModel.sharedProfileViewModel,
-                displayName: { displayName(for: $0, session: session) },
-                onTitleChanged: rootViewModel.setSharedProfileTitleOverride,
-                onProfileSaved: rootViewModel.showSharedProfileSavedDialog
+                displayName: { displayName(for: $0, session: session) }
             )
         }
     }
 
     var notificationEditorRoute: some View {
-        NotificationEditorRouteView(
-            tokens: tokens,
-            viewModel: rootViewModel.newsNotificationsViewModel,
-            onSendSuccess: {
-                rootViewModel.homeDestination = .notifications
-            }
-        )
+        NotificationEditorRouteView(tokens: tokens, viewModel: rootViewModel.newsNotificationsViewModel)
     }
 
     @ViewBuilder

@@ -88,9 +88,11 @@ final class SuspendedProfileRepository: SharedProfileRepository, Sendable {
     private struct State {
         var pendingWrite: PendingWrite?
         var startedWaiters: [UUID: CheckedContinuation<Void, any Error>] = [:]
+        var writeCount = 0
     }
 
     private let state = Mutex(State())
+    var writeCount: Int { state.withLock { $0.writeCount } }
 
     func allSharedProfiles(environment _: SessionEnvironment) async -> [SharedProfile] { [] }
     func sharedProfile(userId _: String, environment _: SessionEnvironment) async -> SharedProfile? { nil }
@@ -98,6 +100,7 @@ final class SuspendedProfileRepository: SharedProfileRepository, Sendable {
     func upsert(profile: SharedProfile, environment _: SessionEnvironment) async throws -> SharedProfile {
         try await withCheckedThrowingContinuation { continuation in
             let waiters = state.withLock { state in
+                state.writeCount += 1
                 state.pendingWrite = PendingWrite(profile: profile, continuation: continuation)
                 let waiters = Array(state.startedWaiters.values)
                 state.startedWaiters.removeAll()
@@ -135,13 +138,16 @@ final class SuspendedProfileRepository: SharedProfileRepository, Sendable {
         }
     }
 
-    func completeWrite() {
+    func completeWrite(rejection: (any Error)? = nil) {
         let pending = state.withLock { state in
             let pending = state.pendingWrite
             state.pendingWrite = nil
             return pending
         }
-        if let pending {
+        guard let pending else { return }
+        if let rejection {
+            pending.continuation.resume(throwing: rejection)
+        } else {
             pending.continuation.resume(returning: pending.profile)
         }
     }

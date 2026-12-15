@@ -29,9 +29,12 @@ struct ReceivedOrdersSummaryContent: View {
         case .byMember:
             receivedOrdersList {
                 ForEach(snapshot.byMemberGroups) { group in
-                    memberCard(group) { status in
-                        onSelectStatus(group.orderId, status)
-                    }
+                    memberCard(
+                        group,
+                        onSelectStatus: { status in
+                            onSelectStatus(group.orderId, status)
+                        }
+                    )
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -282,7 +285,7 @@ extension ReceivedOrdersSummaryContent {
     ) -> some View {
         let targets = group.producerStatus.preparationTargets
         let actions = ForEach(targets, id: \.self) { target in
-            producerStatusAction(target, orderId: group.orderId, onSelectStatus: onSelectStatus)
+            producerStatusAction(target, for: group.orderId, onSelectStatus: onSelectStatus)
         }
 
         return Group {
@@ -306,9 +309,7 @@ extension ReceivedOrdersSummaryContent {
     }
 
     @ViewBuilder
-    func adaptiveProducerStatusControls<Content: View>(
-        @ViewBuilder content: () -> Content
-    ) -> some View {
+    func adaptiveProducerStatusControls<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         if dynamicTypeSize.isAccessibilitySize {
             VStack(spacing: tokens.spacing.xs, content: content)
         } else {
@@ -335,7 +336,7 @@ extension ReceivedOrdersSummaryContent {
 
     func producerStatusAction(
         _ targetStatus: ProducerOrderStatus,
-        orderId: String,
+        for orderId: String,
         onSelectStatus: @escaping (ProducerOrderStatus) -> Void
     ) -> some View {
         let isSaving = updatingStatusOrderId == orderId

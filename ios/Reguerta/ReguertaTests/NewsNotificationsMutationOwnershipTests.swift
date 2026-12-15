@@ -80,8 +80,8 @@ struct NewsNotificationsMutationOwnershipTests {
         expectNewNotificationEditorIsUntouched(viewModel)
     }
 
-    @Test("A suspended delete keeps a newer deletion request isolated")
-    func oldDeleteCannotOwnNewDeletionRequest() async {
+    @Test("A suspended delete keeps a newer deletion request isolated", arguments: ReviewMutationCompletion.allCases)
+    func oldDeleteCannotOwnNewDeletionRequest(_ completion: ReviewMutationCompletion) async throws {
         let firstArticle = safetyNewsArticle(id: "delete-1")
         let secondArticle = safetyNewsArticle(id: "delete-2")
         let repository = ReviewControlledNewsWriteRepository()
@@ -91,36 +91,40 @@ struct NewsNotificationsMutationOwnershipTests {
         )
         viewModel.newsFeed = [firstArticle, secondArticle]
         viewModel.requestNewsDeletion(newsId: firstArticle.id)
-        let firstDelete = Task { await viewModel.confirmNewsDeletion() }
+        let firstRequest = try #require(viewModel.pendingNewsDeletion)
+        let firstDelete = Task { await viewModel.confirmNewsDeletion(firstRequest) }
         await repository.waitForDeleteCount(1)
         let firstToken = viewModel.activeNewsMutationOperationId
 
         viewModel.clearPendingNewsDeletion()
         viewModel.requestNewsDeletion(newsId: secondArticle.id)
-        await viewModel.confirmNewsDeletion()
+        let secondRequest = try #require(viewModel.pendingNewsDeletion)
+        #expect(await viewModel.confirmNewsDeletion(secondRequest) == false)
+        #expect(await viewModel.confirmNewsDeletion(firstRequest) == false)
         #expect(await repository.deleteCount() == 1)
         #expect(viewModel.activeNewsMutationOperationId == firstToken)
-        #expect(viewModel.pendingNewsDeletionId == secondArticle.id)
+        #expect(viewModel.pendingNewsDeletion?.newsID == secondArticle.id)
 
-        await repository.completeDelete(0, with: .success(true))
-        await firstDelete.value
-        #expect(viewModel.newsFeed == [secondArticle])
-        #expect(viewModel.pendingNewsDeletionId == secondArticle.id)
+        await repository.completeDelete(
+            0,
+            with: completion == .success ? .success(true) : .failure(.unavailable(resource: "news"))
+        )
+        #expect(await firstDelete.value == (completion == .success))
+        #expect(viewModel.newsFeed == (completion == .success ? [secondArticle] : [firstArticle, secondArticle]))
+        #expect(viewModel.pendingNewsDeletion?.newsID == secondArticle.id)
+        #expect(viewModel.newsDeletionFeedbackDialog(fromEditor: false) == nil)
         #expect(viewModel.feedbackCenter.messageKey == nil)
 
-        if viewModel.pendingNewsDeletionId != secondArticle.id {
-            viewModel.requestNewsDeletion(newsId: secondArticle.id)
-        }
-        let secondDelete = Task { await viewModel.confirmNewsDeletion() }
+        let secondDelete = Task { await viewModel.confirmNewsDeletion(secondRequest) }
         await repository.waitForDeleteCount(2)
         await repository.completeDelete(1, with: .success(true))
-        await secondDelete.value
-        #expect(viewModel.newsFeed.isEmpty)
-        #expect(viewModel.pendingNewsDeletionId == nil)
+        #expect(await secondDelete.value)
+        #expect(viewModel.newsFeed == (completion == .success ? [] : [firstArticle]))
+        #expect(viewModel.pendingNewsDeletion == nil)
     }
 
     @Test("A confirmed delete promotes the fourth active latest News")
-    func confirmedDeleteRecomputesLatestNews() async {
+    func confirmedDeleteRecomputesLatestNews() async throws {
         let deleted = safetyNewsArticle(id: "delete", publishedAtMillis: 50)
         let archived = NewsArticle(
             id: "archived",
@@ -142,14 +146,46 @@ struct NewsNotificationsMutationOwnershipTests {
         viewModel.newsFeed = [deleted, archived, second, third, fourth]
         viewModel.latestNews = [deleted, second, third]
         viewModel.requestNewsDeletion(newsId: deleted.id)
+        let request = try #require(viewModel.pendingNewsDeletion)
 
-        let deletion = Task { await viewModel.confirmNewsDeletion() }
+        let deletion = Task { await viewModel.confirmNewsDeletion(request) }
         await repository.waitForDeleteCount(1)
         await repository.completeDelete(0, with: .success(true))
-        await deletion.value
+        #expect(await deletion.value)
 
         #expect(viewModel.newsFeed == [archived, second, third, fourth])
         #expect(viewModel.latestNews == [second, third, fourth])
+    }
+
+    @Test(arguments: ReviewMutationCompletion.allCases)
+    func deletingAnArticleCannotCloseAReopenedEditor(_ completion: ReviewMutationCompletion) async throws {
+        let article = safetyNewsArticle(id: "reopened-news")
+        let repository = ReviewControlledNewsWriteRepository()
+        let model = makeSafetyViewModel(member: safetyMember(roles: [.admin]), newsRepository: repository)
+        model.newsFeed = [article]
+        try #require(model.startEditingNews(newsId: article.id))
+        model.requestNewsDeletion(newsId: article.id, fromEditor: true)
+        let request = try #require(model.pendingNewsDeletion)
+        let originalEditor = try #require(request.editor)
+        let deletion = Task { await model.confirmNewsDeletion(request) }
+        await repository.waitForDeleteCount(1)
+
+        model.clearNewsEditor()
+        try #require(model.startEditingNews(newsId: article.id))
+        model.updateNewsDraft { $0.title = "New editor changes" }
+        await repository.completeDelete(
+            0,
+            with: completion == .success ? .success(true) : .failure(.unavailable(resource: "news"))
+        )
+
+        #expect(await deletion.value == (completion == .success))
+        #expect(model.newsFeed == (completion == .success ? [] : [article]))
+        #expect(model.editingNewsId == article.id)
+        #expect(model.newsDraft.title == "New editor changes")
+        #expect(!model.ownsNewsEditor(originalEditor))
+        #expect(model.newsDeletionFeedbackDialog(fromEditor: true) == nil)
+        #expect(model.feedbackCenter.messageKey == nil)
+        #expect(await repository.deleteCount() == 1)
     }
 
     @Test("News save and image upload serialize in both directions") func newsSaveAndImageUploadAreSerialized() async {
@@ -261,6 +297,7 @@ struct NewsNotificationsMutationOwnershipTests {
         #expect(viewModel.newsDraft.body == "Body")
         #expect(viewModel.editingNewsId == nil)
         #expect(viewModel.pendingNewsSaveConfirmation == nil)
+        #expect(viewModel.pendingNewsSaveFailureID == nil)
         #expect(viewModel.feedbackCenter.messageKey == nil)
         #expect(viewModel.isSavingNews == false)
         #expect(viewModel.activeNewsMutationOperationId == nil)
@@ -270,8 +307,112 @@ struct NewsNotificationsMutationOwnershipTests {
         #expect(viewModel.notificationDraft.title == "New")
         #expect(viewModel.notificationDraft.body == "Body")
         #expect(viewModel.isNotificationSendConfirmationPresented == false)
+        #expect(viewModel.pendingNotificationSendFailureID == nil)
         #expect(viewModel.feedbackCenter.messageKey == nil)
         #expect(viewModel.isSendingNotification == false)
         #expect(viewModel.activeNotificationMutationOperationId == nil)
+    }
+}
+
+extension NewsNotificationsMutationOwnershipTests {
+    @Test(arguments: [false, true], [false, true])
+    func failedDeletionRetainsTheArticleAndAllowsRetry(fromEditor: Bool, throwsError: Bool) async throws {
+        let article = safetyNewsArticle(id: "delete-failure")
+        let repository = ReviewControlledNewsWriteRepository()
+        let model = makeSafetyViewModel(member: safetyMember(roles: [.admin]), newsRepository: repository)
+        model.newsFeed = [article]
+        if fromEditor {
+            try #require(model.startEditingNews(newsId: article.id))
+            model.updateNewsDraft { $0.title = "Unsaved headline" }
+        }
+        let draft = model.newsDraft
+        model.requestNewsDeletion(newsId: article.id, fromEditor: fromEditor)
+        let request = try #require(model.pendingNewsDeletion)
+        let deletion = Task { await model.confirmNewsDeletion(request) }
+        await repository.waitForDeleteCount(1)
+        await repository.completeDelete(
+            0,
+            with: throwsError ? .failure(.unavailable(resource: "news")) : .success(false)
+        )
+
+        #expect(await deletion.value == false)
+        let dialog = NewsFeedbackDialog.deletion(request.revision, outcome: .failed)
+        #expect(model.newsDeletionFeedbackDialog(fromEditor: fromEditor) == dialog)
+        #expect(model.newsDeletionFeedbackDialog(fromEditor: !fromEditor) == nil)
+        #expect(model.pendingNewsDeletion == nil && model.feedbackCenter.messageKey == nil)
+        #expect(model.editingNewsId == (fromEditor ? article.id : nil))
+        #expect(model.newsDraft == draft)
+        #expect(model.newsFeed == [article])
+
+        model.dismissNewsDeletionFeedback(revision: request.revision, outcome: .deleted)
+        #expect(model.newsDeletionFeedbackDialog(fromEditor: fromEditor) == dialog)
+        model.dismissNewsDeletionFeedback(revision: request.revision, outcome: .failed)
+        #expect(model.newsDeletionFeedbackDialog(fromEditor: fromEditor) == nil && model.canManageSavedNews)
+        #expect(await model.confirmNewsDeletion(request) == false)
+        model.requestNewsDeletion(newsId: article.id, fromEditor: fromEditor)
+        let retry = try #require(model.pendingNewsDeletion)
+        #expect(retry.revision != request.revision)
+        #expect(await repository.deleteCount() == 1)
+    }
+
+    @Test(arguments: ReviewMutationCompletion.allCases)
+    func lateListDeletionDoesNotPresentOnReentry(_ completion: ReviewMutationCompletion) async throws {
+        let article = safetyNewsArticle(id: "delete-from-list")
+        let repository = ReviewControlledNewsWriteRepository()
+        let model = makeSafetyViewModel(member: safetyMember(roles: [.admin]), newsRepository: repository)
+        model.newsFeed = [article]
+        model.requestNewsDeletion(newsId: article.id)
+        let request = try #require(model.pendingNewsDeletion)
+        let deletion = Task { await model.confirmNewsDeletion(request) }
+        await repository.waitForDeleteCount(1)
+
+        model.leaveNewsListRoute()
+        _ = model.beginNewsListVisit()
+        #expect(model.pendingNewsDeletion == nil)
+        #expect(await model.confirmNewsDeletion(request) == false)
+        await repository.completeDelete(
+            0,
+            with: completion == .success ? .success(true) : .failure(.unavailable(resource: "news"))
+        )
+
+        #expect(await deletion.value == (completion == .success))
+        #expect(model.newsFeed == (completion == .success ? [] : [article]))
+        #expect(model.newsDeletionFeedbackDialog(fromEditor: false) == nil && model.feedbackCenter.messageKey == nil)
+        #expect(await repository.deleteCount() == 1)
+    }
+
+    @Test(arguments: [false, true])
+    func deletionFeedbackRemainsInTheListUntilItsOwnClose(fromEditor: Bool) async throws {
+        let admin = safetyMember(id: "admin", roles: [.member, .admin])
+        let session = SessionViewModel(dependencies: .preview())
+        session.mode = .authorized(safetySession(member: admin, environment: .develop))
+        let root = makeAuthFlowAccessRootViewModel(sessionViewModel: session)
+        let model = root.newsNotificationsViewModel
+        root.shellState = AuthShellState(backStack: [.home])
+        root.homeDestination = .news
+        let article = safetyNewsArticle(id: "delete_me")
+        _ = try await model.newsRepository.upsert(article: article, environment: .develop, preserveVisibility: false)
+        await model.refreshNews()
+        let survivors = model.newsFeed.filter { $0.id != article.id }
+        try #require(!survivors.isEmpty)
+        if fromEditor {
+            try #require(model.startEditingNews(newsId: article.id))
+            root.homeDestination = .publishNews
+        }
+        model.requestNewsDeletion(newsId: article.id, fromEditor: fromEditor)
+        let request = try #require(model.pendingNewsDeletion)
+        try #require(await model.confirmNewsDeletion(request))
+        if fromEditor {
+            #expect(root.visibleNewsFeedbackDialog == nil)
+            root.closeDeletedNewsEditor(request)
+        }
+        let dialog = NewsFeedbackDialog.deletion(request.revision, outcome: .deleted)
+        #expect(root.homeDestination == .news)
+        #expect(root.visibleNewsFeedbackDialog == dialog)
+        root.closeNewsFeedbackDialog(.deletion(request.revision &+ 1, outcome: .deleted))
+        #expect(root.visibleNewsFeedbackDialog == dialog)
+        root.closeNewsFeedbackDialog(dialog)
+        #expect(root.visibleNewsFeedbackDialog == nil)
+        #expect(root.homeDestination == .news && model.newsFeed == survivors && model.feedbackCenter.messageKey == nil)
     }
 }

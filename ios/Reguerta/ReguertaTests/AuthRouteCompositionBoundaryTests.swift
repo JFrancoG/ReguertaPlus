@@ -146,7 +146,7 @@ struct AuthRouteCompositionBoundaryTests {
         )
         let shellPreviewCount = shellSource.components(separatedBy: "#Preview(").count - 1
         let shellNonScrollingSurfaceCount = shellSource
-            .components(separatedBy: ".reguertaAuthRoutePreviewSurface(tokens: .light, scrollsContent: false)")
+            .components(separatedBy: ".reguertaAuthRoutePreviewSurface(tokens: .light, scrollsContent: false")
             .count - 1
 
         #expect(previewSurfaceSource.contains("let scrollsContent: Bool"))

@@ -33,10 +33,18 @@ final class CoverageRehearsalLayoutUITests: XCTestCase {
         XCTAssertEqual(complete.label, "Confirmar cobertura realizada")
         complete.tap()
         let confirm = app.buttons["coverage.confirm"]
-        reveal(confirm, app: app)
+        for _ in 0..<12 where !confirm.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(confirm.isHittable, app.debugDescription)
         XCTAssertTrue(confirm.isEnabled)
         record("Admin confirmation ES AX5")
-        app.navigationBars.buttons["Volver"].tap()
+        let cancel = app.buttons["coverage.dismiss"]
+        for _ in 0..<12 where !cancel.isHittable {
+            app.swipeDown()
+        }
+        XCTAssertTrue(cancel.isHittable, app.debugDescription)
+        cancel.tap()
         XCTAssertFalse(confirm.exists)
         let status = app.staticTexts["coverage.status"]
         for _ in 0..<12 where !(status.exists && status.isHittable) {
@@ -65,15 +73,28 @@ final class CoverageRehearsalLayoutUITests: XCTestCase {
     @MainActor private func checkOfferee(_ app: XCUIApplication) {
         signIn("d", app: app)
         openCase("native-market", app: app)
+        let refresh = app.navigationBars.buttons["coverage.refresh"]
+        XCTAssertTrue(refresh.waitForExistence(timeout: 10), app.debugDescription)
+        XCTAssertEqual(refresh.label, "Actualizar")
+        refresh.tap()
         let accept = app.buttons["coverage.action.accept"]
         reveal(accept, app: app)
         XCTAssertEqual(accept.label, "Aceptar cobertura")
         accept.tap()
         let confirm = app.buttons["coverage.confirm"]
-        reveal(confirm, app: app)
+        for _ in 0..<12 where !confirm.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(confirm.isHittable, app.debugDescription)
         XCTAssertTrue(confirm.isEnabled)
         record("Member offer ES AX5")
-        app.navigationBars.buttons["Volver"].tap()
+        let back = app.buttons["coverage.dismiss"]
+        for _ in 0..<12 where !back.isHittable {
+            app.swipeDown()
+        }
+        XCTAssertTrue(back.isHittable, app.debugDescription)
+        XCTAssertEqual(back.label, "Volver")
+        back.tap()
         XCTAssertFalse(confirm.exists)
         reveal(accept, app: app)
         XCTAssertTrue(accept.isEnabled)
@@ -101,16 +122,14 @@ final class CoverageRehearsalLayoutUITests: XCTestCase {
         let signIn = app.buttons["coverage.signIn"]
         reveal(signIn, app: app)
         signIn.tap()
-        XCTAssertTrue(app.buttons["coverage.signOut"].waitForExistence(timeout: 15), app.debugDescription)
+        XCTAssertTrue(signIn.waitForNonExistence(timeout: 15), app.debugDescription)
     }
 
     @MainActor private func signOut(_ app: XCUIApplication) {
-        let signOut = app.buttons["coverage.signOut"]
-        for _ in 0..<12 where !(signOut.exists && signOut.isHittable) {
-            app.collectionViews.firstMatch.swipeDown()
-        }
-        reveal(signOut, app: app)
+        let signOut = app.navigationBars.buttons["coverage.signOut"]
+        XCTAssertTrue(signOut.isHittable, app.debugDescription)
         signOut.tap()
+        XCTAssertTrue(app.textFields["coverage.email"].waitForExistence(timeout: 10), app.debugDescription)
         // A fresh launch makes each role independent while the server retains the unchanged cases.
         app.terminate()
         app.launch()

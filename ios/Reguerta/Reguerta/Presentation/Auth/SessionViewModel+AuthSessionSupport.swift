@@ -83,7 +83,11 @@ extension SessionViewModel {
         )
     }
 
-    func applyAuthorizedSession(principal: AuthPrincipal, generation: UInt64) async {
+    func applyAuthorizedSession(
+        principal: AuthPrincipal,
+        generation: UInt64,
+        signInDraftRevision: UInt64? = nil
+    ) async {
         let requestedEnvironment = environmentRouter.baseEnvironment
         do {
             let result = try await resolveAuthorizedSession.execute(
@@ -91,25 +95,28 @@ extension SessionViewModel {
                 requestedEnvironment: requestedEnvironment
             )
             guard isCurrentSessionOperation(generation) else { return }
+            #if DEBUG
+            accessDiagnostic?.recordResolution(result)
+            #endif
             switch result {
             case .authorized(let member, let environment):
                 await applyAuthorizedSession(
                     principal: principal,
                     member: member,
                     environment: environment,
-                    generation: generation
+                    generation: generation,
+                    signInDraftRevision: signInDraftRevision
                 )
             case .unauthorized(let reason):
                 if reason == .emailVerificationRequired {
                     let resent = await authSessionProvider.sendCurrentUserEmailVerification()
                     guard isCurrentSessionOperation(generation) else { return }
                     let signedOut = authSessionProvider.signOut()
-                    applyEmailVerificationRequiredSession(
+                    applyVerificationResendResult(
                         email: principal.email,
-                        firebaseSignOutSucceeded: signedOut,
-                        feedbackMessageKey: resent
-                            ? AccessL10nKey.authInfoVerificationResent
-                            : AccessL10nKey.authInfoVerificationPending
+                        verificationResent: resent,
+                        signedOut: signedOut,
+                        signInDraftRevision: signInDraftRevision
                     )
                 } else {
                     prepareForResolvedAuthorizationRevocation(principalEmail: principal.email)
@@ -121,13 +128,37 @@ extension SessionViewModel {
         } catch is CancellationError {
             return
         } catch {
+            #if DEBUG
+            accessDiagnostic?.recordSession(.resolutionFailed, error: error)
+            #endif
             guard isCurrentSessionOperation(generation) else { return }
-            applyLocalSessionTermination(
-                firebaseSignOutSucceeded: authSessionProvider.signOut(),
-                showsExpiredDialog: false
-            )
-            feedbackCenter.show(AccessL10nKey.authErrorSessionData)
+            handleSessionDataLoadFailure(signInDraftRevision: signInDraftRevision)
         }
+    }
+
+    func applyVerificationResendResult(
+        email: String,
+        verificationResent: Bool,
+        signedOut: Bool,
+        signInDraftRevision: UInt64?
+    ) {
+        let isStaleSignIn = signInDraftRevision.map { !isAuthenticating || $0 != self.signInDraftRevision } ?? false
+        let preservesNewDraft = signedOut && !verificationResent && isStaleSignIn
+        let feedbackMessageKey: String? = if preservesNewDraft {
+            nil
+        } else if verificationResent {
+            AccessL10nKey.authInfoVerificationResent
+        } else if signedOut && signInDraftRevision != nil {
+            AccessL10nKey.signInVerificationResendFailedMessage
+        } else {
+            AccessL10nKey.authInfoVerificationPending
+        }
+        applyEmailVerificationRequiredSession(
+            email: email,
+            firebaseSignOutSucceeded: signedOut,
+            feedbackMessageKey: feedbackMessageKey,
+            preservingDrafts: preservesNewDraft
+        )
     }
 
     func handleExpiredSession() async {
@@ -148,8 +179,10 @@ extension SessionViewModel {
         }
     }
 
-    func resetAccessCredentialsAndErrors() {
+    func resetAccessCredentialsAndErrors(preservingDrafts: Bool = false) {
         invalidatePasswordRecoveryOperation()
+        invalidateSignInDraft()
+        guard !preservingDrafts else { return }
         emailInput = ""
         passwordInput = ""
         registerEmailInput = ""
@@ -222,7 +255,8 @@ extension SessionViewModel {
         principal: AuthPrincipal,
         member: Member,
         environment: SessionEnvironment,
-        generation: UInt64
+        generation: UInt64,
+        signInDraftRevision: UInt64?
     ) async {
         let members: [Member]
         do {
@@ -232,11 +266,10 @@ extension SessionViewModel {
             )
         } catch {
             guard isCurrentSessionOperation(generation) else { return }
-            applyLocalSessionTermination(
-                firebaseSignOutSucceeded: authSessionProvider.signOut(),
-                showsExpiredDialog: false
+            handleSessionDataLoadFailure(
+                signInDraftRevision: signInDraftRevision,
+                wasCancelled: error is CancellationError
             )
-            feedbackCenter.show(AccessL10nKey.authErrorSessionData)
             return
         }
         guard isCurrentSessionOperation(generation) else { return }
@@ -272,6 +305,26 @@ extension SessionViewModel {
             environment: environment,
             lease: deviceSessionLease
         )
+    }
+
+    private func handleSessionDataLoadFailure(signInDraftRevision: UInt64?, wasCancelled: Bool = false) {
+        let ownsSignInDraft = isAuthenticating && signInDraftRevision == self.signInDraftRevision
+        let signInEmail = ownsSignInDraft ? emailInput : nil
+        let isStaleSignIn = signInDraftRevision != nil && !ownsSignInDraft
+        let signedOut = authSessionProvider.signOut()
+        applyLocalSessionTermination(
+            firebaseSignOutSucceeded: signedOut,
+            showsExpiredDialog: false,
+            preservingDrafts: isStaleSignIn
+        )
+        guard !wasCancelled else { return }
+
+        if signedOut, let signInEmail {
+            emailInput = signInEmail
+            signInFailureDialog = .accountData
+        } else if !signedOut || !isStaleSignIn {
+            feedbackCenter.show(AccessL10nKey.authErrorSessionData)
+        }
     }
 
     private func canReuseAuthorizationLeases(

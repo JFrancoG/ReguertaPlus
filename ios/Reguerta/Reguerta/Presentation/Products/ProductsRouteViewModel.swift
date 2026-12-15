@@ -20,7 +20,17 @@ final class ProductsRouteViewModel {
     @ObservationIgnored var productImageUploadTask: Task<ImageUploadResult, any Error>?
     var currentSession: AuthorizedSession?
     var currentMember: Member?
-    var catalogProducts: [Product] = []
+    var catalogProducts: [Product] = [] {
+        didSet { invalidateProductArchiveIfUnavailable() }
+    }
+    var pendingProductArchive: ProductArchiveCandidate?
+    var pendingProductArchiveFailure: ProductArchiveFailure?
+    @ObservationIgnored var productCatalogVisitRevision: UInt64 = 0
+    var pendingProductSaveFailure: ProductSaveFailure?
+    var pendingProductPhotoUploadFailure: ProductPhotoUploadFailure?
+    var pendingProductSaveConfirmation: ProductSaveConfirmation?
+    var catalogVisibilityConfirmation: CatalogVisibilityConfirmation?
+    @ObservationIgnored var catalogVisibilitySettingsVisitRevision: UInt64 = 0
     var myOrderProducts: [Product] = []
     var myOrderSeasonalCommitments: [SeasonalCommitment] = []
     var draft = ProductDraft() { didSet { editorRevision &+= 1 } }
@@ -29,6 +39,7 @@ final class ProductsRouteViewModel {
     var catalogEcocestaPrice: CatalogEcocestaPrice = .uninitialized
     var ecocestaPriceSettings = EcocestaPriceSettingsState()
     var isLoadingCatalog = false
+    var catalogLoadFailureID: UInt64?
     var isLoadingOrderingProducts = false
     var hasLoadedOrderingProducts = false
     var isSaving = false
@@ -36,7 +47,13 @@ final class ProductsRouteViewModel {
     var isUpdatingCatalogVisibility = false
     var highlightedProductId: String?
     var pendingNewProductId: String?
-    var editorRevision: UInt64 = 0
+    var editorRevision: UInt64 = 0 {
+        didSet {
+            pendingProductSaveFailure = nil
+            pendingProductPhotoUploadFailure = nil
+            pendingProductSaveConfirmation = nil
+        }
+    }
     var activeSaveOperationId: UInt64?
     var nextSaveOperationId: UInt64 = 0
     var activeUploadOperationId: UInt64?
@@ -106,6 +123,8 @@ extension ProductsRouteViewModel {
     /// Revokes every Products owner before a different session revision is adopted.
     func invalidateProductsSessionOwner() {
         sessionIdentityEpoch &+= 1
+        leaveProductCatalogVisit()
+        catalogVisibilityConfirmation = nil
         invalidateOperationsForIdentityChange()
         ecocestaPriceSettings = EcocestaPriceSettingsState()
         clearEditor()
@@ -257,12 +276,17 @@ extension ProductsRouteViewModel {
 
 private extension ProductsRouteViewModel {
     private func reset() {
+        leaveProductCatalogVisit()
         cancelProductImageUpload()
         cancelProductHighlight()
         catalogRefreshGeneration &+= 1
         invalidateOrderingRefresh()
         currentSession = nil
         currentMember = nil
+        catalogVisibilityConfirmation = nil
+        invalidateEditorEcocestaPrice()
+        catalogEcocestaPrice = .uninitialized
+        ecocestaPriceSettings = EcocestaPriceSettingsState()
         synchronizedSessionStateRevision = nil
         catalogProducts = []
         myOrderProducts = []
@@ -270,9 +294,6 @@ private extension ProductsRouteViewModel {
         hasLoadedOrderingProducts = false
         draft = ProductDraft()
         editingProductId = nil
-        invalidateEditorEcocestaPrice()
-        catalogEcocestaPrice = .uninitialized
-        ecocestaPriceSettings = EcocestaPriceSettingsState()
         isLoadingCatalog = false
         isLoadingOrderingProducts = false
         isSaving = false

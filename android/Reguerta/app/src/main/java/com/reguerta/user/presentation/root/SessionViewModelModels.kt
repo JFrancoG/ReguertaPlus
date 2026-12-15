@@ -34,14 +34,49 @@ data class MemberDraft(
     val isAdmin: Boolean = false,
     val isCommonPurchaseManager: Boolean = false,
     val isActive: Boolean = true,
-)
+) {
+    internal val hasNameAndEmail: Boolean
+        get() = displayName.isNotBlank() && email.isNotBlank()
+
+    internal val hasRequiredCompanyName: Boolean
+        get() = !isProducer || companyName.isNotBlank()
+
+    internal val hasRequiredFieldsForCreation: Boolean
+        get() = hasNameAndEmail && hasRequiredCompanyName
+}
 
 data class NewsDraft(
     val title: String = "",
     val body: String = "",
     val urlImage: String = "",
     val active: Boolean = true,
-)
+) {
+    internal val hasRequiredFields: Boolean
+        get() = title.isNotBlank() && body.isNotBlank()
+}
+
+internal data class NewsVisibilityRequest(
+    val newsId: String,
+    val sessionEpoch: Long,
+    val editorRevision: Long,
+    val expectedActive: Boolean,
+    val fromEditor: Boolean = true,
+) {
+    fun matchesOrigin(state: SessionUiState): Boolean =
+        state.sessionEpoch == sessionEpoch &&
+            state.newsEditorRevision == editorRevision &&
+            (!fromEditor || state.editingNewsId == newsId)
+
+    fun matchesSavedArticle(state: SessionUiState): Boolean =
+        state.newsFeed.any { article -> article.id == newsId && article.active == expectedActive }
+}
+
+internal enum class NewsVisibilityOutcome {
+    ARCHIVED,
+    RESTORED,
+    ARCHIVE_FAILED,
+    RESTORE_FAILED,
+}
 
 data class NewsSaveResult(
     val newsId: String,
@@ -74,7 +109,10 @@ data class NotificationDraft(
     val title: String = "",
     val body: String = "",
     val audience: NotificationAudience = NotificationAudience.ALL,
-)
+) {
+    internal val hasRequiredFields: Boolean
+        get() = title.isNotBlank() && body.isNotBlank()
+}
 
 data class NotificationFeedItem(
     val notification: NotificationEvent,
@@ -86,6 +124,8 @@ data class SharedProfileDraft(
     val photoUrl: String = "",
     val about: String = "",
 )
+
+internal enum class SharedProfileDeletionResult { DELETED, FAILED }
 
 data class ProductDraft(
     val name: String = "",
@@ -233,6 +273,26 @@ internal fun SessionUiState.matchesCriticalDataRefreshConsumerReceipt(
     myOrderProductsFeed == receipt.myOrderProductsFeed &&
     myOrderSeasonalCommitmentsFeed == receipt.myOrderSeasonalCommitmentsFeed
 
+enum class NotificationInboxLoadState {
+    IDLE,
+    LOADING,
+    LOADED,
+    FAILED,
+}
+
+enum class ProductCatalogLoadState {
+    IDLE,
+    LOADING,
+    LOADED,
+    FAILED,
+}
+
+data class LoginFailureNotice(
+    val id: Long,
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val messageRes: Int,
+)
+
 data class SessionUiState(
     val sessionEpoch: Long = 0L,
     val sessionEnvironment: String? = null,
@@ -240,15 +300,23 @@ data class SessionUiState(
     @param:StringRes val emailErrorRes: Int? = null,
     @param:StringRes val passwordErrorRes: Int? = null,
     val isAuthenticating: Boolean = false,
+    val loginFormRevision: Long = 0L,
+    val loginVerificationNoticeId: Long? = null,
+    val loginFailureNotice: LoginFailureNotice? = null,
+    val isLoginRetryBlockedDuringCleanup: Boolean = false,
     val registerEmailInput: String = "",
     @param:StringRes val registerEmailErrorRes: Int? = null,
     @param:StringRes val registerPasswordErrorRes: Int? = null,
     @param:StringRes val registerRepeatPasswordErrorRes: Int? = null,
     val isRegistering: Boolean = false,
+    val registerFormRevision: Long = 0L,
+    val showRegisterSuccessDialog: Boolean = false,
     val recoverEmailInput: String = "",
     @param:StringRes val recoverEmailErrorRes: Int? = null,
     val isRecoveringPassword: Boolean = false,
+    val recoverFormRevision: Long = 0L,
     val showRecoverSuccessDialog: Boolean = false,
+    val showRecoverNetworkFailureDialog: Boolean = false,
     val showSessionExpiredDialog: Boolean = false,
     val showUnauthorizedDialog: Boolean = false,
     val mode: SessionMode = SessionMode.SignedOut,
@@ -264,9 +332,11 @@ data class SessionUiState(
     val newsImageRevision: Long = 0L,
     val pendingNewsDeletionId: String? = null,
     val newsDeletionRequestRevision: Long = 0L,
+    val newsDeletionEditorRevision: Long? = null,
     val notificationsFeed: List<NotificationEvent> = emptyList(),
     val notificationShiftDetail: ShiftNotificationDetail? = null,
     val loadingNotificationDetailEventId: String? = null,
+    val notificationDetailFailureToken: Long? = null,
     val readNotificationIds: Set<String> = emptySet(),
     val pendingNotificationAcknowledgements: List<NotificationEvent> = emptyList(),
     val pendingReadNotificationIds: Set<String> = emptySet(),
@@ -284,6 +354,7 @@ data class SessionUiState(
     val sharedProfilesRevision: Long = 0L,
     val shiftsFeed: List<ShiftAssignment> = emptyList(),
     val deliveryCalendarOverrides: List<DeliveryCalendarOverride> = emptyList(),
+    val deliveryCalendarReadRevision: Long = 0L,
     val defaultDeliveryDayOfWeek: DeliveryWeekday? = null,
     val shiftSwapRequests: List<ShiftSwapRequest> = emptyList(),
     val dismissedShiftSwapRequestIds: Set<String> = emptySet(),
@@ -309,18 +380,20 @@ data class SessionUiState(
     val productEditorRevision: Long = 0L,
     val editingNewsId: String? = null,
     val isLoadingNews: Boolean = false,
+    val newsReadRevision: Long = 0L,
     val isSavingNews: Boolean = false,
     val isDeletingNews: Boolean = false,
     val isUploadingNewsImage: Boolean = false,
     val isLoadingNotifications: Boolean = false,
+    val notificationInboxLoadState: NotificationInboxLoadState = NotificationInboxLoadState.IDLE,
     val isSendingNotification: Boolean = false,
     val isPushNotificationPermissionActive: Boolean = true,
     val showPushNotificationPermissionDialog: Boolean = false,
-    val isLoadingProducts: Boolean = false,
+    val productCatalogLoadState: ProductCatalogLoadState = ProductCatalogLoadState.IDLE,
     val isLoadingMyOrderProducts: Boolean = false,
     val isSavingProduct: Boolean = false,
     val isUploadingProductImage: Boolean = false,
-    val isUpdatingProducerCatalogVisibility: Boolean = false,
+    val producerCatalogVisibilityUpdateEpoch: Long? = null,
     val isLoadingSharedProfiles: Boolean = false,
     val isSavingSharedProfile: Boolean = false,
     val isUploadingSharedProfileImage: Boolean = false,
@@ -330,10 +403,12 @@ data class SessionUiState(
     val isLoadingDeliveryCalendar: Boolean = false,
     val isSavingDeliveryCalendar: Boolean = false,
     val isSubmittingShiftPlanningRequest: Boolean = false,
+    val activeShiftPlanningPreviewRequestId: String? = null,
     val shiftPlanningObservation: ShiftPlanningRequestObservation? = null,
     val shiftPlanningCandidate: ShiftPlanningCandidate? = null,
     val isLoadingShiftPlanningCandidate: Boolean = false,
     val isRefreshingShiftsAfterActivation: Boolean = false,
+    val updatedShiftBoardActivationRequestId: String? = null,
     val isUpdatingShiftSwapRequest: Boolean = false,
     val cancellingShiftSwapRequestId: String? = null,
     val confirmingShiftSwapApplication: ShiftSwapApplication? = null,
@@ -341,6 +416,9 @@ data class SessionUiState(
     val isAskingBylaws: Boolean = false,
     val nowOverrideMillis: Long? = null,
 ) {
+    val isUpdatingProducerCatalogVisibility: Boolean
+        get() = producerCatalogVisibilityUpdateEpoch == sessionEpoch
+
     val isSavingShiftSwapRequest: Boolean
         get() = shiftSwapSubmissions.values.any { it.status == ShiftSwapSubmissionStatus.SENDING }
 

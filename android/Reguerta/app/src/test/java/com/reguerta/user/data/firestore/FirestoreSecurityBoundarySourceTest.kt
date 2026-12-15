@@ -154,9 +154,9 @@ class FirestoreSecurityBoundarySourceTest {
         val checkout = route
             .substringAfter("internal suspend fun submitCheckoutOrderToFirestore(")
             .substringBefore("private fun ProductPricingMode.wireValue()")
-        val producerStatusLookup = route
-            .substringAfter("private suspend fun loadMyOrderProducerStatuses(")
-            .substringBefore("internal fun resolveMyOrderConsultaWindow(")
+        val previousOrderLookup = route
+            .substringAfter("private suspend fun fetchPreviousWeekOrderSnapshot(")
+            .substringBefore("private fun Map<String, Any>.toMyOrderPreviousLine(")
         val globalOrdersByWeek = Regex("collection\\(ordersPath\\)\\s*\\.whereEqualTo\\(\"weekKey\"")
         val globalLinesByWeek = Regex("collection\\(orderLinesPath\\)\\s*\\.whereEqualTo\\(\"weekKey\"")
 
@@ -171,10 +171,9 @@ class FirestoreSecurityBoundarySourceTest {
         assertTrue(checkout.contains(".whereEqualTo(\"orderId\", effectiveOrderId)"))
         assertTrue(checkout.contains("\"orderId\" to effectiveOrderId"))
         assertTrue(checkout.contains("\"${'$'}{effectiveOrderId}_${'$'}{line.product.id}\""))
-        assertTrue(producerStatusLookup.contains(".whereEqualTo(ownerFieldName, memberId)"))
-        assertTrue(producerStatusLookup.contains(".whereEqualTo(\"weekKey\", weekKey)"))
-        assertTrue(producerStatusLookup.contains("resolveUniqueExistingMyOrderId(orderDocuments.keys)"))
-        assertFalse(producerStatusLookup.contains("firestore.document("))
+        assertTrue(previousOrderLookup.contains(".whereEqualTo(ownerFieldName, member.id)"))
+        assertTrue(previousOrderLookup.contains(".whereEqualTo(\"weekKey\", previousWeekKey)"))
+        assertFalse(previousOrderLookup.contains("firestore.document("))
     }
 
     @Test

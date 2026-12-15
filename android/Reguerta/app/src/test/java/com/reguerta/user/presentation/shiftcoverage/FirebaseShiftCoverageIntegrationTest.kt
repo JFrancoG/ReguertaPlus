@@ -7,6 +7,7 @@ import com.reguerta.user.data.access.FirebaseProjectIdProvider
 import com.reguerta.user.data.access.FirebaseJsonPostTransport
 import kotlinx.serialization.json.JsonObject
 import com.reguerta.user.data.shiftcoverage.FirebaseShiftCoverageRepository
+import com.reguerta.user.domain.shiftcoverage.ShiftCoverageAdministration
 import com.reguerta.user.domain.shiftcoverage.ShiftCoverageCommand
 import com.reguerta.user.domain.shiftcoverage.ShiftCoverageFailure
 import com.reguerta.user.domain.shiftcoverage.ShiftCoverageSession
@@ -16,10 +17,16 @@ import java.util.Base64
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import com.reguerta.user.domain.notifications.ShiftNotificationPushReference
 import com.reguerta.user.domain.shiftcoverage.ShiftCoverageAccess
+import com.reguerta.user.domain.shiftcoverage.ShiftCoverageAdministrationCommand
 import com.reguerta.user.domain.shiftcoverage.ShiftCoverageRepository
 import com.reguerta.user.domain.access.AuthPrincipal
 import com.reguerta.user.domain.access.Member
@@ -34,6 +41,29 @@ import org.junit.Test
 
 /** Signed-credential seam and independent server fixtures exercise the normal authenticated repository/state pipeline. */
 class FirebaseShiftCoverageIntegrationTest {
+    @Test fun coverageReadsUseTheLongerBudgetAndCommandsKeepTheTransportDefault() = runTest {
+        val harness = Harness()
+        val repository = harness.repository
+        val session = harness.current
+
+        repository.read(null, session)
+        repository.read("case-a", session)
+        repository.readNotification(harness.transport.notificationEventId, session)
+        repository.readAdministration(session)
+        repository.execute(harness.command, session)
+
+        assertEquals(
+            listOf(
+                "resolveShiftCoverageAccess" to 40_000, "overview" to 40_000,
+                "resolveShiftCoverageAccess" to 40_000, "detail" to 40_000,
+                "resolveShiftCoverageAccess" to 40_000, "notification" to 40_000,
+                "resolveShiftCoverageAccess" to 40_000, "administration" to 40_000,
+                "resolveShiftCoverageAccess" to 40_000, "accept" to null,
+            ),
+            harness.transport.responseBudgets,
+        )
+    }
+
     @Test fun aProductionSessionCanAcceptWithoutUsingTheRehearsalAuth() = runTest {
         val harness = Harness()
         harness.model.refresh()
@@ -48,12 +78,34 @@ class FirebaseShiftCoverageIntegrationTest {
         assertTrue(harness.transport.urls.all { it.startsWith("https://europe-west1-reguerta-integration.cloudfunctions.net/") })
     }
 
+    @Test fun overviewDecodesOfferExpiryAndLegacyNotices() = runTest {
+        val harness = Harness()
+        harness.transport.overviewNotices = """[
+            {"eventId":"legacy","sentAtMillis":1800000000000},
+            {"eventId":"null-expiry","sentAtMillis":1800000000000,"offerExpiresAtMillis":null},
+            {"eventId":"offer","sentAtMillis":1800000000000,"offerExpiresAtMillis":1800003600000}
+        ]"""
+
+        val result = harness.repository.read(null, harness.current)
+
+        assertEquals(
+            listOf(
+                ShiftCoverageSnapshot.Notification("legacy", 1_800_000_000_000),
+                ShiftCoverageSnapshot.Notification("null-expiry", 1_800_000_000_000),
+                ShiftCoverageSnapshot.Notification("offer", 1_800_000_000_000, 1_800_003_600_000),
+            ),
+            result.notifications,
+        )
+        assertTrue(harness.transport.commands.isEmpty())
+    }
+
     @Test fun disabledMissingAndMalformedAccessCannotReadPrivateCoverageOrWrite() = runTest {
         for (access in listOf("disabled", "false-with-policy", "true-without-policy", "foreign-member", "foreign-environment", "unavailable")) {
             val harness = Harness()
             harness.transport.accessFault = access
             harness.model.refresh()
             assertNull(harness.model.state.value.snapshot)
+            assertFalse(harness.model.state.value.detailAccessWithdrawn)
             assertTrue(harness.transport.commands.isEmpty())
             assertEquals(0, harness.transport.businessReads)
             if (access == "disabled") assertEquals(ShiftCoverageFailure.Disabled, harness.model.state.value.failure)
@@ -86,20 +138,43 @@ class FirebaseShiftCoverageIntegrationTest {
             harness.model.refreshDetail(caseId)
 
             assertNull(harness.model.state.value.snapshot)
-            assertEquals(CoverageDetailRefresh.AccessWithdrawn, harness.model.state.value.detailRefresh)
-            assertEquals(ShiftCoverageFailure.ReadAccessWithdrawn, harness.model.state.value.failure)
+            assertNull(harness.model.state.value.detailRefresh)
+            assertTrue(harness.model.state.value.detailAccessWithdrawn)
+            assertEquals(ShiftCoverageFailure.Disabled, harness.model.state.value.failure)
             assertEquals(2, harness.transport.businessReads)
             assertTrue(harness.transport.commands.isEmpty())
-            harness.model.refreshDetail(caseId)
+
+            harness.model.refresh()
+            harness.model.refreshOverview()
+            assertNull(harness.model.openNotification(harness.transport.notificationEventId))
             assertEquals(2, harness.transport.businessReads)
+            assertTrue(harness.model.state.value.detailAccessWithdrawn)
 
             harness.transport.readAdmissionConflict = false
-            harness.model.refreshOverview()
-            assertNull(harness.model.state.value.detailRefresh)
-            assertNull(harness.model.state.value.snapshot?.notification)
-            assertNotNull(harness.model.state.value.snapshot)
+            harness.model.startNewVisit()
+            harness.model.refresh()
+            val overview = checkNotNull(harness.model.state.value.snapshot)
+            assertNull(overview.notification)
+            assertFalse(harness.model.state.value.detailAccessWithdrawn)
             assertEquals(3, harness.transport.businessReads)
         }
+    }
+
+    @Test fun accessWithdrawalArrivingAfterLeavingTheDetailClearsDataWithoutPublishingTheOldNotice() = runTest {
+        val harness = Harness()
+        val caseId = checkNotNull(harness.model.openNotification(harness.transport.notificationEventId))
+        val refresh = launch(start = CoroutineStart.LAZY) { harness.model.refreshDetail(caseId) }
+        harness.transport.readAdmissionConflict = true
+        harness.transport.beforeBusinessResponse = { refresh.cancel() }
+        refresh.start()
+        refresh.join()
+
+        assertNull(harness.model.state.value.snapshot)
+        assertNull(harness.model.state.value.detailRefresh)
+        assertNull(harness.model.state.value.failure)
+        assertFalse(harness.model.state.value.detailAccessWithdrawn)
+        assertFalse(harness.model.state.value.isBusy)
+        assertEquals(2, harness.transport.businessReads)
     }
 
     @Test fun refreshedPolicyCannotReinterpretAnUncertainIntent() = runTest {
@@ -349,6 +424,295 @@ class FirebaseShiftCoverageIntegrationTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun administrationReadRetryUsesTheCurrentSessionAndOnlyReloadsAdministration() = runTest {
+        val recovery = CoverageAdministrationRecovery.ReadFailed
+        val harness = Harness()
+        harness.transport.overviewAdmin = true
+        val route = CoverageRouteViewModel(harness.repository, this)
+        route.bindSession(harness.current)
+        route.refresh()
+        advanceUntilIdle()
+
+        harness.transport.beforeBusinessResponse = { throw IOException("Administration unavailable") }
+        route.openAdministration()
+        advanceUntilIdle()
+        assertEquals(recovery, route.coverage.state.value.availableAdministrationRecovery)
+        assertFalse(route.coverage.state.value.canRetryOverviewRead)
+
+        harness.transport.beforeBusinessResponse = null
+        route.reloadAdministration(harness.current.copy(authorizationRevision = 2), recovery)
+        advanceUntilIdle()
+        assertEquals(2, harness.transport.businessReads)
+        route.reloadAdministration(harness.current, recovery)
+        advanceUntilIdle()
+
+        assertNotNull(route.coverage.state.value.administration)
+        assertNull(route.coverage.state.value.availableAdministrationRecovery)
+        assertNull(route.coverage.state.value.failure)
+        val actions = harness.transport.responseBudgets.map { it.first }.filterNot { it == "resolveShiftCoverageAccess" }
+        assertEquals(listOf("overview", "administration", "administration"), actions)
+        assertTrue(harness.transport.commands.isEmpty())
+    }
+
+    @Test fun administrationDenialAfterReadAdmissionIsNotRetryable() = runTest {
+        val harness = Harness()
+        harness.transport.overviewAdmin = true
+        harness.model.refresh()
+        harness.transport.readAdmissionConflict = true
+        harness.model.openAdministration()
+
+        assertEquals(ShiftCoverageFailure.Disabled, harness.model.state.value.failure)
+        assertNull(harness.model.state.value.administration)
+        assertNull(harness.model.state.value.availableAdministrationRecovery)
+        harness.model.reloadAdministration(CoverageAdministrationRecovery.ReadFailed)
+        assertEquals(2, harness.transport.businessReads)
+        assertTrue(harness.transport.commands.isEmpty())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun rejectedMemberUpdateCanReloadAdministrationWithoutReplayingTheCommand() = runTest {
+        val recovery = CoverageAdministrationRecovery.MemberDetailsChanged
+        for (code in listOf("membership_revision_conflict", "administration_context_changed")) {
+            val harness = Harness()
+            harness.transport.overviewAdmin = true
+            val route = CoverageRouteViewModel(harness.repository, this)
+            route.bindSession(harness.current)
+            route.refresh()
+            advanceUntilIdle()
+            route.openAdministration()
+            advanceUntilIdle()
+            val snapshot = checkNotNull(route.coverage.state.value.administration)
+            harness.transport.commandStatus = 409
+            harness.transport.commandCode = code
+
+            route.presentMembership(snapshot.members.first())
+            route.confirmAdministrationDraft()
+            advanceUntilIdle()
+            assertEquals(ShiftCoverageFailure.Rejected(409, code), route.coverage.state.value.failure)
+            assertNull(route.coverage.state.value.pendingAdministration)
+            assertEquals(recovery, route.coverage.state.value.availableAdministrationRecovery)
+            assertEquals(1, harness.transport.commands.size)
+
+            route.reloadAdministration(harness.current.copy(authorizationRevision = 2), recovery)
+            route.reloadAdministration(harness.current, CoverageAdministrationRecovery.ReadFailed)
+            advanceUntilIdle()
+            assertEquals(2, harness.transport.businessReads)
+            route.reloadAdministration(harness.current, recovery)
+            advanceUntilIdle()
+
+            assertEquals(snapshot, route.coverage.state.value.administration)
+            assertNull(route.coverage.state.value.failure)
+            assertNull(route.coverage.state.value.availableAdministrationRecovery)
+            val actions = harness.transport.responseBudgets.map { it.first }.filterNot { it == "resolveShiftCoverageAccess" }
+            assertEquals(listOf("overview", "administration", "reconcileMembership", "administration"), actions)
+            assertEquals(1, harness.transport.commands.size)
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun rejectedSpacingAuthorizationReloadsTheReplacementProposalWithoutReplaying() = runTest {
+        val harness = Harness()
+        harness.transport.overviewAdmin = true
+        var replacement: ShiftCoverageAdministration.SpacingCandidate? = null
+        val repository = object : ShiftCoverageRepository by harness.repository {
+            override suspend fun readAdministration(session: ShiftCoverageSession): ShiftCoverageAdministration {
+                val result = harness.repository.readAdministration(session)
+                return replacement?.let { result.copy(spacingCandidates = listOf(it)) } ?: result
+            }
+        }
+        val route = CoverageRouteViewModel(repository, this)
+        route.bindSession(harness.current)
+        route.refresh()
+        advanceUntilIdle()
+        route.openAdministration()
+        advanceUntilIdle()
+
+        val snapshot = checkNotNull(route.coverage.state.value.administration)
+        val original = snapshot.spacingCandidates.single()
+        harness.transport.commandStatus = 409
+        harness.transport.commandCode = "coverage_administration_context_changed"
+        route.presentSpacing(original)
+        checkNotNull(route.administrationDraft).reason = "Change in availability"
+        route.confirmAdministrationDraft()
+        advanceUntilIdle()
+
+        val recovery = CoverageAdministrationRecovery.DeliveryProposalChanged
+        assertEquals(ShiftCoverageFailure.Rejected(409, "coverage_administration_context_changed"), route.coverage.state.value.failure)
+        assertEquals(recovery, route.coverage.state.value.availableAdministrationRecovery)
+        assertNull(route.coverage.state.value.pendingAdministration)
+        assertEquals(1, harness.transport.commands.size)
+        replacement = original.copy(
+            id = "replacement-pair",
+            planningRequestId = "bundle-2027-v2",
+            previousDate = "2027-01-13",
+            date = "2027-02-24",
+            contextDigest = "replacement-context",
+        )
+
+        route.reloadAdministration(harness.current.copy(authorizationRevision = 2), recovery)
+        route.reloadAdministration(harness.current, CoverageAdministrationRecovery.MemberDetailsChanged)
+        advanceUntilIdle()
+        assertEquals(2, harness.transport.businessReads)
+        route.reloadAdministration(harness.current, recovery)
+        advanceUntilIdle()
+
+        val recovered = checkNotNull(route.coverage.state.value.administration)
+        assertEquals(replacement, recovered.spacingCandidates.single())
+        assertEquals(snapshot.members, recovered.members)
+        assertNull(route.coverage.state.value.failure)
+        assertNull(route.coverage.state.value.availableAdministrationRecovery)
+        val actions = harness.transport.responseBudgets.map { it.first }.filterNot { it == "resolveShiftCoverageAccess" }
+        assertEquals(listOf("overview", "administration", "authorizeDeliverySpacingException", "administration"), actions)
+        assertEquals(1, harness.transport.commands.size)
+    }
+
+    @Test fun unrelatedAdministrationAndReadBackRejectionsDoNotShowAConflictRecovery() = runTest {
+        for (operation in listOf("departure", "spacing", "memberReadBack", "spacingReadBack")) {
+            val harness = Harness()
+            harness.transport.overviewAdmin = true
+            harness.model.refresh()
+            harness.model.openAdministration()
+            val snapshot = checkNotNull(harness.model.state.value.administration)
+            val usesSpacing = operation == "spacing" || operation == "spacingReadBack"
+            val draft = CoverageAdministrationDraft(
+                member = snapshot.members.first().takeUnless { usesSpacing },
+                permanentDeparture = operation == "departure",
+                spacing = snapshot.spacingCandidates.first().takeIf { usesSpacing },
+                environment = snapshot.environment,
+                expectedPolicyRevision = snapshot.policyRevision,
+            )
+            draft.reason = "Application confirmation"
+            val code = when (operation) {
+                "spacing" -> "membership_revision_conflict"
+                "spacingReadBack" -> "coverage_administration_context_changed"
+                else -> "administration_context_changed"
+            }
+            if (operation.endsWith("ReadBack")) {
+                harness.transport.beforeBusinessResponse = {
+                    throw AuthenticatedFunctionException(409, """{"error":{"code":"$code","message":"Rejected"}}""")
+                }
+            } else {
+                harness.transport.commandStatus = 409
+                harness.transport.commandCode = code
+            }
+
+            harness.model.submitAdministration(checkNotNull(draft.command))
+            assertEquals(ShiftCoverageFailure.Rejected(409, code), harness.model.state.value.failure)
+            assertNull(harness.model.state.value.pendingAdministration)
+            assertNull(harness.model.state.value.availableAdministrationRecovery)
+            val reads = harness.transport.businessReads
+            harness.model.reloadAdministration(CoverageAdministrationRecovery.MemberDetailsChanged)
+            harness.model.reloadAdministration(CoverageAdministrationRecovery.DeliveryProposalChanged)
+            assertEquals(reads, harness.transport.businessReads)
+            assertEquals(1, harness.transport.commands.size)
+        }
+    }
+
+    @Test fun acknowledgedSpacingAuthorizationCanReloadEitherFailedReadWithoutReplaying() = runTest {
+        for (failedRead in listOf("overview", "administration")) {
+            val harness = Harness()
+            val command = harness.prepareSpacingAuthorization()
+            val members = checkNotNull(harness.model.state.value.administration).members
+            var unavailableAction: String? = failedRead
+            harness.transport.beforeBusinessResponse = {
+                if (harness.transport.responseBudgets.last().first == unavailableAction) throw IOException("Read back unavailable")
+            }
+
+            harness.model.submitAdministration(command)
+            val recovery = CoverageAdministrationRecovery.SpacingAuthorizationReadFailed
+            assertEquals(recovery, harness.model.state.value.availableAdministrationRecovery)
+            assertNull(harness.model.state.value.pendingAdministration)
+            assertNull(harness.model.state.value.administration)
+
+            unavailableAction = "administration"
+            harness.model.reloadAdministration(recovery)
+            assertEquals(recovery, harness.model.state.value.availableAdministrationRecovery)
+
+            unavailableAction = null
+            harness.model.reloadAdministration(recovery)
+            val recovered = checkNotNull(harness.model.state.value.administration)
+            assertTrue(recovered.spacingCandidates.isEmpty())
+            assertEquals(members, recovered.members)
+            assertNull(harness.model.state.value.availableAdministrationRecovery)
+            assertNull(harness.model.state.value.failure)
+            val actions = harness.transport.responseBudgets.map { it.first }.filterNot { it == "resolveShiftCoverageAccess" }
+            val originalReadBack = if (failedRead == "overview") listOf("overview") else listOf("overview", "administration")
+            assertEquals(
+                listOf("overview", "administration", "authorizeDeliverySpacingException") +
+                    originalReadBack + listOf("administration", "administration"),
+                actions,
+            )
+            assertEquals(1, harness.transport.commands.size)
+        }
+    }
+
+    @Test fun spacingAuthorizationRecoveryRequiresAcknowledgmentAndAnOwnedRecoverableFailure() = runTest {
+        val uncertain = Harness()
+        val uncertainCommand = uncertain.prepareSpacingAuthorization()
+        uncertain.transport.loseFirstCommandResponse = true
+        uncertain.model.submitAdministration(uncertainCommand)
+        assertEquals(uncertainCommand, uncertain.model.state.value.pendingAdministration)
+        assertNull(uncertain.model.state.value.availableAdministrationRecovery)
+
+        for ((status, code) in listOf(401 to "coverage_unauthenticated", 403 to "coverage_forbidden", 409 to "coverage_unavailable")) {
+            val denied = Harness()
+            val command = denied.prepareSpacingAuthorization()
+            denied.transport.beforeBusinessResponse = {
+                if (status == 403) currentCoroutineContext().cancel()
+                throw AuthenticatedFunctionException(status, """{"error":{"code":"$code","message":"Rejected"}}""")
+            }
+            launch { denied.model.submitAdministration(command) }.join()
+            assertNull(denied.model.state.value.pendingAdministration)
+            assertNull(denied.model.state.value.availableAdministrationRecovery)
+            assertNull(denied.model.state.value.administration)
+            assertEquals(1, denied.transport.commands.size)
+            if (status == 401 || status == 403) assertNull(denied.model.state.value.session)
+        }
+
+        val formerAdmin = Harness()
+        val formerAdminCommand = formerAdmin.prepareSpacingAuthorization()
+        formerAdmin.transport.overviewAdmin = false
+        formerAdmin.transport.beforeBusinessResponse = {
+            if (formerAdmin.transport.responseBudgets.last().first == "administration") throw IOException("Administration unavailable")
+        }
+        formerAdmin.model.submitAdministration(formerAdminCommand)
+        assertNull(formerAdmin.model.state.value.availableAdministrationRecovery)
+        assertNull(formerAdmin.model.state.value.pendingAdministration)
+        assertEquals(1, formerAdmin.transport.commands.size)
+
+        val cancelled = Harness()
+        val cancelledCommand = cancelled.prepareSpacingAuthorization()
+        cancelled.transport.beforeBusinessResponse = { throw CancellationException("Abandoned read") }
+        try {
+            cancelled.model.submitAdministration(cancelledCommand)
+            fail("Expected the read to be cancelled")
+        } catch (_: CancellationException) {
+            assertNull(cancelled.model.state.value.pendingAdministration)
+            assertNull(cancelled.model.state.value.availableAdministrationRecovery)
+            assertNull(cancelled.model.state.value.failure)
+        }
+    }
+
+    @Test fun acknowledgedSpacingAuthorizationRecoveryDoesNotCarryToAnotherVisit() = runTest {
+        val harness = Harness()
+        val command = harness.prepareSpacingAuthorization()
+        harness.transport.failReadBack = true
+        harness.model.submitAdministration(command)
+        val recovery = CoverageAdministrationRecovery.SpacingAuthorizationReadFailed
+        assertEquals(recovery, harness.model.state.value.availableAdministrationRecovery)
+
+        harness.transport.beforeBusinessResponse = {
+            harness.model.startNewVisit()
+            throw IOException("Late recovery failure")
+        }
+        harness.transport.failReadBack = false
+        harness.model.reloadAdministration(recovery)
+        assertEquals(CoverageAdministrationRecovery.ReadFailed, harness.model.state.value.availableAdministrationRecovery)
+        assertNull(harness.model.state.value.pendingAdministration)
+        assertEquals(1, harness.transport.commands.size)
+    }
+
     @Test fun administrationUsesTheSamePolicyGateAndAuthenticatedReadBack() = runTest {
         val harness = Harness()
         harness.transport.overviewAdmin = true
@@ -422,6 +786,8 @@ class FirebaseShiftCoverageIntegrationTest {
             val command = checkNotNull(draft.command)
             harness.transport.loseFirstCommandResponse = true
             harness.model.submitAdministration(command)
+            assertNull(harness.model.state.value.administrationRecovery)
+            assertNull(harness.model.state.value.availableAdministrationRecovery)
             if (admission == "disabled") harness.transport.accessFault = "disabled" else harness.transport.policy = "new-policy"
             harness.model.retryPending()
             assertEquals(command, harness.model.state.value.pendingAdministration)
@@ -461,6 +827,20 @@ class FirebaseShiftCoverageIntegrationTest {
         assertTrue(harness.transport.commands.isEmpty())
     }
 
+    private suspend fun Harness.prepareSpacingAuthorization(): ShiftCoverageAdministrationCommand {
+        transport.overviewAdmin = true
+        model.refresh()
+        model.openAdministration()
+        val snapshot = checkNotNull(model.state.value.administration)
+        val draft = CoverageAdministrationDraft(
+            spacing = snapshot.spacingCandidates.single(),
+            environment = snapshot.environment,
+            expectedPolicyRevision = snapshot.policyRevision,
+        )
+        draft.reason = "Change in availability"
+        return checkNotNull(draft.command)
+    }
+
     private class Harness {
         var current = ShiftCoverageSession("auth-a", "member-a", 1, "production")
         var sdkUid = "auth-a"
@@ -483,6 +863,7 @@ class FirebaseShiftCoverageIntegrationTest {
 
     private class Transport : FirebaseJsonPostTransport {
         val urls = mutableListOf<String>()
+        val responseBudgets = mutableListOf<Pair<String, Int?>>()
         val commands = mutableListOf<String>()
         var businessReads = 0
         var accessFault: String? = null
@@ -494,6 +875,7 @@ class FirebaseShiftCoverageIntegrationTest {
         var commandCode = "coverage_rejected"
         var readAdmissionConflict = false
         var notificationEventId = "coverage-fixture-event"
+        var overviewNotices: String? = null
         var beforeMutationWrite: (() -> Unit)? = null
         var beforeBusinessResponse: (suspend () -> Unit)? = null
         private var committed = false
@@ -505,14 +887,21 @@ class FirebaseShiftCoverageIntegrationTest {
         }
 
         override suspend fun post(url: String, bearerToken: String, body: JsonObject): JsonObject =
-            postAuthorized(url, bearerToken, body, {})
+            postAuthorized(url, bearerToken, body, null, {})
 
-        override suspend fun postAuthorized(url: String, bearerToken: String, body: JsonObject, validateAuthorization: () -> Unit): JsonObject {
+        override suspend fun postAuthorized(
+            url: String,
+            bearerToken: String,
+            body: JsonObject,
+            readTimeoutMillis: Int?,
+            validateAuthorization: () -> Unit,
+        ): JsonObject {
             val value = body
             val action = value["action"]?.jsonPrimitive?.content
             if (action != null && action !in listOf("overview", "detail", "notification", "administration")) beforeMutationWrite?.invoke()
             validateAuthorization()
             urls += url
+            responseBudgets += (action ?: url.substringAfterLast('/')) to readTimeoutMillis
             if (value.getValue("environment").jsonPrimitive.content != "production") {
                 return reply(400, """{"error":{"code":"environment_mismatch","message":"Invalid"}}""")
             }
@@ -528,6 +917,7 @@ class FirebaseShiftCoverageIntegrationTest {
             if (action in listOf("overview", "detail", "notification", "administration")) {
                 businessReads++
                 if (readAdmissionConflict) {
+                    beforeBusinessResponse?.invoke()
                     return reply(409, """{"error":{"code":"coverage_unavailable","message":"Rejected"}}""")
                 }
                 if (failReadBack && commands.isNotEmpty()) throw IOException("Read back unavailable")
@@ -538,6 +928,11 @@ class FirebaseShiftCoverageIntegrationTest {
                 }
                 var response = resource(fixture).replace("\"develop\"", "\"production\"").replace(POLICY, policy)
                     .replace("coverage-fixture-event", notificationEventId)
+                if (action == "overview") overviewNotices?.let { notices ->
+                    val envelope = Json.parseToJsonElement(response).jsonObject
+                    val data = envelope.getValue("data").jsonObject + ("notifications" to Json.parseToJsonElement(notices))
+                    response = JsonObject(envelope + ("data" to JsonObject(data))).toString()
+                }
                 if (action == "administration" && committedAction == "authorizeDeliverySpacingException") {
                     val envelope = Json.parseToJsonElement(response).jsonObject
                     val data = envelope.getValue("data").jsonObject.toMutableMap()

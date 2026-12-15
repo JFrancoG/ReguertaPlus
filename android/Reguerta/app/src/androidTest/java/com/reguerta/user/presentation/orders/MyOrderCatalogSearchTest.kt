@@ -114,6 +114,8 @@ class MyOrderCatalogSearchTest {
                         sessionEpoch = 0,
                         onRefresh = {},
                         onCartUnitsChange = {},
+                        onEditConfirmedOrderActionChange = {},
+                        onReturnToConfirmedOrderActionChange = {},
                         onCheckoutSuccessAcknowledge = { error("Searching must not submit an order") },
                     )
                 }

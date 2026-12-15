@@ -190,7 +190,11 @@ actor ReviewNewsMutationRepository: NewsRepository {
 
     func allNews(environment _: SessionEnvironment) async throws -> [NewsArticle] { [] }
 
-    func upsert(article: NewsArticle, environment _: SessionEnvironment) async throws -> NewsArticle {
+    func upsert(
+        article: NewsArticle,
+        environment _: SessionEnvironment,
+        preserveVisibility _: Bool
+    ) async throws -> NewsArticle {
         let saved = await MainActor.run {
             NewsArticle(
                 id: "saved",
@@ -206,6 +210,10 @@ actor ReviewNewsMutationRepository: NewsRepository {
             resumeRead(0, with: [])
         }
         return saved
+    }
+
+    func setActive(newsId _: String, active _: Bool, environment _: SessionEnvironment) async throws {
+        fatalError("Unexpected call to setActive")
     }
 
     func delete(newsId _: String, environment _: SessionEnvironment) async throws -> Bool {

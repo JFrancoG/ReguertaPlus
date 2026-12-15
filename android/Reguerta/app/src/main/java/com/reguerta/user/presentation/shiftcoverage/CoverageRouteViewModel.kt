@@ -71,23 +71,22 @@ internal open class CoverageRouteViewModel(
         }
     }
 
-    val canOpen: Boolean get() = coverage.state.value.let { state ->
-        !state.isBusy && !state.hasPendingMutation && !state.isAdministration && state.detailRefresh == null &&
-            state.snapshot?.availableShifts?.any { it.writable } == true
-    }
+    val canOpen: Boolean get() = !coverage.state.value.isBusy && !coverage.state.value.hasPendingMutation &&
+        !coverage.state.value.isAdministration && !coverage.state.value.overviewNotificationOpenFailed &&
+        coverage.state.value.snapshot?.availableShifts?.any { it.writable } == true
 
     fun present(action: ShiftCoverageCommand.Action, item: ShiftCoverageSnapshot.Case? = null) {
         val state = coverage.state.value
-        if (state.isBusy || state.hasPendingMutation || state.detailRefresh != null || administrationDraft != null) return
-        val snapshot = state.snapshot ?: return
-        draftSession = state.session
+        if (state.isBusy || state.hasPendingMutation || state.overviewNotificationOpenFailed || state.detailRefresh != null ||
+            administrationDraft != null) return
+        val snapshot = coverage.state.value.snapshot ?: return
+        draftSession = coverage.state.value.session
         draft = CoverageCommandDraft(action, item, snapshot, coverage.nowMillis)
     }
 
     fun dismissDraft() { draft = null }
-    fun canConfirmDraft(now: Long = coverage.nowMillis): Boolean {
+    fun canConfirmDraft(now: Long = coverage.nowMillis, state: ShiftCoverageState = coverage.state.value): Boolean {
         val command = draft?.command ?: return false
-        val state = coverage.state.value
         val snapshot = state.snapshot ?: return false
         if (draftSession != state.session || state.isBusy || state.hasPendingMutation || state.detailRefresh != null ||
             command.environment != snapshot.environment || command.expectedPolicyRevision != snapshot.policyRevision) return false
@@ -169,8 +168,8 @@ internal open class CoverageRouteViewModel(
         val state = coverage.state.value
         return pendingPushEventId.takeIf {
             state.session != null && !authenticationInFlight && !state.isBusy && !state.hasPendingMutation && draft == null &&
-                administrationDraft == null && !state.isAdministration &&
-                state.detailRefresh != CoverageDetailRefresh.Failure && state.detailRefresh != CoverageDetailRefresh.AccessWithdrawn
+                administrationDraft == null && !state.isAdministration && !state.overviewNotificationOpenFailed &&
+                state.detailRefresh != CoverageDetailRefresh.Failure && !state.detailAccessWithdrawn
         }
     }
 
@@ -190,6 +189,13 @@ internal open class CoverageRouteViewModel(
         }
     }
 
+    suspend fun openOverviewNotification(eventId: String) {
+        if (selectedCaseId != null || draft != null || administrationDraft != null) return
+        val owner = revision
+        val caseId = coverage.openOverviewNotification(eventId) ?: return
+        if (owner == revision) selectedCaseId = caseId
+    }
+
     fun showOverview() {
         selectedCaseId = null
         routeScope.launch { coverage.refreshOverview() }
@@ -199,13 +205,39 @@ internal open class CoverageRouteViewModel(
         if (coverage.state.value.session == null) boundSession?.let(coverage::bind)
         routeScope.launch { coverage.refresh() }
     }
-    fun refreshFromToolbar() {
+
+    suspend fun refreshFromToolbar() {
+        if (coverage.state.value.detailAccessWithdrawn) return
         val caseId = selectedCaseId
         if (caseId == null || coverage.state.value.session == null) {
             refresh()
         } else if (draft == null && administrationDraft == null) {
-            routeScope.launch {
-                if (selectedCaseId == caseId) coverage.refreshDetail(caseId)
+            val owner = revision
+            coverage.refreshDetail(caseId)
+            if (owner == revision && coverage.state.value.detailAccessWithdrawn) {
+                selectedCaseId = null
+                availabilityRevision++
+                isAvailable = false
+            }
+        }
+    }
+
+    fun retryOverviewRead(expectedSession: ShiftCoverageSession?) {
+        routeScope.launch {
+            val state = coverage.state.value
+            if (selectedCaseId == null && state.canRetryOverviewRead && state.session == expectedSession &&
+                (isRehearsal || isAvailableFor(expectedSession))) {
+                coverage.refreshOverview()
+            }
+        }
+    }
+
+    fun reloadAdministration(expectedSession: ShiftCoverageSession?, recovery: CoverageAdministrationRecovery) {
+        routeScope.launch {
+            val state = coverage.state.value
+            if (selectedCaseId == null && state.session == expectedSession &&
+                draft == null && administrationDraft == null && (isRehearsal || isAvailableFor(expectedSession))) {
+                coverage.reloadAdministration(recovery)
             }
         }
     }

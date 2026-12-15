@@ -51,6 +51,7 @@ struct ReguertaUsersViewModelTests {
         let scenario = makeUsersScenario(currentMember: admin, members: [admin, existing])
 
         scenario.viewModel.draft = validMemberDraft(displayName: " ", email: " ")
+        #expect(!scenario.viewModel.canSubmitEditorDraft)
         #expect(await scenario.viewModel.createAuthorizedMember() == false)
         #expect(scenario.viewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackDisplayNameEmailRequired)
 
@@ -65,6 +66,44 @@ struct ReguertaUsersViewModelTests {
         scenario.viewModel.draft = validMemberDraft(email: " existing@reguerta.app ")
         #expect(await scenario.viewModel.createAuthorizedMember() == false)
         #expect(scenario.viewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackMemberExists)
+    }
+
+    @Test(arguments: [false, true])
+    func duplicateEmailInAddEditorIsDismissibleWithoutChangingDraftOrWriting(matchesStoredMemberID: Bool) async throws {
+        let admin = usersAdminMember()
+        let existing = matchesStoredMemberID
+            ? usersRegularMember(id: "member_nuevo_reguerta_app_0a249db66c", email: "legacy@reguerta.app")
+            : usersRegularMember(id: "member_existing", email: "nuevo@reguerta.app")
+        let writer = DuplicateEmailTestUpserter()
+        let viewModel = makeUsersScenario(
+            currentMember: admin,
+            members: [admin, existing],
+            upsertMemberByAdmin: writer
+        ).viewModel
+        let draft = validMemberDraft(displayName: "Alta de prueba", email: " NUEVO@Reguerta.App ")
+        viewModel.startCreating()
+        viewModel.updateDraft(draft)
+
+        #expect(viewModel.canSubmitEditorDraft)
+        #expect(await viewModel.saveDraft() == false)
+        let first = try #require(viewModel.pendingDuplicateMemberEmailID)
+        #expect(viewModel.feedbackCenter.messageKey == nil)
+
+        viewModel.dismissDuplicateMemberEmail(id: first)
+        #expect(viewModel.pendingDuplicateMemberEmailID == nil)
+        #expect(viewModel.draft == draft)
+        #expect(viewModel.isEditorOpen)
+        #expect(await writer.writeCount == 0)
+
+        #expect(await viewModel.saveDraft() == false)
+        let second = try #require(viewModel.pendingDuplicateMemberEmailID)
+        #expect(first != second)
+        viewModel.dismissDuplicateMemberEmail(id: first)
+        #expect(viewModel.pendingDuplicateMemberEmailID == second)
+        viewModel.leaveUsersEditorRoute()
+        #expect(viewModel.pendingDuplicateMemberEmailID == nil)
+        #expect(viewModel.draft == draft)
+        #expect(await writer.writeCount == 0)
     }
 
     @Test func usersViewModelCreatesPreAuthorizedMemberWithNormalizedPayload() async {
@@ -220,6 +259,35 @@ struct ReguertaUsersViewModelTests {
         #expect(rootViewModel.homeDestination == .dashboard)
     }
 
+    @Test(arguments: [false, true])
+    func leavingUsersListCancelsAccessConfirmation(opensEditor: Bool) async {
+        let admin = usersAdminMember()
+        let member = usersRegularMember(id: "member_1")
+        let scenario = makeUsersScenario(currentMember: admin, members: [admin, member])
+        let environment = ReguertaAppEnvironment.preview()
+        let root = environment.accessRootViewModel
+        let users = root.usersViewModel
+        environment.sessionViewModel.mode = .authorized(scenario.session)
+        _ = users.adoptAuthorizedSession(scenario.session, sourceMayContainPrivateMembers: false)
+        root.homeDestination = .users
+        users.requestToggleActive(memberId: member.id)
+        #expect(users.pendingToggleMember?.id == member.id)
+
+        if opensEditor {
+            users.startEditing(memberId: member.id)
+            root.handleHomePrimaryAction()
+        } else {
+            root.handleHomePrimaryAction()
+            #expect(root.homeDestination == .dashboard)
+            root.homeDestination = .users
+        }
+
+        #expect(root.homeDestination == .users)
+        #expect(users.pendingToggleMember == nil)
+        #expect(await users.confirmToggleActive() == false)
+        #expect(users.membersFeed.first { $0.id == member.id }?.isActive == true)
+    }
+
     @Test func usersViewModelTogglesAdminAndActiveStatusAndUpdatesSession() async {
         let admin = usersAdminMember()
         let member = usersRegularMember(id: "member_1", displayName: "Member One")
@@ -275,7 +343,7 @@ struct ReguertaUsersViewModelTests {
         let genericScenario = makeUsersScenario(
             currentMember: sessionAdmin,
             members: [sessionAdmin],
-            upsertMemberByAdmin: FailingMemberAdminUpserter(error: UsersGenericPersistenceError())
+            upsertMemberByAdmin: FailingMemberAdminUpserter(error: URLError(.notConnectedToInternet))
         )
         genericScenario.viewModel.draft = validMemberDraft(email: "generic@reguerta.app")
 
@@ -414,12 +482,11 @@ private func validMemberDraft(
     )
 }
 
-private struct UsersGenericPersistenceError: Error {}
+private actor DuplicateEmailTestUpserter: MemberAdminUpserting {
+    private(set) var writeCount = 0
 
-private struct FailingMemberAdminUpserter: MemberAdminUpserting {
-    let error: any Error
-
-    func execute(target _: Member, environment _: SessionEnvironment) async throws -> Member {
-        throw error
+    func execute(target: Member, environment _: SessionEnvironment) async throws -> Member {
+        writeCount += 1
+        return target
     }
 }

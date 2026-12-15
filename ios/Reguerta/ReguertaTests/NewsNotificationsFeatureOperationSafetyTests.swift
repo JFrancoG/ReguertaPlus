@@ -280,7 +280,8 @@ struct NewsNotificationsFeatureOperationSafetyTests {
             pushNotificationPermissionProvider: permissionProvider
         )
 
-        let prepareRoute = Task { await viewModel.prepareNotificationsRoute() }
+        let visitID = viewModel.beginNotificationsInboxVisit()
+        let prepareRoute = Task { await viewModel.prepareNotificationsRoute(inboxVisitID: visitID) }
         await permissionProvider.waitForRequest()
         viewModel.sessionViewModel.mode = .signedOut
         viewModel.handleSessionModeChange(.signedOut)
@@ -324,7 +325,7 @@ struct NewsNotificationsFeatureMutationConvergenceTests {
     }
 
     @Test("Confirmed News delete remains applied when convergence refresh fails")
-    func confirmedNewsDeleteSurvivesFailedRefresh() async {
+    func confirmedNewsDeleteSurvivesFailedRefresh() async throws {
         let repository = ConfirmedMutationNewsRepository()
         let viewModel = makeSafetyViewModel(
             member: safetyMember(roles: [.member, .admin]),
@@ -333,12 +334,13 @@ struct NewsNotificationsFeatureMutationConvergenceTests {
         viewModel.newsFeed = [safetyNewsArticle(id: "delete")]
         viewModel.latestNews = viewModel.newsFeed
         viewModel.requestNewsDeletion(newsId: "delete")
+        let request = try #require(viewModel.pendingNewsDeletion)
 
-        await viewModel.confirmNewsDeletion()
+        await viewModel.confirmNewsDeletion(request)
 
         #expect(viewModel.newsFeed.isEmpty)
         #expect(viewModel.latestNews.isEmpty)
-        #expect(viewModel.pendingNewsDeletionId == nil)
+        #expect(viewModel.pendingNewsDeletion == nil)
         #expect(await repository.deleteCount() == 1)
         await repository.waitForReadCount(1)
         await waitForSafetyCondition {

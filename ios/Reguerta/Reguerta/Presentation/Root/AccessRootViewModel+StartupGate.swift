@@ -81,6 +81,9 @@ private extension AccessRootViewModel {
         let sleeper = startupGateSleeper
 
         startupGateState = .checking
+        #if DEBUG
+        sessionViewModel.accessDiagnostic?.recordVersionDecision(.versionChecking)
+        #endif
         startupGateOperationTask = Task { @MainActor [weak self, resolver] in
             defer { self?.finishStartupGateOperation(generation) }
             guard self?.isCurrentStartupGateEvaluation(generation) == true else { return }
@@ -114,6 +117,9 @@ private extension AccessRootViewModel {
             startupGateOperationTask = nil
             startupGateTimeoutTask = nil
             startupGateState = .timedOut
+            #if DEBUG
+            sessionViewModel.accessDiagnostic?.recordVersionDecision(.versionTimedOut)
+            #endif
         }
     }
 
@@ -133,6 +139,9 @@ private extension AccessRootViewModel {
 
     func publishStartupGateDecision(_ decision: StartupVersionGateDecision, generation: UInt64) {
         guard generation == startupGateGeneration else { return }
+        #if DEBUG
+        sessionViewModel.accessDiagnostic?.recordVersionDecision(.versionEvaluated)
+        #endif
         startupGateTimeoutTask?.cancel()
         startupGateTimeoutTask = nil
 
@@ -152,6 +161,9 @@ private extension AccessRootViewModel {
         startupGateTimeoutTask?.cancel()
         startupGateTimeoutTask = nil
         startupGateState = state
+        #if DEBUG
+        sessionViewModel.accessDiagnostic?.recordVersionDecision(.versionUnavailable)
+        #endif
     }
 
     func finishStartupGateOperation(_ generation: UInt64) {

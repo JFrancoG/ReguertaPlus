@@ -17,6 +17,14 @@ struct FirebaseShiftCoverageIntegrationTests {
         #expect(harness.transport.environments.allSatisfy { $0 == environment.rawValue })
     }
 
+    @Test func coverageOverviewCanFinishAfterAColdStart() async throws {
+        let harness = try LiveCoverageHarness(environment: .develop)
+        harness.transport.overviewResponseTime = 24
+        await harness.route.prepareRoute()
+        #expect(harness.route.coverage.snapshot?.cases.first?.caseId == "case-a")
+        #expect(harness.route.coverage.failure == nil)
+    }
+
     @Test func closedCapabilityNeverRequestsCoverageOrSendsACommand() async throws {
         let harness = try LiveCoverageHarness(environment: .production)
         harness.transport.enabled = false

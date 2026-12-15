@@ -1,8 +1,15 @@
 package com.reguerta.user.presentation.shiftcoverage
 
+import androidx.annotation.StringRes
 import com.reguerta.user.R
 import com.reguerta.user.domain.shiftcoverage.ShiftCoverageCommand.Action
 import com.reguerta.user.domain.shiftcoverage.ShiftCoverageSnapshot.*
+
+@StringRes
+internal fun coverageTitleLabel(isAdministration: Boolean): Int =
+    if (isAdministration) R.string.coverage_admin_title else R.string.coverage_title
+
+internal fun Action.isDestructiveCoverageAction(): Boolean = this == Action.cancel || this == Action.fail
 
 internal fun coverageActionLabel(value: Action): Int = when (value) {
     Action.open -> R.string.coverage_action_open
@@ -32,12 +39,34 @@ internal fun coverageStatusLabel(value: Status): Int = when (value) {
     Status.failed -> R.string.coverage_status_failed
 }
 
-internal fun coveragePhaseLabel(value: Phase): Int = when (value) {
+@StringRes
+internal fun coverageDetailPhaseLabel(item: Case): Int? = when (item.selectionPhase) {
+    null -> null
     Phase.reserve -> R.string.coverage_phase_reserve
     Phase.volunteers -> R.string.coverage_phase_volunteers
     Phase.drawRequired -> R.string.coverage_phase_drawrequired
     Phase.draw -> R.string.coverage_phase_draw
-    Phase.adminRequired -> R.string.coverage_phase_adminrequired
+    Phase.adminRequired -> when {
+        item.status == Status.open -> R.string.shifts_next_pending
+        item.status == Status.offered && item.offer?.source == OfferSource.admin -> R.string.coverage_phase_admin_offer
+        else -> R.string.coverage_phase_adminrequired
+    }
+}
+
+internal data class CoverageDeadline(val millis: Long, @StringRes val label: Int)
+
+internal fun coverageDetailDeadline(item: Case, nowMillis: Long): CoverageDeadline? {
+    val phaseClosesAt = item.phaseClosesAtMillis.takeIf { item.status == Status.open }
+    val deadline = phaseClosesAt ?: item.volunteerClosesAtMillis ?: return null
+    val isVolunteerDeadline = phaseClosesAt == null ||
+        (item.selectionPhase == Phase.volunteers && phaseClosesAt == item.volunteerClosesAtMillis)
+    val label = when {
+        isVolunteerDeadline && nowMillis >= deadline -> R.string.coverage_volunteering_closed
+        phaseClosesAt == null -> R.string.coverage_volunteer_deadline
+        item.selectionPhase == Phase.adminRequired -> R.string.coverage_admin_deadline
+        else -> R.string.coverage_phase_deadline
+    }
+    return CoverageDeadline(deadline, label)
 }
 
 internal fun coverageKindLabel(value: Kind): Int = when (value) {

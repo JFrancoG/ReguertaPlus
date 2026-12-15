@@ -7,25 +7,39 @@ private struct ProductSaveRequest {
     let editorProductId: String?
     let editorPendingProductId: String?
     let editorRevision: UInt64
+    let catalogVisitRevision: UInt64
+}
+
+struct ProductSaveFailure {
+    let id: UInt64
+    let context: ProductsRouteSessionContext
+}
+
+struct ProductSaveConfirmation {
+    enum Kind: Equatable {
+        case created
+        case updated
+    }
+
+    let id: UInt64
+    let productID: String
+    let kind: Kind
+    let context: ProductsRouteSessionContext
+    let visitRevision: UInt64
 }
 
 @MainActor
 extension ProductsRouteViewModel {
     func refreshCatalog(recoversInitialFailure: Bool = false) async {
-        guard let context = authorizedSessionContext else {
+        guard let context = authorizedSessionContext, context.session.member.canManageProductCatalog else {
             catalogRefreshGeneration &+= 1
             catalogProducts = []
+            catalogLoadFailureID = nil
             isLoadingCatalog = false
             return
         }
         let session = context.session
-        guard session.member.canManageProductCatalog else {
-            catalogRefreshGeneration &+= 1
-            catalogProducts = []
-            isLoadingCatalog = false
-            return
-        }
-
+        let visitRevision = productCatalogVisitRevision
         let refreshGeneration = beginCatalogRefresh()
         isLoadingCatalog = true
         defer { finishCatalogRefresh(refreshGeneration) }
@@ -45,15 +59,24 @@ extension ProductsRouteViewModel {
         } catch is CancellationError {
             return
         } catch {
-            if isCurrentCatalogRefresh(context, generation: refreshGeneration) {
-                showUnableLoadFeedback()
+            guard !Task.isCancelled,
+                  isCurrentCatalogRefresh(context, generation: refreshGeneration),
+                  productCatalogVisitRevision == visitRevision else {
+                return
             }
+            catalogLoadFailureID = refreshGeneration
             return
         }
         let price = await loadCatalogEcocestaPrice(products, environment: session.environment)
         guard !Task.isCancelled, isCurrentCatalogRefresh(context, generation: refreshGeneration) else { return }
         catalogEcocestaPrice = price
         catalogProducts = products
+        catalogLoadFailureID = nil
+    }
+
+    func retryCatalogLoad(failedOperationID: UInt64) async {
+        guard catalogLoadFailureID == failedOperationID, !isLoadingCatalog, canManageCatalog else { return }
+        await refreshCatalog()
     }
 
     func startCreating() {
@@ -78,7 +101,7 @@ extension ProductsRouteViewModel {
         invalidateEditorEcocestaPrice()
         cancelProductImageUpload()
         draft = product.toDraft()
-        if product.isEcoBasket, selectedContainerOption == nil {
+        if product.isEcoBasket, selectedContainerOption == nil, canManageEcoBasket {
             selectContainer(.ecoBasket)
         }
         editingProductId = product.id
@@ -103,75 +126,44 @@ extension ProductsRouteViewModel {
         isUploadingImage = false
     }
 
-    func uploadImage(_ imageData: Data) async {
-        guard let context = authorizedSessionContext else { return }
-        let session = context.session
-        guard session.member.canManageProductCatalog else {
-            showUnableSaveFeedback()
-            return
-        }
-        guard activeUploadOperationId == nil, !isUploadingImage, !isSaving else { return }
-
-        nextUploadOperationId += 1
-        let uploadOperationId = nextUploadOperationId
-        activeUploadOperationId = uploadOperationId
-        isUploadingImage = true
-        let editorProductId = editingProductId
-        let editorPendingProductId = pendingNewProductId
-        let uploadEditorRevision = editorRevision
-        defer { finishUploadOperation(uploadOperationId) }
-        let entityId = editingProductId?.isEmpty == false ? editingProductId : nil
-        let request = ImageUploadRequest(
-            environment: session.environment,
-            ownerId: session.member.id,
-            namespace: .products,
-            entityId: entityId,
-            nameHint: draft.name
-        )
-
-        do {
-            let uploaded = try await performProductImageUpload(imageData: imageData, request: request)
-            try Task.checkCancellation()
-            guard isCurrentEditor(
-                context,
-                editingProductId: editorProductId,
-                pendingProductId: editorPendingProductId,
-                revision: uploadEditorRevision
-            ) else { return }
-            draft.productImageUrl = uploaded.downloadURL
-        } catch is CancellationError {
-            return
-        } catch {
-            if isCurrentEditor(
-                context,
-                editingProductId: editorProductId,
-                pendingProductId: editorPendingProductId,
-                revision: uploadEditorRevision
-            ) {
-                showUnableSaveFeedback()
-            }
-        }
-    }
-
-    func clearImage() {
-        updateDraft { draft in
-            draft.productImageUrl = ""
-        }
-    }
-
     @discardableResult func save() async -> Bool {
         guard let request = prepareSaveRequest() else { return false }
+        pendingProductSaveFailure = nil
         let saveOperationId = beginSaveOperation()
         defer { finishSaveOperation(saveOperationId) }
 
         guard await validateSaveRequest(request) else { return false }
         guard isCurrentEditor(request) else { return false }
-        guard let saved = await persistProduct(for: request) else { return false }
+        guard let saved = await persistProduct(for: request, saveOperationId: saveOperationId) else { return false }
         guard isCurrentSession(request.context) else { return false }
         applyConfirmedProductToCatalog(saved)
         guard isCurrentEditor(request) else { return false }
-        finishEditorAfterSave(saved)
+        finishEditorAfterSave(saved, request: request, saveOperationId: saveOperationId)
         return true
+    }
+
+    var productSaveConfirmation: ProductSaveConfirmation? {
+        guard let confirmation = pendingProductSaveConfirmation, !isEditing,
+              confirmation.visitRevision == productCatalogVisitRevision,
+              isCurrentSession(confirmation.context) else { return nil }
+        return confirmation
+    }
+
+    func acknowledgeProductSave(id: UInt64) {
+        guard let confirmation = productSaveConfirmation, confirmation.id == id else { return }
+        pendingProductSaveConfirmation = nil
+        guard catalogProducts.contains(where: { $0.id == confirmation.productID }) else { return }
+        highlightProduct(confirmation.productID)
+    }
+
+    var productSaveFailureID: UInt64? {
+        guard isEditing, let failure = pendingProductSaveFailure, isCurrentSession(failure.context) else { return nil }
+        return failure.id
+    }
+
+    func dismissProductSaveFailure(id: UInt64) {
+        guard pendingProductSaveFailure?.id == id else { return }
+        pendingProductSaveFailure = nil
     }
 
     func archive(productId: String) async {
@@ -183,6 +175,7 @@ extension ProductsRouteViewModel {
         let editorProductId = editingProductId
         let editorPendingProductId = pendingNewProductId
         let archiveEditorRevision = editorRevision
+        let archiveVisitRevision = productCatalogVisitRevision
 
         let saveOperationId = beginSaveOperation()
         defer { finishSaveOperation(saveOperationId) }
@@ -196,8 +189,10 @@ extension ProductsRouteViewModel {
         } catch is CancellationError {
             return
         } catch {
-            if isCurrentSession(context) {
-                showUnableSaveFeedback()
+            if isCurrentSession(context),
+               productCatalogVisitRevision == archiveVisitRevision,
+               editorRevision == archiveEditorRevision {
+                pendingProductArchiveFailure = ProductArchiveFailure(context: context)
             }
             return
         }
@@ -212,40 +207,6 @@ extension ProductsRouteViewModel {
             clearEditor()
         }
         highlightProduct(productId)
-    }
-
-    func setVacationModeEnabled(_ isEnabled: Bool) async {
-        guard let context = authorizedSessionContext else { return }
-        let session = context.session
-        guard session.member.isProducer else { return }
-        let catalogEnabled = !isEnabled
-        guard session.member.producerCatalogEnabled != catalogEnabled else { return }
-        guard let visibilityOperationId = beginCatalogVisibilityOperation() else { return }
-
-        defer { finishCatalogVisibilityOperation(visibilityOperationId) }
-        let updatedMember: Member
-        do {
-            updatedMember = try await memberRepository.updateOwnProducerCatalogEnabled(
-                member: session.member,
-                enabled: catalogEnabled,
-                environment: session.environment
-            )
-            try Task.checkCancellation()
-        } catch is CancellationError {
-            return
-        } catch {
-            if isCurrentSession(context) {
-                feedbackCenter.show(AccessL10nKey.feedbackUnableSaveChanges)
-            }
-            return
-        }
-        guard isCurrentSession(context) else { return }
-        let locallyUpdatedMembers = session.members.map { member in
-            member.id == updatedMember.id ? updatedMember : member
-        }
-        sessionViewModel.applyUpdatedAuthorizedMember(updatedMember, members: locallyUpdatedMembers)
-        guard syncCurrentSessionFromSessionViewModel(from: context) else { return }
-        await refreshOrderingProducts()
     }
 
     func highlightProduct(_ productId: String) {
@@ -268,14 +229,6 @@ extension ProductsRouteViewModel {
     func cancelProductHighlight() {
         productHighlightTask?.cancel()
         productHighlightTask = nil
-    }
-
-    func cancelProductImageUpload() {
-        let uploadTask = productImageUploadTask
-        productImageUploadTask = nil
-        activeUploadOperationId = nil
-        isUploadingImage = false
-        uploadTask?.cancel()
     }
 
     func showUnableSaveFeedback() {
@@ -310,8 +263,12 @@ private extension ProductsRouteViewModel {
         }
         guard activeSaveOperationId == nil, !isSaving, !isUploadingImage else { return nil }
         let existing = catalogProducts.first { $0.id == editingProductId }
+        if let editingProductId, !editingProductId.isEmpty, existing == nil {
+            showUnableSaveFeedback()
+            return nil
+        }
         var saveDraft = draft
-        if selectedContainerOption == .ecoBasket {
+        if saveDraft.isEcoBasket || ProductContainerOption.matching(name: saveDraft.packContainerName) == .ecoBasket {
             guard canManageEcoBasket, let cents = editorEcocestaPrice.cents else {
                 showUnableSaveFeedback()
                 return nil
@@ -333,12 +290,14 @@ private extension ProductsRouteViewModel {
             newProductId: newProductId,
             editorProductId: editingProductId,
             editorPendingProductId: pendingNewProductId,
-            editorRevision: editorRevision
+            editorRevision: editorRevision,
+            catalogVisitRevision: productCatalogVisitRevision
         )
     }
 
     func validateSaveRequest(_ request: ProductSaveRequest) async -> Bool {
-        guard ProductContainerOption.matching(name: request.input.draft.packContainerName) == .ecoBasket else {
+        let draft = request.input.draft
+        guard draft.isEcoBasket || ProductContainerOption.matching(name: draft.packContainerName) == .ecoBasket else {
             return true
         }
         do {
@@ -347,7 +306,7 @@ private extension ProductsRouteViewModel {
             guard isCurrentEditor(request) else { return false }
             guard let cents, Double(cents) / 100 == request.input.price else {
                 editorEcocestaPrice = cents.map(EditorEcocestaPrice.available) ?? .unavailable
-                showUnableSaveFeedback()
+                pendingProductSaveFailure = ProductSaveFailure(id: nextSaveOperationId, context: request.context)
                 return false
             }
             return true
@@ -356,13 +315,13 @@ private extension ProductsRouteViewModel {
         } catch {
             if isCurrentEditor(request) {
                 editorEcocestaPrice = .loadFailed
-                showUnableLoadFeedback()
+                pendingProductSaveFailure = ProductSaveFailure(id: nextSaveOperationId, context: request.context)
             }
             return false
         }
     }
 
-    func persistProduct(for request: ProductSaveRequest) async -> Product? {
+    func persistProduct(for request: ProductSaveRequest, saveOperationId: UInt64) async -> Product? {
         do {
             let saved = try await productRepository.upsert(
                 product: buildProductToSave(
@@ -377,8 +336,10 @@ private extension ProductsRouteViewModel {
         } catch is CancellationError {
             return nil
         } catch {
-            if isCurrentEditor(request) {
-                showUnableSaveFeedback()
+            if !Task.isCancelled,
+               isCurrentEditor(request),
+               productCatalogVisitRevision == request.catalogVisitRevision {
+                pendingProductSaveFailure = ProductSaveFailure(id: saveOperationId, context: request.context)
             }
             return nil
         }
@@ -393,23 +354,20 @@ private extension ProductsRouteViewModel {
         )
     }
 
-    func isCurrentEditor(
-        _ context: ProductsRouteSessionContext,
-        editingProductId: String?,
-        pendingProductId: String?,
-        revision: UInt64
-    ) -> Bool {
-        isCurrentSession(context) &&
-            self.editingProductId == editingProductId &&
-            pendingNewProductId == pendingProductId &&
-            editorRevision == revision
-    }
-
-    func finishEditorAfterSave(_ saved: Product) {
+    func finishEditorAfterSave(_ saved: Product, request: ProductSaveRequest, saveOperationId: UInt64) {
         draft = ProductDraft()
         editingProductId = nil
         pendingNewProductId = nil
-        highlightProduct(saved.id)
+        guard request.catalogVisitRevision == productCatalogVisitRevision else { return }
+        cancelProductHighlight()
+        highlightedProductId = nil
+        pendingProductSaveConfirmation = ProductSaveConfirmation(
+            id: saveOperationId,
+            productID: saved.id,
+            kind: request.input.existing == nil ? .created : .updated,
+            context: request.context,
+            visitRevision: request.catalogVisitRevision
+        )
     }
 
     func applyConfirmedProductToCatalog(_ product: Product) {
@@ -434,40 +392,6 @@ private extension ProductsRouteViewModel {
         guard activeSaveOperationId == operationId else { return }
         activeSaveOperationId = nil
         isSaving = false
-    }
-
-    func finishUploadOperation(_ operationId: UInt64) {
-        guard activeUploadOperationId == operationId else { return }
-        productImageUploadTask = nil
-        activeUploadOperationId = nil
-        isUploadingImage = false
-    }
-
-    func performProductImageUpload(imageData: Data, request: ImageUploadRequest) async throws -> ImageUploadResult {
-        let imagePipelineManager = imagePipelineManager
-        let uploadTask = Task { @concurrent in
-            try await imagePipelineManager.processAndUpload(imageData: imageData, request: request)
-        }
-        productImageUploadTask = uploadTask
-        return try await withTaskCancellationHandler {
-            try await uploadTask.value
-        } onCancel: {
-            uploadTask.cancel()
-        }
-    }
-
-    func beginCatalogVisibilityOperation() -> UInt64? {
-        guard activeCatalogVisibilityOperationId == nil, !isUpdatingCatalogVisibility else { return nil }
-        nextCatalogVisibilityOperationId += 1
-        activeCatalogVisibilityOperationId = nextCatalogVisibilityOperationId
-        isUpdatingCatalogVisibility = true
-        return nextCatalogVisibilityOperationId
-    }
-
-    func finishCatalogVisibilityOperation(_ operationId: UInt64) {
-        guard activeCatalogVisibilityOperationId == operationId else { return }
-        activeCatalogVisibilityOperationId = nil
-        isUpdatingCatalogVisibility = false
     }
 
     func resolvePendingNewProductId() -> String {

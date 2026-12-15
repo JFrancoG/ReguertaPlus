@@ -79,7 +79,7 @@ struct ReceivedOrdersRouteView: View {
                 }
             case .loaded(let snapshot):
                 if viewModel.selectedTab == .byProduct, snapshot.byProductRows.isEmpty {
-                    infoCard(title: l10n(AccessL10nKey.receivedOrdersNoProductsToPrepare))
+                    infoCard(title: l10n(AccessL10nKey.receivedOrdersNoProductsToPrepare), body: nil)
                 } else {
                     loadedContent(snapshot)
                 }
@@ -138,7 +138,7 @@ private extension ReceivedOrdersRouteView {
         .accessibilityIdentifier("receivedOrders.summaryContent")
     }
 
-    @ViewBuilder func infoCard(title: String, body: String? = nil) -> some View {
+    @ViewBuilder func infoCard(title: String, body: String?) -> some View {
         reguertaCard {
             VStack(alignment: .leading, spacing: tokens.spacing.sm) {
                 Text(title)

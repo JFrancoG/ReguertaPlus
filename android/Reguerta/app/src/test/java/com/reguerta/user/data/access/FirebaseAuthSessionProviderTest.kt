@@ -4,6 +4,8 @@ import com.reguerta.user.domain.access.AuthSignInFailureReason
 import com.reguerta.user.domain.access.AuthSignInResult
 import com.reguerta.user.domain.access.AuthSessionRefreshResult
 import java.io.IOException
+import java.util.concurrent.ExecutionException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
@@ -426,6 +428,63 @@ class FirebaseAuthSessionProviderTest {
         assertTrue(gateway.tokenRefreshRequests.isEmpty())
         assertEquals(1, gateway.verificationEmailCalls)
         assertEquals(1, gateway.signOutCalls)
+    }
+
+    @Test
+    fun `failed sign in verification resend returns its own failure after closing auth`() = runBlocking {
+        val user = verifiedUser("resend-failed").copy(emailVerified = false)
+        val gateway = RecordingFirebaseAuthGateway(
+            signInUser = user,
+            reloadedUser = user,
+            verificationError = ExecutionException(IOException("verification send failed")),
+        )
+
+        val result = FirebaseAuthSessionProvider(gateway).signIn("resend-failed@reguerta.app", "secret123")
+
+        assertEquals(AuthSignInResult.Failure(AuthSignInFailureReason.VERIFICATION_RESEND_FAILED), result)
+        assertEquals(1, gateway.reloadCalls)
+        assertEquals(1, gateway.verificationEmailCalls)
+        assertEquals(1, gateway.signOutCalls)
+        assertTrue(gateway.tokenRefreshRequests.isEmpty())
+    }
+
+    @Test
+    fun `failed verification resend still fails closed if auth cleanup cannot be confirmed`() = runBlocking {
+        val user = verifiedUser("resend-cleanup-failed").copy(emailVerified = false)
+        val gateway = RecordingFirebaseAuthGateway(
+            signInUser = user,
+            reloadedUser = user,
+            verificationError = IOException("verification send failed"),
+            signOutError = IOException("sign out failed"),
+        )
+
+        val failure = runCatching {
+            FirebaseAuthSessionProvider(gateway).signIn("resend-cleanup-failed@reguerta.app", "secret123")
+        }.exceptionOrNull()
+
+        assertTrue(failure is FirebaseAuthCleanupNotConfirmedException)
+        assertEquals(1, gateway.verificationEmailCalls)
+        assertTrue(gateway.signOutCalls > 0)
+        assertTrue(gateway.tokenRefreshRequests.isEmpty())
+    }
+
+    @Test
+    fun `cancelled verification resend closes auth and does not return a resend failure`() = runBlocking {
+        val user = verifiedUser("resend-cancelled").copy(emailVerified = false)
+        val gateway = RecordingFirebaseAuthGateway(
+            signInUser = user,
+            reloadedUser = user,
+            verificationError = ExecutionException(CancellationException("verification task cancelled")),
+        )
+
+        val failure = runCatching {
+            FirebaseAuthSessionProvider(gateway).signIn("resend-cancelled@reguerta.app", "secret123")
+        }.exceptionOrNull()
+
+        assertTrue(failure is CancellationException)
+        assertEquals(1, gateway.verificationEmailCalls)
+        assertEquals(1, gateway.signOutCalls)
+        assertTrue(gateway.tokenRefreshRequests.isEmpty())
     }
 
     @Test

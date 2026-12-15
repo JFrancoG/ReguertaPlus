@@ -4,6 +4,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -21,6 +22,7 @@ import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.ViewMatchers.isRoot
 import androidx.test.platform.app.InstrumentationRegistry
+import com.reguerta.user.R
 import com.reguerta.user.data.shiftcoverage.CoverageHttpResponse
 import com.reguerta.user.data.shiftcoverage.CoverageHttpTransport
 import com.reguerta.user.data.shiftcoverage.LocalShiftCoverageRepository
@@ -53,7 +55,9 @@ class CoverageAdministrationAcceptanceTest {
         compose.waitUntil(5_000) {
             compose.runOnIdle { ViewCompat.getRootWindowInsets(dialogView)?.isVisible(WindowInsetsCompat.Type.ime()) == true }
         }
-        compose.onNodeWithTag("coverage.admin.dismiss").performScrollTo().assertIsDisplayed().performTouchInput { click() }
+        val close = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.common_action_close)
+        compose.onNode(hasTestTag("coverage.admin.dismiss") and hasContentDescription(close))
+            .assertIsDisplayed().performTouchInput { click() }
         compose.onNodeWithTag("coverage.admin.dismiss").assertDoesNotExist()
         compose.runOnIdle {
             assertNull(model.administrationDraft)

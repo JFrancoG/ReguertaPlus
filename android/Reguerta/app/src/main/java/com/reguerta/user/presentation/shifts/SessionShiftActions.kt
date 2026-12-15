@@ -58,8 +58,6 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -94,6 +92,7 @@ internal class SessionShiftActions(
     private var pendingPlanningRequest: PendingPlanningRequest? = null
     private val selectedPlanningRequest = MutableStateFlow<SelectedPlanningRequest?>(null)
     private val acknowledgedSwapTransitions = mutableMapOf<String, PendingAcknowledgedSwapTransition>()
+    private var activationRefreshContext: ShiftSessionContext? = null
     private val refreshedActivationRequestIds = mutableSetOf<String>()
     private val reportedPlanningFailureRequestIds = mutableSetOf<String>()
 
@@ -112,14 +111,21 @@ internal class SessionShiftActions(
                     PlanningObservationTarget(it, selected?.takeIf { selection -> selection.context == it }?.requestId)
                 }
             }.distinctUntilChanged().collectLatest { target ->
+                if (activationRefreshContext != target?.context) {
+                    activationRefreshContext = target?.context
+                    refreshedActivationRequestIds.clear()
+                }
                 if (target == null) {
                     selectedPlanningRequest.value = null
                     uiState.update {
                         it.copy(
+                            activeShiftPlanningPreviewRequestId = null,
                             shiftPlanningObservation = null,
                             shiftPlanningCandidate = null,
                             isLoadingShiftPlanningCandidate = false,
-                                        )
+                            isRefreshingShiftsAfterActivation = false,
+                            updatedShiftBoardActivationRequestId = null,
+                        )
                     }
                     return@collectLatest
                 }
@@ -138,6 +144,8 @@ internal class SessionShiftActions(
         while (isCurrentAdmin(context)) {
             try {
                 repository.observeRequest(context.memberId, target.requestId, context.environment).collectLatest { observation ->
+                    val activePreviewId = uiState.value.activeShiftPlanningPreviewRequestId
+                    if (activePreviewId != null && observation?.id != activePreviewId) return@collectLatest
                     if (observation != null &&
                         (observation.requestedByUserId != context.memberId ||
                             target.requestId?.let { it != observation.id } == true)
@@ -146,6 +154,7 @@ internal class SessionShiftActions(
                     }
                     if (!updateIfCurrentAdmin(context) {
                             it.copy(
+                                activeShiftPlanningPreviewRequestId = observation?.takeIf { it.isPreviewInProgress }?.id,
                                 shiftPlanningObservation = observation,
                                 shiftPlanningCandidate = null,
                                 isLoadingShiftPlanningCandidate = observation?.candidateReference != null,
@@ -173,11 +182,10 @@ internal class SessionShiftActions(
                     ) {
                         emitMessage(R.string.feedback_shift_planning_failed)
                     }
-                    if (observation?.mode == ShiftPlanningMode.ACTIVATE &&
-                        observation.status == ShiftPlanningRequestStatus.COMPLETED &&
+                    if (observation?.isCompletedActivation == true &&
                         refreshedActivationRequestIds.add(observation.id)
                     ) {
-                        refreshShiftsAfterActivation(context, observation.id)
+                        refreshShiftsAfterActivation(context)
                     }
                     if (observation != null) {
                         val isPending = observation.status == ShiftPlanningRequestStatus.REQUESTED ||
@@ -214,19 +222,9 @@ internal class SessionShiftActions(
         }
     }
 
-    private fun refreshShiftsAfterActivation(context: ShiftSessionContext, requestId: String) {
-        if (!updateIfCurrentAdmin(context) { it.copy(isRefreshingShiftsAfterActivation = true) }) return
-        refreshShifts()
-        scope.launch {
-            uiState.map { state -> state.isLoadingShifts }.filter { loading -> !loading }.first()
-            updateIfCurrentAdmin(context) {
-                if (it.shiftPlanningObservation?.id == requestId) {
-                    it.copy(isRefreshingShiftsAfterActivation = false)
-                } else {
-                    it
-                }
-            }
-        }
+    private fun refreshShiftsAfterActivation(context: ShiftSessionContext) {
+        if (!isCurrentAdmin(context)) return
+        refreshShifts(afterActivation = true)
     }
 
     private fun adminPlanningContext(state: SessionUiState): ShiftSessionContext? {
@@ -235,7 +233,7 @@ internal class SessionShiftActions(
     }
 
     fun refreshShifts(showFailureMessage: Boolean = true) =
-        refreshShiftsInternal(showFailureMessage = showFailureMessage)
+        refreshShifts(afterActivation = false, showFailureMessage = showFailureMessage)
 
     fun refreshShiftBoard(reuseInFlightRead: Boolean = false, retryOnFailure: Boolean = true) {
         val state = uiState.value
@@ -243,13 +241,15 @@ internal class SessionShiftActions(
         val context = ShiftSessionContext.from(state, mode)
         val ongoingRefresh = activeShiftRefresh?.takeIf { it.operation.context == context }
         if (reuseInFlightRead && ongoingRefresh != null) return
-        refreshShiftsInternal(
+        refreshShifts(
+            afterActivation = false,
             showFailureMessage = false,
             retryOnFailure = retryOnFailure,
         )
     }
 
-    private fun refreshShiftsInternal(
+    private fun refreshShifts(
+        afterActivation: Boolean,
         showFailureMessage: Boolean = true,
         acknowledgedReadbacks: Map<String, AcknowledgedShiftSwapReadback> = emptyMap(),
         retryOnFailure: Boolean = true,
@@ -260,6 +260,7 @@ internal class SessionShiftActions(
         refreshShiftsAttempt(
             retryOnFailure = retryOnFailure,
             showFailureMessage = showFailureMessage,
+            afterActivation = afterActivation,
             acknowledgedReadbacks = acknowledgedReadbacks,
             closedRequests = closedRequests,
         )
@@ -268,6 +269,7 @@ internal class SessionShiftActions(
     private fun refreshShiftsAttempt(
         retryOnFailure: Boolean,
         showFailureMessage: Boolean,
+        afterActivation: Boolean = false,
         acknowledgedReadbacks: Map<String, AcknowledgedShiftSwapReadback> = emptyMap(),
         closedRequests: Map<String, (ShiftSwapClosedRequestFeedback) -> Unit> = emptyMap(),
     ) {
@@ -278,6 +280,12 @@ internal class SessionShiftActions(
             context = context,
             acknowledgedRequestIds = initialState.acknowledgedShiftSwapRequestIds,
         )
+        val activationId = initialState.shiftPlanningObservation?.takeIf {
+            mode.member.isAdmin && it.requestedByUserId == context.memberId && it.isCompletedActivation
+        }?.id
+        val refreshesActivation = afterActivation ||
+            (activationId != null && activationId != initialState.updatedShiftBoardActivationRequestId) ||
+            (activeShiftRefresh?.operation?.context == context && initialState.isRefreshingShiftsAfterActivation)
         val previousRefresh = activeShiftRefresh?.takeIf { it.operation.context == context }
         val activeReadbacks = previousRefresh?.acknowledgedReadbacks.orEmpty()
         val currentReadbacks = (initialState.shiftSwapReadbackFailures + activeReadbacks + acknowledgedReadbacks)
@@ -288,7 +296,7 @@ internal class SessionShiftActions(
             closedRequests = previousRefresh?.closedRequests.orEmpty() + closedRequests,
         ).also { activeShiftRefresh = it }
         if (!updateIfCurrent(context) {
-                it.copy(isLoadingShifts = true)
+                it.copy(isLoadingShifts = true, isRefreshingShiftsAfterActivation = refreshesActivation)
             }
         ) {
             activeShiftRefresh = null
@@ -312,6 +320,7 @@ internal class SessionShiftActions(
                     requests = requests,
                 )
                 val didPublish = updateIfCurrent(context) {
+                    val updatedActivationId = if (isCurrentAdmin(context, it)) activationId else null
                     it.copy(
                         shiftsFeed = shifts,
                         shiftSwapRequests = requests.visibleTo(context.memberId),
@@ -339,6 +348,8 @@ internal class SessionShiftActions(
                         ),
                         isLoadingShifts = false,
                         hasShiftsLoadFailure = false,
+                        isRefreshingShiftsAfterActivation = false,
+                        updatedShiftBoardActivationRequestId = updatedActivationId ?: it.updatedShiftBoardActivationRequestId,
                     )
                 }
                 if (didPublish) {
@@ -362,19 +373,22 @@ internal class SessionShiftActions(
         }
     }
 
-    fun refreshDeliveryCalendar() {
+    fun refreshDeliveryCalendar(onReadFailure: ((Long) -> Boolean)? = null) {
         calendarRetryJob?.cancel()
         calendarRetryJob = null
-        refreshDeliveryCalendarAttempt(retryOnFailure = true)
+        refreshDeliveryCalendarAttempt(retryOnFailure = true, onReadFailure = onReadFailure)
     }
 
-    private fun refreshDeliveryCalendarAttempt(retryOnFailure: Boolean) {
+    private fun refreshDeliveryCalendarAttempt(retryOnFailure: Boolean, onReadFailure: ((Long) -> Boolean)?) {
         val initialState = uiState.value
         val mode = initialState.mode as? SessionMode.Authorized ?: return
         if (!mode.member.isAdmin) return
         val context = ShiftSessionContext.from(initialState, mode)
         val operation = nextOperation(context).also { activeCalendarRefresh = it }
-        if (!updateIfCurrent(context) { it.copy(isLoadingDeliveryCalendar = true) }) {
+        if (!updateIfCurrent(context) {
+                it.copy(isLoadingDeliveryCalendar = true, deliveryCalendarReadRevision = operation.token)
+            }
+        ) {
             activeCalendarRefresh = null
             return
         }
@@ -396,8 +410,8 @@ internal class SessionShiftActions(
                 throw cancellation
             } catch (_: Exception) {
                 if (!finishCalendarRefresh(operation)) return@launch
-                if (retryOnFailure && scheduleCalendarRetry(context)) return@launch
-                if (isCurrent(context)) {
+                if (retryOnFailure && scheduleCalendarRetry(context, onReadFailure)) return@launch
+                if (isCurrent(context) && onReadFailure?.invoke(operation.token) != true) {
                     emitMessage(R.string.feedback_unable_load_data)
                 }
             }
@@ -428,7 +442,7 @@ internal class SessionShiftActions(
         return true
     }
 
-    private fun scheduleCalendarRetry(context: ShiftSessionContext): Boolean {
+    private fun scheduleCalendarRetry(context: ShiftSessionContext, onReadFailure: ((Long) -> Boolean)?): Boolean {
         val retryDelayMillis = automaticLoadRetryDelayMillis ?: return false
         lateinit var retryJob: Job
         retryJob = scope.launch(start = CoroutineStart.LAZY) {
@@ -436,7 +450,7 @@ internal class SessionShiftActions(
             if (calendarRetryJob !== retryJob) return@launch
             calendarRetryJob = null
             if (!isCurrent(context)) return@launch
-            refreshDeliveryCalendarAttempt(retryOnFailure = false)
+            refreshDeliveryCalendarAttempt(retryOnFailure = false, onReadFailure = onReadFailure)
         }
         calendarRetryJob?.cancel()
         calendarRetryJob = retryJob
@@ -521,7 +535,7 @@ internal class SessionShiftActions(
     ) {
         val initialState = uiState.value
         val mode = initialState.mode as? SessionMode.Authorized ?: return
-        if (!mode.member.isAdmin || initialState.isSubmittingShiftPlanningRequest) return
+        if (!mode.member.isAdmin || initialState.blocksPlanningMutation) return
         val context = ShiftSessionContext.from(initialState, mode)
         val pending = pendingPlanningRequest
             ?.takeIf {
@@ -549,7 +563,7 @@ internal class SessionShiftActions(
     fun stageLatestShiftPlanningPreview(onSuccess: () -> Unit = {}) {
         val initialState = uiState.value
         val mode = initialState.mode as? SessionMode.Authorized ?: return
-        if (!mode.member.isAdmin || initialState.isSubmittingShiftPlanningRequest) return
+        if (!mode.member.isAdmin || initialState.blocksPlanningMutation) return
         val context = ShiftSessionContext.from(initialState, mode)
         val observation = initialState.shiftPlanningObservation ?: return
         val summary = observation.completedSummary ?: return
@@ -587,11 +601,13 @@ internal class SessionShiftActions(
 
     private fun submitPlanningRequest(pending: PendingPlanningRequest, onSuccess: () -> Unit) {
         val context = pending.context
+        var didStart = false
+        if (!updateIfCurrentAdmin(context) { state ->
+                didStart = !state.blocksPlanningMutation
+                if (didStart) state.copy(isSubmittingShiftPlanningRequest = true) else state
+            } || !didStart
+        ) return
         val operation = nextOperation(context).also { activePlanningMutation = it }
-        if (!updateIfCurrent(context) { it.copy(isSubmittingShiftPlanningRequest = true) }) {
-            activePlanningMutation = null
-            return
-        }
         scope.launch {
             try {
                 shiftPlanningRequestRepository.submitShiftPlanningRequest(pending.request)
@@ -607,8 +623,24 @@ internal class SessionShiftActions(
             if (activePlanningMutation != operation) return@launch
             activePlanningMutation = null
             if (pendingPlanningRequest == pending) pendingPlanningRequest = null
-            if (updateIfCurrentAdmin(context) { it.copy(isSubmittingShiftPlanningRequest = false) }) {
-                selectedPlanningRequest.value = SelectedPlanningRequest(context, pending.request.id)
+            if (updateIfCurrentAdmin(context) { state ->
+                    val observation = state.shiftPlanningObservation
+                    val keepsPreviewActive =
+                        pending.request.intent == ShiftPlanningRequestIntent.Preview &&
+                            shiftPlanningInspectionRepository != null &&
+                            (observation?.id != pending.request.id || observation.isPreviewInProgress)
+                    state.copy(
+                        isSubmittingShiftPlanningRequest = false,
+                        activeShiftPlanningPreviewRequestId =
+                            if (keepsPreviewActive) pending.request.id else state.activeShiftPlanningPreviewRequestId,
+                    )
+                }
+            ) {
+                if (pending.request.intent == ShiftPlanningRequestIntent.Preview ||
+                    uiState.value.activeShiftPlanningPreviewRequestId == null
+                ) {
+                    selectedPlanningRequest.value = SelectedPlanningRequest(context, pending.request.id)
+                }
                 onSuccess()
             }
         }
@@ -1004,7 +1036,8 @@ internal class SessionShiftActions(
                         is AcknowledgedSwapEffect.Applied -> onApplyFeedback
                         else -> null
                     }
-                    refreshShiftsInternal(
+                    refreshShifts(
+                        afterActivation = false,
                         showFailureMessage = false,
                         retryOnFailure = false,
                         closedRequests = report?.let { mapOf(closedRequestId to it) }.orEmpty(),
@@ -1069,7 +1102,8 @@ internal class SessionShiftActions(
                         AcknowledgedShiftSwapReadback.RESPONSE
                     else -> null
                 }
-                refreshShiftsInternal(
+                refreshShifts(
+                    afterActivation = false,
                     showFailureMessage = acknowledgedEffect !is AcknowledgedSwapEffect.Applied,
                     acknowledgedReadbacks = readbackKind?.let { mapOf(requestId to it) }.orEmpty(),
                 )
@@ -1173,7 +1207,8 @@ internal class SessionShiftActions(
                 hasShiftsLoadFailure = failed || it.hasShiftsLoadFailure,
                 shiftSwapReadbackFailures =
                     it.shiftSwapReadbackFailures + failedReadbacks,
-                )
+                isRefreshingShiftsAfterActivation = false,
+            )
         }
     }
 
@@ -1281,6 +1316,10 @@ internal class SessionShiftActions(
         state: SessionUiState = uiState.value,
     ): Boolean = isCurrent(context, state) && (state.mode as? SessionMode.Authorized)?.member?.isAdmin == true
 }
+
+private val SessionUiState.blocksPlanningMutation: Boolean
+    get() = isSubmittingShiftPlanningRequest || isRefreshingShiftsAfterActivation ||
+        activeShiftPlanningPreviewRequestId != null || shiftPlanningObservation?.isPreviewInProgress == true
 
 private fun SessionUiState.blocksShiftSwapUpdate(requestId: String): Boolean =
     isUpdatingShiftSwapRequest ||

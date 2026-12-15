@@ -97,6 +97,43 @@ struct ProductsMutationOwnershipTests {
         #expect(viewModel.isSaving == false)
     }
 
+    @Test(arguments: [true, false])
+    func rejectedSaveDoesNotShowADialogAfterLeavingOrChangingTheEditor(leavesCatalog: Bool) async throws {
+        let producer = producer(id: "producer_rejected_save", parity: .even)
+        let product = regularProduct(id: "lettuce", vendorId: producer.id, name: "Lechugas")
+        let repository = SessionRevisionProductRepository(rejectsSave: true)
+        let viewModel = await makeProductsViewModel(
+            currentMember: producer,
+            members: [producer],
+            productRepository: repository
+        )
+        viewModel.catalogProducts = [product]
+        viewModel.startEditing(productId: product.id)
+        viewModel.updateDraft { $0.name = "Lechugas de invierno" }
+
+        let saveTask = Task { await viewModel.save() }
+        defer {
+            saveTask.cancel()
+            repository.cancelAll()
+        }
+        try await repository.waitUntilSaveStarts()
+
+        if leavesCatalog {
+            viewModel.leaveProductCatalogVisit()
+        } else {
+            viewModel.updateDraft { $0.name = "Lechugas de primavera" }
+        }
+        let currentDraft = viewModel.draft
+        repository.completeSave()
+
+        #expect(await saveTask.value == false)
+        #expect(viewModel.productSaveFailureID == nil)
+        #expect(viewModel.feedbackCenter.messageKey == nil)
+        #expect(viewModel.draft == currentDraft)
+        #expect(viewModel.catalogProducts == [product])
+        #expect(!viewModel.isSaving)
+    }
+
     @Test(arguments: ProductUploadInvalidationScenario.allCases)
     func uploadInvalidationCancelsItsOwnerAndAllowsASuccessor(
         _ scenario: ProductUploadInvalidationScenario
@@ -197,6 +234,37 @@ struct ProductsMutationOwnershipTests {
         #expect(viewModel.activeCatalogVisibilityOperationId == nil)
         #expect(viewModel.isUpdatingCatalogVisibility == false)
         #expect(viewModel.feedbackCenter.messageKey == nil)
+        #expect(viewModel.visibleCatalogVisibilityConfirmation == nil)
+    }
+
+    @Test(arguments: [true, false], [true, false])
+    func oldSettingsVisitCannotPresentVisibilityDialog(_ wasVisible: Bool, _ acceptsUpdate: Bool) async throws {
+        let producer = producer(id: "producer_visibility_route", parity: .even)
+            .copy(producerCatalogEnabled: wasVisible)
+        let repository = ControlledProductsVisibilityMemberRepository(acceptsUpdate: acceptsUpdate)
+        let viewModel = await makeProductsViewModel(
+            currentMember: producer,
+            members: [producer],
+            memberRepository: repository
+        )
+
+        let settingsVisit = viewModel.catalogVisibilitySettingsVisitRevision
+        let visibilityTask = Task { await viewModel.setVacationModeEnabled(wasVisible, settingsVisit: settingsVisit) }
+        defer {
+            visibilityTask.cancel()
+            repository.cancelAll()
+        }
+        try await repository.waitUntilMutationStarts(0)
+        #expect(viewModel.visibleCatalogVisibilityConfirmation == nil)
+
+        viewModel.leaveCatalogVisibilitySettingsVisit()
+        repository.completeMutation(0)
+        await visibilityTask.value
+
+        let expectedVisibility = acceptsUpdate ? !wasVisible : wasVisible
+        #expect(viewModel.currentMember?.producerCatalogEnabled == expectedVisibility)
+        #expect(viewModel.visibleCatalogVisibilityConfirmation == nil)
+        #expect(viewModel.feedbackCenter.messageKey == (acceptsUpdate ? nil : AccessL10nKey.feedbackUnableSaveChanges))
     }
 
     @Test func staleVisibilityCleanupFromPreviousEnvironmentDoesNotClobberItsSuccessor() async throws {

@@ -161,7 +161,8 @@ private struct OrderSummaryList: View {
                     totalText: l10n(
                         AccessL10nKey.orderHistoryProducerTotalFormat,
                         group.subtotal.euroCurrencyText(locale: locale)
-                    )
+                    ),
+                    cardConfiguration: .secondary
                 )
             }
         }

@@ -50,11 +50,14 @@ extension NewsNotificationsFeatureViewModel {
 
     func refreshNews(
         failureFeedbackOwnership: NewsConvergenceFeedbackOwnership? = nil,
-        recoversInitialFailure: Bool = false
+        recoversInitialFailure: Bool = false,
+        listVisitID: UUID? = nil
     ) async {
-        guard let context = captureAuthorizedSessionContext() else { return }
+        guard let context = captureAuthorizedSessionContext(),
+              listVisitID == nil || listVisitID == newsListVisitID else { return }
 
         let operationId = beginNewsRefreshOperation()
+        defer { finishNewsRefreshOperation(operationId) }
         do {
             let allNews = try await performInitialLoadWithRecovery(
                 enabled: recoversInitialFailure,
@@ -67,33 +70,40 @@ extension NewsNotificationsFeatureViewModel {
                 }
             )
             try Task.checkCancellation()
-            guard isCurrentNewsRefresh(operationId, context: context) else {
-                finishNewsRefreshOperation(operationId)
-                return
-            }
+            guard isCurrentNewsRefresh(operationId, context: context) else { return }
             applyNewsSnapshot(allNews, member: context.session.member)
         } catch is CancellationError {
-            finishNewsRefreshOperation(operationId)
             return
         } catch {
-            if isCurrentNewsRefresh(operationId, context: context),
-               failureFeedbackOwnership.map({
-                   canPublishNewsConvergenceFeedback(for: $0)
-               }) ?? true {
+            guard !Task.isCancelled, isCurrentNewsRefresh(operationId, context: context) else { return }
+            if let listVisitID {
+                guard listVisitID == newsListVisitID else { return }
+                pendingNewsLoadFailureID = operationId
+            } else if failureFeedbackOwnership.map({ canPublishNewsConvergenceFeedback(for: $0) }) ?? true {
                 feedbackCenter.show(AccessL10nKey.feedbackUnableLoadData)
             }
         }
-        finishNewsRefreshOperation(operationId)
     }
 
     func refreshNotifications(
         failureFeedbackOwnership: NotificationMutationEditorOwnership? = nil,
-        recoversInitialFailure: Bool = false
+        recoversInitialFailure: Bool = false,
+        inboxVisitID: UUID? = nil,
+        preservesNotificationDetail: Bool = false
     ) async {
-        clearNotificationShiftDetail()
-        guard let context = captureAuthorizedSessionContext() else { return }
+        guard let context = captureAuthorizedSessionContext(), canStartNotificationsRefresh(inboxVisitID) else {
+            return
+        }
+        if !preservesNotificationDetail {
+            clearNotificationShiftDetail()
+        }
 
+        let visibleInboxVisitID = notificationsInboxVisitID
         let operationId = beginNotificationsRefreshOperation()
+        if inboxVisitID != nil {
+            activeNotificationsInboxRefreshOperationID = operationId
+        }
+        defer { finishNotificationsRefreshOperation(operationId) }
         do {
             let (allNotifications, readNotificationIDs) = try await performInitialLoadWithRecovery(
                 enabled: recoversInitialFailure,
@@ -111,37 +121,43 @@ extension NewsNotificationsFeatureViewModel {
                 }
             )
             try Task.checkCancellation()
-            guard isCurrentNotificationsRefresh(operationId, context: context) else {
-                finishNotificationsRefreshOperation(operationId)
-                return
-            }
+            guard isCurrentNotificationsRefresh(operationId, context: context) else { return }
             applyNotificationsSnapshot(
                 allNotifications,
                 readNotificationIDs: readNotificationIDs,
                 member: context.session.member
             )
+            if let visibleInboxVisitID, notificationsInboxVisitID == visibleInboxVisitID {
+                notificationsInboxState = .loaded
+            }
         } catch is CancellationError {
-            finishNotificationsRefreshOperation(operationId)
             return
         } catch {
-            if isCurrentNotificationsRefresh(operationId, context: context),
-               failureFeedbackOwnership.map({
-                   isCurrentNotificationMutationEditor($0)
-               }) ?? true {
-                feedbackCenter.show(AccessL10nKey.feedbackUnableLoadData)
-            }
+            reportNotificationsRefreshFailure(
+                operationID: operationId,
+                context: context,
+                inboxVisitID: inboxVisitID,
+                failureFeedbackOwnership: failureFeedbackOwnership
+            )
         }
-        finishNotificationsRefreshOperation(operationId)
     }
 
-    func prepareNotificationsRoute(openingEventID: String? = nil) async {
-        guard let context = captureAuthorizedSessionContext() else { return }
+    func prepareNotificationsRoute(inboxVisitID: UUID, openingEventID: String? = nil) async {
+        guard let context = captureAuthorizedSessionContext(), notificationsInboxVisitID == inboxVisitID else {
+            return
+        }
         let routeOperationId = beginNotificationsRouteOperation()
+        defer { finishNotificationsRouteOperation(routeOperationId) }
         didDismissPushNotificationPermissionDialogForVisit = false
+        pendingNotificationsInboxPushEventID = nil
 
-        await refreshNotifications()
+        await refreshNotifications(inboxVisitID: inboxVisitID)
         guard isCurrentNotificationsRoute(routeOperationId, context: context) else { return }
         if let openingEventID {
+            if case .failed = notificationsInboxState,
+               !notificationsFeed.contains(where: { $0.id == openingEventID }) {
+                pendingNotificationsInboxPushEventID = openingEventID
+            }
             await openNotificationDetail(eventID: openingEventID)
             guard isCurrentNotificationsRoute(routeOperationId, context: context) else { return }
         }
@@ -149,7 +165,6 @@ extension NewsNotificationsFeatureViewModel {
             showDialogIfInactive: true,
             context: context
         )
-        finishNotificationsRouteOperation(routeOperationId)
     }
 
     func refreshPushNotificationPermission(showDialogIfInactive: Bool) async {
@@ -161,7 +176,6 @@ extension NewsNotificationsFeatureViewModel {
     }
 
     func markVisibleNotificationsReadOnExit() async {
-        clearNotificationShiftDetail()
         guard let context = captureAuthorizedSessionContext() else { return }
         let unreadIDs = notificationsFeed
             .map(\.id)
@@ -350,15 +364,16 @@ private extension NewsNotificationsFeatureViewModel {
         newsDraft = NewsDraft()
         notificationDraft = NotificationDraft()
         editingNewsId = nil
-        pendingNewsDeletionId = nil
+        pendingNewsDeletion = nil
         pendingNewsSaveConfirmation = nil
-        isNotificationSendConfirmationPresented = false
+        pendingNewsSaveFailureID = nil
+        pendingNewsPublicationChange = nil
         highlightedNewsId = nil
         isSavingNews = false
         isUploadingNewsImage = false
         newsEditorRevision &+= 1
         newsDraftRevision &+= 1
-        notificationEditorRevision &+= 1
+        invalidateNotificationEditorTransition()
         notificationDraftRevision &+= 1
         newsDeletionRevision &+= 1
         activeNewsImageUploadOperationId = nil
@@ -373,6 +388,7 @@ private extension NewsNotificationsFeatureViewModel {
     func beginNewsRefreshOperation() -> UInt64 {
         nextNewsRefreshOperationId &+= 1
         activeNewsRefreshOperationId = nextNewsRefreshOperationId
+        pendingNewsLoadFailureID = nil
         isLoadingNews = true
         return nextNewsRefreshOperationId
     }
@@ -394,11 +410,10 @@ private extension NewsNotificationsFeatureViewModel {
         return nextNotificationsRefreshOperationId
     }
 
-    func isCurrentNotificationsRefresh(_ operationId: UInt64, context: SessionContext) -> Bool {
-        activeNotificationsRefreshOperationId == operationId && isCurrentSession(context)
-    }
-
     func finishNotificationsRefreshOperation(_ operationId: UInt64) {
+        if activeNotificationsInboxRefreshOperationID == operationId {
+            activeNotificationsInboxRefreshOperationID = nil
+        }
         guard activeNotificationsRefreshOperationId == operationId else { return }
         activeNotificationsRefreshOperationId = nil
         isLoadingNotifications = false

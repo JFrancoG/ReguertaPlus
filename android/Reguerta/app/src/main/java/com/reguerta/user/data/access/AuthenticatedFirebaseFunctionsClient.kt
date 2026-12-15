@@ -68,6 +68,7 @@ internal fun interface FirebaseJsonPostTransport {
         url: String,
         bearerToken: String,
         body: JsonObject,
+        readTimeoutMillis: Int?,
         validateAuthorization: () -> Unit,
     ): JsonObject {
         validateAuthorization()
@@ -89,6 +90,7 @@ internal class AuthenticatedFirebaseFunctionsClient(
         body: JsonObject,
         validateAuthorization: () -> Unit,
         validateCredential: (projectId: String, token: String) -> Unit,
+        readTimeoutMillis: Int? = null,
     ): JsonObject {
         validateAuthorization()
         val projectId = projectIdProvider.projectId()
@@ -96,7 +98,8 @@ internal class AuthenticatedFirebaseFunctionsClient(
         validateAuthorization()
         validateCredential(projectId, token)
         val url = "https://europe-west1-$projectId.cloudfunctions.net/$functionName"
-        return transport.postAuthorized(url, token, body, validateAuthorization).also { validateAuthorization() }
+        return transport.postAuthorized(url, token, body, readTimeoutMillis, validateAuthorization)
+            .also { validateAuthorization() }
     }
 
     companion object {
@@ -124,12 +127,13 @@ private class HttpUrlConnectionJsonPostTransport : FirebaseJsonPostTransport {
         url: String,
         bearerToken: String,
         body: JsonObject,
-    ): JsonObject = postAuthorized(url, bearerToken, body, {})
+    ): JsonObject = postAuthorized(url, bearerToken, body, null, {})
 
     override suspend fun postAuthorized(
         url: String,
         bearerToken: String,
         body: JsonObject,
+        readTimeoutMillis: Int?,
         validateAuthorization: () -> Unit,
     ): JsonObject = withContext(Dispatchers.IO) {
         val connection = URL(url).openConnection() as HttpURLConnection
@@ -137,7 +141,7 @@ private class HttpUrlConnectionJsonPostTransport : FirebaseJsonPostTransport {
             connection.instanceFollowRedirects = false
             connection.requestMethod = "POST"
             connection.connectTimeout = CONNECT_TIMEOUT_MILLIS
-            connection.readTimeout = READ_TIMEOUT_MILLIS
+            connection.readTimeout = readTimeoutMillis ?: READ_TIMEOUT_MILLIS
             connection.doOutput = true
             connection.setRequestProperty("Authorization", "Bearer $bearerToken")
             connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")

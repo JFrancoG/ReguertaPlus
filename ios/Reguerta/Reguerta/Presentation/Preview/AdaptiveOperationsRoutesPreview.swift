@@ -60,7 +60,6 @@ struct AdaptiveOperationsRoutesPreview: View {
                 context: fixture.myOrderContext,
                 cartOpenRequests: 0,
                 onCartUnitsChange: { _ in },
-                onReadOnlyModeChange: { _ in },
                 onCheckoutSuccessAcknowledge: {}
             )
 
@@ -117,6 +116,7 @@ struct AdaptiveOperationsRoutesPreview: View {
                 onSetNowOverrideMillis: { _ in },
                 onShiftNowByDays: { _ in }
             )
+            .shiftPlanningConfirmation(shifts: fixture.shiftsViewModel) { fixture.session }
 
         case .deliveryCalendarSheet:
             DeliveryCalendarWeekPickerSheet(

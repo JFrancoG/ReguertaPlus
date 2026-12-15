@@ -15,47 +15,131 @@ extension HomeShellView {
             viewModel: rootViewModel.receivedOrdersViewModel,
             isActive: rootViewModel.isHomeRoute && rootViewModel.homeDestination == .receivedOrders
         )
+        .catalogVisibilityConfirmation(
+            viewModel: rootViewModel.productsViewModel,
+            isActive: canPresentSettingsFeedbackDialog
+        )
+        .settingsCalendarLoadFailureDialog(
+            viewModel: rootViewModel.shiftsViewModel,
+            isActive: canPresentSettingsCalendarLoadFailure
+        )
+        .sharedProfileDeletionConfirmation(
+            viewModel: rootViewModel.sharedProfileViewModel,
+            isActive: rootViewModel.canPresentSharedProfileDialog
+        )
+        .sharedProfileFeedbackDialog(
+            viewModel: rootViewModel.sharedProfileViewModel,
+            isActive: rootViewModel.canPresentSharedProfileDialog
+        )
+        .sharedProfileImageSourceDialog(
+            viewModel: rootViewModel.sharedProfileViewModel,
+            isActive: rootViewModel.canPresentSharedProfileDialog
+        )
+        .newsFeedbackDialog(rootViewModel.visibleNewsFeedbackDialog, onClose: rootViewModel.closeNewsFeedbackDialog)
+        .usersFeedbackDialog(rootViewModel.visibleUsersFeedbackDialog, onClose: rootViewModel.closeUsersFeedbackDialog)
+        .onChange(of: rootViewModel.homeDestination) {
+            rootViewModel.discardOffRouteNewsConfirmations()
+        }
     }
 
     @ViewBuilder
     private func homeRoute(containerWidth: CGFloat) -> some View {
         let swapFeedback = rootViewModel.visibleShiftSwapFeedback
+        let notificationFailureID = rootViewModel.visibleNotificationDetailFailureID
         let appliedSwapFeedback = rootViewModel.visibleAppliedShiftSwapFeedback
-        let showsSwapDialog = swapFeedback != nil || appliedSwapFeedback != nil
+        let showsNotificationSent = rootViewModel.isNotificationSendConfirmationVisible
+        let notificationSendFailureID = rootViewModel.visibleNotificationSendFailureID
+        let showsFeedbackDialog = swapFeedback != nil || notificationFailureID != nil || appliedSwapFeedback != nil
+            || showsNotificationSent || notificationSendFailureID != nil
         let drawerWidth = HomeShellLayoutContract.drawerWidth(
             containerWidth: containerWidth,
             minimumEdgeReveal: tokens.layout.minimumTouchTarget
         )
-
         ZStack(alignment: .topLeading) {
             homeDrawerPanel(drawerWidth: drawerWidth)
                 .zIndex(1)
-            homeScaffold(drawerWidth: drawerWidth)
+            homeScaffold(drawerWidth: drawerWidth, containerWidth: containerWidth)
         }
-        .bylawsConsultationDialog(
-            viewModel: rootViewModel.bylawsViewModel,
-            isActive: rootViewModel.isHomeRoute && rootViewModel.homeDestination == .bylaws
+        .shiftPlanningConfirmation(shifts: rootViewModel.shiftsViewModel) {
+            rootViewModel.homeDestination == .settings ? currentHomeSession : nil
+        }
+        .coverageNoticeOpenFailureDialog(
+            model: rootViewModel.shiftsViewModel.coverage,
+            isActive: rootViewModel.homeDestination == .shiftCoverage
         )
-        .allowsHitTesting(!showsSwapDialog)
-        .disabled(showsSwapDialog)
-        .accessibilityHidden(showsSwapDialog)
+        .productDialogs(viewModel: rootViewModel.productsViewModel) {
+            rootViewModel.homeDestination == .products
+        }
+        .usersAccessConfirmation(viewModel: rootViewModel.usersViewModel, isActive: showsUsersAccessActions)
+        .bylawsConsultationDialog(viewModel: rootViewModel.bylawsViewModel, isActive: isBylawsRouteActive)
+        .newsPublicationConfirmation(viewModel: rootViewModel.newsNotificationsViewModel, isActive: showsNewsActions)
+        .newsDeletionConfirmation(
+            viewModel: rootViewModel.newsNotificationsViewModel,
+            isActive: showsNewsActions,
+            onDeleted: rootViewModel.closeDeletedNewsEditor
+        )
+        .allowsHitTesting(!showsFeedbackDialog)
+        .disabled(showsFeedbackDialog)
+        .accessibilityHidden(showsFeedbackDialog)
         .overlay {
             if let swapFeedback {
                 shiftSwapFeedbackDialog(swapFeedback)
+            } else if let notificationFailureID {
+                notificationDetailFailureDialog(id: notificationFailureID)
             } else if let appliedSwapFeedback {
                 appliedShiftSwapFeedbackDialog(appliedSwapFeedback)
+            } else if let notificationSendFailureID {
+                notificationSendFailureDialog(id: notificationSendFailureID)
+            } else if showsNotificationSent {
+                notificationSendSuccessDialog
             }
         }
     }
 
-    private func homeScaffold(drawerWidth: CGFloat) -> some View {
+    private func notificationSendFailureDialog(id: UInt64) -> some View {
+        reguertaDialog(
+            type: .error,
+            title: l10n(AccessL10nKey.notificationsSendFailureDialogTitle),
+            message: l10n(AccessL10nKey.notificationsSendFailureDialogMessage),
+            primaryAction: ReguertaDialogAction(title: AccessL10nKey.commonActionClose) {
+                rootViewModel.newsNotificationsViewModel.dismissNotificationSendFailure(id: id)
+            }
+        )
+    }
+
+    private var notificationSendSuccessDialog: some View {
+        reguertaDialog(
+            type: .info,
+            title: l10n(AccessL10nKey.notificationsSendSuccessDialogTitle),
+            message: l10n(AccessL10nKey.notificationsSendSuccessDialogMessage),
+            primaryAction: ReguertaDialogAction(
+                title: AccessL10nKey.commonActionClose,
+                action: rootViewModel.closeNotificationSendDialog
+            )
+        )
+    }
+
+    private func showsNewsActions(fromEditor: Bool) -> Bool {
+        rootViewModel.isHomeRoute && rootViewModel.homeDestination == (fromEditor ? .publishNews : .news)
+    }
+
+    private func showsUsersAccessActions() -> Bool {
+        rootViewModel.isHomeRoute && rootViewModel.homeDestination == .users
+    }
+
+    private var isBylawsRouteActive: Bool {
+        rootViewModel.isHomeRoute && rootViewModel.homeDestination == .bylaws
+    }
+
+    private func homeScaffold(drawerWidth: CGFloat, containerWidth: CGFloat) -> some View {
         ReguertaScreenScaffold(
             contentWidth: tokens.layout.readableContentMaximumWidth,
-            headerConfiguration: rootViewModel.homeShellHeaderConfiguration,
+            headerConfiguration: homeShellHeaderConfiguration,
             headerHorizontalPadding: homeShellTopBarHorizontalPadding,
             headerContentSpacing: homeShellRouteSpacing
         ) {
             homeRouteContent
+                .environment(\.reguertaCoverageViewportWidth, containerWidth > 0 ? containerWidth : nil)
                 .frame(maxHeight: .infinity, alignment: .topLeading)
         }
         .disabled(rootViewModel.isHomeDrawerPresented)
@@ -71,9 +155,6 @@ extension HomeShellView {
             homePushNotificationPermissionDialogOverlay
         }
         .overlay {
-            homeSharedProfileSavedDialogOverlay
-        }
-        .overlay {
             homeSignOutConfirmationDialogOverlay
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -85,6 +166,13 @@ extension HomeShellView {
             homeDrawerDragAnimation,
             value: rootViewModel.homeDrawerDragOffset
         )
+    }
+
+    private var homeShellHeaderConfiguration: ReguertaScreenHeaderConfiguration? {
+        let coverage = rootViewModel.shiftsViewModel.coverage
+        let showsCoverageDestination = rootViewModel.homeDestination == .shiftCoverage
+            && (!coverage.casePath.isEmpty || coverage.showsAdministration)
+        return showsCoverageDestination ? nil : rootViewModel.homeShellHeaderConfiguration
     }
 
     private var homeShellRouteSpacing: CGFloat {
@@ -99,22 +187,6 @@ extension HomeShellView {
 
     private var homeShellTopBarHorizontalPadding: CGFloat {
         rootViewModel.homeDestination == .myOrder ? tokens.spacing.sm : 0
-    }
-
-    @ViewBuilder
-    var homeSharedProfileSavedDialogOverlay: some View {
-        if rootViewModel.showsSharedProfileSavedDialog {
-            reguertaDialog(
-                type: .info,
-                title: l10n(AccessL10nKey.profileSharedSavedDialogTitle),
-                message: l10n(AccessL10nKey.profileSharedSavedDialogMessage),
-                primaryAction: ReguertaDialogAction(
-                    title: l10n(AccessL10nKey.commonAccept),
-                    action: rootViewModel.dismissSharedProfileSavedDialog
-                ),
-                onDismiss: rootViewModel.dismissSharedProfileSavedDialog
-            )
-        }
     }
 
     @ViewBuilder
@@ -258,6 +330,7 @@ extension HomeShellView {
             currentDestination: rootViewModel.homeDestination,
             installedVersion: rootViewModel.installedVersion,
             isDevelopBuild: sessionViewModel.isDevelopImpersonationEnabled,
+            isOpen: rootViewModel.isHomeDrawerOpen,
             onNavigate: rootViewModel.handleHomeDrawerNavigation,
             onCloseDrawer: rootViewModel.closeHomeDrawer,
             onSignOut: rootViewModel.handleHomeDrawerSignOut

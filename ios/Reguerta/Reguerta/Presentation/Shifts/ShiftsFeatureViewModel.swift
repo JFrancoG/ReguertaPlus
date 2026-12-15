@@ -30,6 +30,7 @@ final class ShiftsFeatureViewModel {
     @ObservationIgnored var nextInitialCalendarHydrationGeneration: UInt64 = 0
     @ObservationIgnored var refreshedActivationRequestIds = Set<String>()
     @ObservationIgnored var reportedPlanningFailureRequestIds = Set<String>()
+    @ObservationIgnored var deliveryCalendarSettingsVisit: UInt64 = 0
 
     var currentSession: AuthorizedSession?
     var currentMember: Member?
@@ -52,12 +53,15 @@ final class ShiftsFeatureViewModel {
     var isLoadingShifts = false
     var shiftsLoadFailure: ShiftsFeedLoadFailure?
     var isLoadingDeliveryCalendar = false
+    var pendingSettingsCalendarLoadFailure: SettingsCalendarLoadFailure?
     var isSavingDeliveryCalendar = false
     var isSubmittingShiftPlanningRequest = false
+    var activeShiftPlanningPreviewID: String?
     var shiftPlanningObservation: ShiftPlanningRequestObservation?
     var shiftPlanningCandidate: ShiftPlanningCandidate?
     var isLoadingShiftPlanningCandidate = false
-    var isRefreshingShiftsAfterActivation = false
+    var activationShiftsRefreshOperationId: UInt64?
+    var lastReadBackActivationID: String?
     var isSavingShiftSwapRequest = false
     var isUpdatingShiftSwapRequest = false
     var isDeliveryCalendarWeekPickerPresented = false

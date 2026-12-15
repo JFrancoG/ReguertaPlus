@@ -81,6 +81,10 @@ extension MemberDraft {
         return trimmed.isEmpty ? nil : trimmed
     }
 
+    var hasRequiredFields: Bool {
+        requiredFieldsError(normalizedEmail: normalizeMemberEmail(email), roles: builtRoles) == nil
+    }
+
     func validated(
         editingMemberId: String?,
         members: [Member],
@@ -91,17 +95,9 @@ extension MemberDraft {
         }
 
         let normalizedEmail = normalizeMemberEmail(email)
-        guard !trimmedDisplayName.isEmpty, !normalizedEmail.isEmpty else {
-            return .failure(.displayNameEmailRequired)
-        }
-
         let roles = builtRoles
-        guard !roles.isEmpty else {
-            return .failure(.selectRole)
-        }
-
-        guard !roles.contains(.producer) || normalizedCompanyName(roles: roles) != nil else {
-            return .failure(.producerCompanyRequired)
+        if let error = requiredFieldsError(normalizedEmail: normalizedEmail, roles: roles) {
+            return .failure(error)
         }
 
         guard !members.contains(where: { $0.normalizedEmail == normalizedEmail && $0.id != editingMemberId }) else {
@@ -109,6 +105,19 @@ extension MemberDraft {
         }
 
         return .success(MemberDraftValidation(normalizedEmail: normalizedEmail, roles: roles))
+    }
+
+    private func requiredFieldsError(normalizedEmail: String, roles: Set<MemberRole>) -> MemberDraftValidationError? {
+        if trimmedDisplayName.isEmpty || normalizedEmail.isEmpty {
+            return .displayNameEmailRequired
+        }
+        if roles.isEmpty {
+            return .selectRole
+        }
+        if roles.contains(.producer), normalizedCompanyName(roles: roles) == nil {
+            return .producerCompanyRequired
+        }
+        return nil
     }
 }
 
@@ -142,4 +151,32 @@ func buildMemberId(from normalizedEmail: String) -> String {
 
 func normalizeMemberEmail(_ email: String) -> String {
     email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+}
+
+extension Member {
+    func replacing(
+        displayName: String? = nil,
+        companyName: String?? = nil,
+        phoneNumber: String?? = nil,
+        normalizedEmail: String? = nil,
+        roles: Set<MemberRole>? = nil,
+        isActive: Bool? = nil,
+        isCommonPurchaseManager: Bool? = nil
+    ) -> Member {
+        Member(
+            id: id,
+            displayName: displayName ?? self.displayName,
+            companyName: companyName ?? self.companyName,
+            phoneNumber: phoneNumber ?? self.phoneNumber,
+            normalizedEmail: normalizedEmail ?? self.normalizedEmail,
+            authUid: authUid,
+            roles: roles ?? self.roles,
+            isActive: isActive ?? self.isActive,
+            producerCatalogEnabled: producerCatalogEnabled,
+            isCommonPurchaseManager: isCommonPurchaseManager ?? self.isCommonPurchaseManager,
+            producerParity: producerParity,
+            ecoCommitmentMode: ecoCommitmentMode,
+            ecoCommitmentParity: ecoCommitmentParity
+        )
+    }
 }

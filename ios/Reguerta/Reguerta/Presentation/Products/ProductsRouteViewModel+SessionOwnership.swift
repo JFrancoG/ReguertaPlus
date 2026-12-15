@@ -78,6 +78,18 @@ extension ProductsRouteViewModel {
             latestContext.sessionStateRevision == context.sessionStateRevision
     }
 
+    func isCurrentEditor(
+        _ context: ProductsRouteSessionContext,
+        editingProductId: String?,
+        pendingProductId: String?,
+        revision: UInt64
+    ) -> Bool {
+        isCurrentSession(context) &&
+            self.editingProductId == editingProductId &&
+            pendingNewProductId == pendingProductId &&
+            editorRevision == revision
+    }
+
     func resetOrderingProductsIfSessionChanged(to session: AuthorizedSession) {
         guard let currentSession, !hasSameSessionLineage(currentSession, session) else { return }
         myOrderProducts = []

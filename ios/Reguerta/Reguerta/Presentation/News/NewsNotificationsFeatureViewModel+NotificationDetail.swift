@@ -1,7 +1,40 @@
 import Foundation
 
 extension NewsNotificationsFeatureViewModel {
+    struct NotificationDetailFailure {
+        let id: UInt64
+        let eventID: String
+        let context: SessionContext
+    }
+
+    var visibleNotificationDetailFailureID: UInt64? {
+        guard activeNotificationsRouteOperationId == nil,
+              !showsPushNotificationPermissionDialog,
+              let failure = notificationDetailFailure,
+              isCurrentSession(failure.context),
+              currentGenericShiftNotification(eventID: failure.eventID, context: failure.context) != nil else {
+            return nil
+        }
+        return failure.id
+    }
+
+    func dismissNotificationDetailFailure(id: UInt64) {
+        guard visibleNotificationDetailFailureID == id else { return }
+        notificationDetailFailure = nil
+    }
+
+    /// Folding the current notice invalidates any read still in flight. Opening starts a fresh authorized read.
+    func toggleNotificationDetail(eventID: String) async {
+        pendingNotificationsInboxPushEventID = nil
+        if notificationShiftDetail?.eventID == eventID || loadingNotificationDetailEventID == eventID {
+            clearNotificationShiftDetail()
+            return
+        }
+        await openNotificationDetail(eventID: eventID)
+    }
+
     func openNotificationDetail(eventID: String) async {
+        guard !Task.isCancelled else { return }
         guard let context = captureAuthorizedSessionContext(),
               let event = currentGenericShiftNotification(eventID: eventID, context: context) else {
             clearNotificationShiftDetail()
@@ -28,8 +61,10 @@ extension NewsNotificationsFeatureViewModel {
             finishNotificationDetailOperation(operationID)
             return
         } catch {
-            if isCurrentNotificationDetailOperation(operationID, context: context) {
-                feedbackCenter.show(AccessL10nKey.feedbackUnableLoadData)
+            if !Task.isCancelled,
+               isCurrentNotificationDetailOperation(operationID, context: context),
+               currentGenericShiftNotification(eventID: event.id, context: context) != nil {
+                notificationDetailFailure = NotificationDetailFailure(id: operationID, eventID: event.id, context: context)
             }
         }
         finishNotificationDetailOperation(operationID)
@@ -41,6 +76,7 @@ private extension NewsNotificationsFeatureViewModel {
         nextNotificationDetailOperationId &+= 1
         activeNotificationDetailOperationId = nextNotificationDetailOperationId
         notificationShiftDetail = nil
+        notificationDetailFailure = nil
         loadingNotificationDetailEventID = eventID
         return nextNotificationDetailOperationId
     }

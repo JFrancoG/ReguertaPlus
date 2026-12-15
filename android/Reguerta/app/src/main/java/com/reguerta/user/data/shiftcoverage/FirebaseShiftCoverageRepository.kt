@@ -1,6 +1,7 @@
 package com.reguerta.user.data.shiftcoverage
 
 import com.reguerta.user.data.access.AuthenticatedFirebaseFunctionsClient
+import com.reguerta.user.data.access.requireFirebaseCredentialProjectAndUid
 import com.reguerta.user.data.access.AuthenticatedFunctionException
 import com.reguerta.user.data.access.functionErrorCode
 import com.google.firebase.FirebaseApp
@@ -13,7 +14,6 @@ import com.reguerta.user.domain.shiftcoverage.ShiftCoverageFailure
 import com.reguerta.user.domain.shiftcoverage.ShiftCoverageRepository
 import com.reguerta.user.domain.shiftcoverage.ShiftCoverageSession
 import com.reguerta.user.domain.shiftcoverage.ShiftCoverageSnapshot
-import java.util.Base64
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.Serializable
@@ -31,7 +31,12 @@ internal class FirebaseShiftCoverageRepository(
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true; explicitNulls = false }
 
     override suspend fun resolveAccess(session: ShiftCoverageSession): ShiftCoverageAccess {
-        val body = send("resolveShiftCoverageAccess", json.encodeToString(AccessRequest(environment = session.environment)), session)
+        val body = send(
+            "resolveShiftCoverageAccess",
+            json.encodeToString(AccessRequest(environment = session.environment)),
+            session,
+            readTimeoutMillis = COVERAGE_READ_TIMEOUT_MILLIS,
+        )
         val result = decode<ShiftCoverageAccess>(body)
         val keys = runCatching { json.parseToJsonElement(body).jsonObject.keys }.getOrNull()
         if (keys != setOf("schemaVersion", "environment", "memberId", "enabled", "policyRevision") ||
@@ -47,7 +52,8 @@ internal class FirebaseShiftCoverageRepository(
         val result: ShiftCoverageSnapshot = request(
             Query(environment = session.environment, action = if (caseId == null) "overview" else "detail", caseId = caseId),
             session,
-            checksReadAccess = true,
+            readTimeoutMillis = COVERAGE_READ_TIMEOUT_MILLIS,
+            reportsDisabledCoverage = true,
         )
         validateSnapshot(result, access, session)
         return result
@@ -58,7 +64,8 @@ internal class FirebaseShiftCoverageRepository(
         val result: ShiftCoverageSnapshot = request(
             Query(environment = session.environment, action = "notification", eventId = eventId),
             session,
-            checksReadAccess = true,
+            readTimeoutMillis = COVERAGE_READ_TIMEOUT_MILLIS,
+            reportsDisabledCoverage = true,
         )
         validateSnapshot(result, access, session)
         val reference = result.notification
@@ -70,7 +77,12 @@ internal class FirebaseShiftCoverageRepository(
 
     override suspend fun readAdministration(session: ShiftCoverageSession): ShiftCoverageAdministration {
         val access = admitted(session)
-        val result: ShiftCoverageAdministration = request(Query(environment = session.environment, action = "administration"), session)
+        val result: ShiftCoverageAdministration = request(
+            Query(environment = session.environment, action = "administration"),
+            session,
+            readTimeoutMillis = COVERAGE_READ_TIMEOUT_MILLIS,
+            reportsDisabledCoverage = true,
+        )
         if (result.schemaVersion != 1 || result.environment != session.environment || result.memberId != session.memberId ||
             result.policyRevision != access.policyRevision || !result.isAdmin ||
             result.members.map { it.userId }.distinct().size != result.members.size ||
@@ -129,9 +141,10 @@ internal class FirebaseShiftCoverageRepository(
     private suspend inline fun <reified Request, reified Result> request(
         value: Request,
         session: ShiftCoverageSession,
-        checksReadAccess: Boolean = false,
+        readTimeoutMillis: Int? = null,
+        reportsDisabledCoverage: Boolean = false,
     ): Result = decode<Envelope<Result>>(
-        send("shiftCoverage", json.encodeToString(value), session, checksReadAccess),
+        send("shiftCoverage", json.encodeToString(value), session, readTimeoutMillis, reportsDisabledCoverage),
     ).let {
         if (!it.ok) throw ShiftCoverageFailure.InvalidResponse
         it.data
@@ -147,7 +160,8 @@ internal class FirebaseShiftCoverageRepository(
         function: String,
         body: String,
         session: ShiftCoverageSession,
-        checksReadAccess: Boolean = false,
+        readTimeoutMillis: Int?,
+        reportsDisabledCoverage: Boolean = false,
     ): String {
         requireCurrent(session)
         try {
@@ -156,6 +170,7 @@ internal class FirebaseShiftCoverageRepository(
                 body = json.parseToJsonElement(body).jsonObject,
                 validateAuthorization = { requireCurrent(session) },
                 validateCredential = { project, token -> requireSignedCredential(project, token, session.uid) },
+                readTimeoutMillis = readTimeoutMillis,
             )
             currentCoroutineContext().ensureActive()
             requireCurrent(session)
@@ -167,7 +182,7 @@ internal class FirebaseShiftCoverageRepository(
                 throw ShiftCoverageFailure.SessionChanged
             }
             if (error.statusCode == 409 && code == "coverage_unavailable") {
-                if (checksReadAccess) throw ShiftCoverageFailure.ReadAccessWithdrawn
+                if (reportsDisabledCoverage) throw ShiftCoverageFailure.Disabled
                 throw ShiftCoverageFailure.Unavailable
             }
             if (error.statusCode in listOf(400, 401, 403, 409) && !code.isNullOrBlank()) {
@@ -185,18 +200,7 @@ internal class FirebaseShiftCoverageRepository(
 
     private fun requireSignedCredential(projectId: String, token: String, uid: String) {
         try {
-            if (!projectId.matches(Regex("[a-z][a-z0-9-]{4,61}[a-z0-9]")) || projectId.startsWith("demo-")) {
-                throw ShiftCoverageFailure.SessionChanged
-            }
-            val parts = token.split('.')
-            if (parts.size != 3 || parts[2].isEmpty()) throw ShiftCoverageFailure.SessionChanged
-            fun claims(part: String) = json.parseToJsonElement(String(Base64.getUrlDecoder().decode(part), Charsets.UTF_8)).jsonObject
-            val header = claims(parts[0])
-            val payload = claims(parts[1])
-            if (header["alg"]?.jsonPrimitive?.content != "RS256" ||
-                payload["aud"]?.jsonPrimitive?.content != projectId || payload["sub"]?.jsonPrimitive?.content != uid ||
-                payload["iss"]?.jsonPrimitive?.content != "https://securetoken.google.com/${projectId}"
-            ) throw ShiftCoverageFailure.SessionChanged
+            requireFirebaseCredentialProjectAndUid(projectId, token, uid)
         } catch (_: Exception) { throw ShiftCoverageFailure.SessionChanged }
     }
 
@@ -217,6 +221,7 @@ internal class FirebaseShiftCoverageRepository(
 
     companion object {
         private const val MAX_REVISION = 9_007_199_254_740_991L
+        private const val COVERAGE_READ_TIMEOUT_MILLIS = 40_000
         fun create(
             auth: FirebaseAuth,
             app: FirebaseApp,

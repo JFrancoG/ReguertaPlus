@@ -5,9 +5,9 @@ nonisolated enum FirebaseFunctionEndpoint: String, Sendable {
     case resolveShiftNotificationDetail
     case resolveDeliveryCalendarMutationContext
     case resolveShiftPlanningRequestContext
-    case ecocestaPriceSchedule
     case transitionDeliveryCalendarOverride
     case upsertMemberByAdmin
+    case ecocestaPriceSchedule
     case transitionShiftSwap
     case resolveShiftCoverageAccess
     case shiftCoverage
@@ -66,6 +66,7 @@ struct AuthenticatedFirebaseFunctionsClient {
         body: Request,
         response: Response.Type,
         expectedAuthUID: String? = nil,
+        timeout: TimeInterval? = nil,
         validateAuthorization: @MainActor () throws -> Void = {}
     ) async throws -> Response {
         try validateAuthorization()
@@ -87,20 +88,14 @@ struct AuthenticatedFirebaseFunctionsClient {
         guard endpointURL.scheme == "https", endpointURL.host != nil else {
             throw FirebaseFunctionClientError.invalidEndpoint
         }
-        var request = URLRequest(url: endpointURL, timeoutInterval: requestTimeout)
+        var request = URLRequest(url: endpointURL, timeoutInterval: timeout ?? requestTimeout)
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = try encoder.encode(body)
 
-        let data: Data
-        let urlResponse: URLResponse
-        do {
-            (data, urlResponse) = try await dataLoader.data(for: request)
-        } catch {
-            throw mapTransportError(error)
-        }
+        let (data, urlResponse) = try await load(request, for: function)
         try validateAuthorization()
         try requireCurrentUser(expectedAuthUID)
         if Task.isCancelled {
@@ -116,6 +111,33 @@ struct AuthenticatedFirebaseFunctionsClient {
             return try decoder.decode(response, from: data)
         } catch {
             throw FirebaseFunctionClientError.invalidResponse
+        }
+    }
+
+    private func load(
+        _ request: URLRequest,
+        for function: FirebaseFunctionEndpoint
+    ) async throws -> (Data, URLResponse) {
+        do {
+            #if DEBUG
+            if function == .resolveAuthorizedMember {
+                DevelopAccessDiagnostic.live?.record(.resolverTransport)
+            }
+            #endif
+            let result = try await dataLoader.data(for: request)
+            #if DEBUG
+            if function == .resolveAuthorizedMember, let response = result.1 as? HTTPURLResponse {
+                DevelopAccessDiagnostic.live?.record(.resolverResponse, httpStatus: response.statusCode)
+            }
+            #endif
+            return result
+        } catch {
+            #if DEBUG
+            if function == .resolveAuthorizedMember {
+                DevelopAccessDiagnostic.live?.record(.resolutionFailed, error: error)
+            }
+            #endif
+            throw mapTransportError(error)
         }
     }
 

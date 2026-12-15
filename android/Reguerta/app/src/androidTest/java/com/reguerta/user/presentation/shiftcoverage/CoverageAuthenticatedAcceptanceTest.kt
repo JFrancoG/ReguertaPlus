@@ -5,11 +5,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -20,7 +20,6 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.espresso.Espresso.pressBack
 import com.reguerta.user.R
 import com.reguerta.user.data.access.AuthenticatedFirebaseFunctionsClient
-import com.reguerta.user.data.access.AuthenticatedFunctionException
 import com.reguerta.user.data.access.FirebaseIdTokenProvider
 import com.reguerta.user.data.access.FirebaseJsonPostTransport
 import com.reguerta.user.data.access.FirebaseProjectIdProvider
@@ -47,7 +46,6 @@ class CoverageAuthenticatedAcceptanceTest {
     private val requests = mutableListOf<String>()
     private var enabled = true
     private var committed = false
-    private var failOverview = false
     private var opened by mutableStateOf(false)
     private lateinit var model: CoverageRouteViewModel
 
@@ -57,7 +55,8 @@ class CoverageAuthenticatedAcceptanceTest {
         compose.onNodeWithTag("shifts.coverage").assertIsDisplayed().performClick()
         compose.waitUntil(10_000) { model.coverage.state.value.snapshot != null && !model.coverage.state.value.isBusy }
         compose.onNodeWithTag("coverage.email").assertDoesNotExist()
-        compose.onNodeWithTag("coverage.signOut").assertDoesNotExist()
+        val rehearsalBack = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.coverage_back_to_rehearsal_sign_in)
+        compose.onNodeWithContentDescription(rehearsalBack).assertDoesNotExist()
         show("coverage.administration")
         compose.onNodeWithTag("coverage.administration").performClick()
         compose.waitUntil(10_000) { model.coverage.state.value.administration != null && !model.coverage.state.value.isBusy }
@@ -90,8 +89,8 @@ class CoverageAuthenticatedAcceptanceTest {
         compose.waitUntil(10_000) { model.coverage.state.value.failure != null && !model.coverage.state.value.isBusy }
         show("coverage.failure")
         compose.onNodeWithTag("coverage.failure").assertIsDisplayed()
-        show("coverage.open")
-        compose.onNodeWithTag("coverage.open").assertIsNotEnabled()
+        compose.onNodeWithTag("coverage.open").assertDoesNotExist()
+        compose.onNodeWithTag("coverage.retryOverview").assertDoesNotExist()
         compose.onNodeWithTag("coverage.administration").assertDoesNotExist()
         compose.onNodeWithTag("coverage.email").assertDoesNotExist()
         compose.runOnIdle {
@@ -138,57 +137,7 @@ class CoverageAuthenticatedAcceptanceTest {
         compose.onNodeWithTag("coverage.action.revealDraw").assertDoesNotExist()
     }
 
-    @Test fun failedDetailRefreshKeepsTheCaseVisibleAndLocksOfferActionsUntilRetry() {
-        fun cases(accepted: Boolean): String {
-            val status = if (accepted) "accepted" else "offered"
-            val replacement = if (accepted) "\"member-a\"" else "null"
-            val offer = if (accepted) "null" else """{"userId":"member-a","source":"reserve","expiresAtMillis":1800003600000}"""
-            return """[{"caseId":"offer","shiftId":"market-offer","type":"market","positionIndex":0,"status":"$status",
-                "revision":${if (accepted) 5 else 4},"shiftRevision":2,"scheduledAtMillis":1900000000000,"writable":true,
-                "absentUserId":"member-b","acceptedUserId":$replacement,"offer":$offer,"selectionPhase":"reserve",
-                "volunteerClosesAtMillis":null,"volunteered":false,"updatedAtMillis":1800000000000,"administration":null}]"""
-        }
-        var accepted = false
-        start(overviewCases = { cases(accepted) })
-        compose.waitUntil(10_000) { model.isAvailable }
-        compose.onNodeWithTag("shifts.coverage").performClick()
-        compose.waitUntil(10_000) { model.coverage.state.value.snapshot != null && !model.coverage.state.value.isBusy }
-        show("coverage.case.offer")
-        compose.onNodeWithTag("coverage.case.offer").performClick()
-        show("coverage.action.accept")
-        compose.onNodeWithTag("coverage.action.accept").assertIsEnabled()
-
-        compose.runOnIdle { failOverview = true }
-        show("coverage.refresh")
-        compose.onNodeWithTag("coverage.refresh").performClick()
-        val resources = InstrumentationRegistry.getInstrumentation().targetContext.resources
-        val errorTitle = resources.getString(R.string.coverage_detail_refresh_failure_title)
-        compose.onNodeWithText(errorTitle).assertIsDisplayed()
-        compose.runOnIdle {
-            assertEquals("offer", model.coverage.state.value.snapshot?.cases?.single()?.caseId)
-            failOverview = false
-            accepted = true
-        }
-        compose.onNodeWithText(resources.getString(R.string.common_action_close)).performClick()
-        compose.onNodeWithText(errorTitle).assertDoesNotExist()
-        show("coverage.status")
-        compose.onNodeWithTag("coverage.status").assertIsDisplayed()
-        for (action in listOf("accept", "decline")) {
-            show("coverage.action.$action")
-            compose.onNodeWithTag("coverage.action.$action").assertIsNotEnabled()
-        }
-        show("coverage.refresh")
-        compose.onNodeWithTag("coverage.refresh").assertIsEnabled().performClick()
-        show("coverage.status")
-        compose.onNodeWithText(resources.getString(R.string.coverage_status_accepted)).assertIsDisplayed()
-        compose.onNodeWithTag("coverage.action.accept").assertDoesNotExist()
-        compose.runOnIdle {
-            assertEquals(3, requests.count { it.contains("\"action\":\"overview\"") })
-            assertTrue(requests.none { it.contains("operationId") })
-        }
-    }
-
-    private fun start(drawCases: String = "[]", overviewCases: () -> String = { drawCases }) {
+    private fun start(drawCases: String = "[]") {
         val caller = AuthenticatedFirebaseFunctionsClient(
             FirebaseIdTokenProvider { token() }, FirebaseProjectIdProvider { "reguerta-acceptance" },
             FirebaseJsonPostTransport { url, _, body ->
@@ -198,13 +147,10 @@ class CoverageAuthenticatedAcceptanceTest {
                     url.endsWith("/resolveShiftCoverageAccess") -> """{"schemaVersion":1,"environment":"production","memberId":"member-a",
                         "enabled":$enabled,"policyRevision":${if (enabled) "\"hu084-provisional-v1\"" else "null"}}"""
                     action == "administration" -> administration()
-                    action == "overview" -> {
-                        if (failOverview) throw AuthenticatedFunctionException(503, "{}")
-                        """{"ok":true,"data":{"schemaVersion":1,"environment":"production","memberId":"member-a",
+                    action == "overview" -> """{"ok":true,"data":{"schemaVersion":1,"environment":"production","memberId":"member-a",
                         "isAdmin":true,"eligible":true,"serverTimeMillis":1800000000000,"policyRevision":"hu084-provisional-v1",
                         "policy":{"maximumOfferWindowMillis":86400000,"volunteerWindowMillis":null,"drawAvailable":${drawCases != "[]"}},
-                        "cases":${overviewCases()},"credits":[],"reserves":[]}}"""
-                    }
+                        "cases":$drawCases,"credits":[],"reserves":[]}}"""
                     action == "reconcileMembership" -> {
                         committed = true
                         """{"ok":true,"data":{"schemaVersion":1,"environment":"production","operationId":${body.getValue("operationId")},

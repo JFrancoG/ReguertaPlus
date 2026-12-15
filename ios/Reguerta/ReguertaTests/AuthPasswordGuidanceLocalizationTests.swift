@@ -15,7 +15,7 @@ struct AuthPasswordGuidanceLocalizationTests {
         let catalog = try JSONDecoder().decode(AuthStringCatalog.self, from: data)
         let entry = try #require(catalog.strings["auth_error.weak_password"])
         let localization = try #require(entry.localizations?[locale])
-        let guidance = localization.stringUnit.value
+        let guidance = try #require(localization.stringUnit).value
         let numericTokens = guidance
             .split(whereSeparator: { !$0.isNumber })
             .compactMap { Int($0) }
@@ -38,7 +38,7 @@ private struct AuthStringCatalogEntry: Decodable {
 }
 
 private struct AuthStringCatalogLocalization: Decodable {
-    let stringUnit: AuthStringCatalogUnit
+    let stringUnit: AuthStringCatalogUnit?
 }
 
 private struct AuthStringCatalogUnit: Decodable {

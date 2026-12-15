@@ -26,6 +26,16 @@ struct RootRouteView: View {
     }
 }
 
+extension AuthShellRoute {
+    var contentPaddingEdges: Edge.Set {
+        switch self {
+        case .home, .splash: []
+        case .login, .register, .recoverPassword: [.horizontal, .bottom]
+        case .welcome: .all
+        }
+    }
+}
+
 #Preview("Root route", traits: .modifier(ReguertaDesignSystemPreviewModifier())) {
     let environment = routePreviewEnvironment(.welcome)
     RootRouteView(

@@ -1,10 +1,768 @@
 # [HU-084] Stable shift coverage and earned credits
 
+## Develop acceptance and next step on 26 November 2026
+
+The agreed market and delivery journeys passed in Develop. The official 2027–28 preview proposed one use of the delivery credit and replayed the original receipt. The live credit stays pending. Production activation and store publication have separate gates. [Market evidence](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#market-offer-accepted-on-26-november) · [Official preview](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#annual-develop-policy-and-official-v2-preview-on-26-november).
+
+The side-by-side UI review started with the list, detail and confirmation for the same pending Market offer in the local rehearsal. The initial shift-swap form now uses a compact multiline reason field in iOS and the shared toolbar and a compact send action in Android. Continue through the Shifts member and administration journeys, then review the remaining app screens. Close with matching before and after pairs and a walkthrough on iPhone 11 and Xiaomi. [Revised shift-swap form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shift-swap-request-form-polish-on-26-november) · [Review order and acceptance criteria](../shifts/hu-084-stable-shift-coverage-and-credits/plan.md#ui-and-ux-pass-for-shifts).
+
+The outgoing and available-member swap states use matching copy in Turnos. The iOS confirmation is centered and the shared screen title uses its own typography style. The received request has a pair of centered, equal-width response buttons on both platforms. [Shift-swap activity](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shift-swap-activity-polish-on-26-november) · [Received swap](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#received-shift-swap-button-polish-on-26-november).
+
+The maintainer approved **Actividad reciente**, including the complete card and its session-local acknowledgement. In administration, the maintainer approved the matched buttons. **Actualizar situación** shows the member name, account status and matching confirmation copy in both apps. The iOS medium sheet puts the title beside the close X and places the text directly on the sheet surface. [Administration polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#reserve-and-spacing-administration-polish-on-27-november) · [Member status confirmation layout](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#member-status-sheet-header-and-layout-on-27-november).
+
+The maintainer approved the member status sheet layout and chose one destructive **Registrar baja** button beneath the **Registrar baja permanente** title, with a matching warning and a required reason in both apps. The iOS medium sheet shows the complete form at standard text size on iPhone 17. [Permanent departure form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#single-permanent-departure-confirmation-on-27-november).
+
+The ten-week spacing exception form uses a matching title and warning, separate shift dates and rounds, a fixed close icon and a centered confirmation on both platforms. [Spacing exception polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#spacing-exception-form-polish-on-27-november).
+
+The maintainer approved the medium exception sheet and moved to **Planificación de turnos** in Settings. Both forms now use persistent season labels and a compact **Previsualizar** action with a recognizable disabled state. [Planning settings polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shift-planning-settings-polish-on-27-november).
+
+The maintainer approved the planning form and moved to the joint preview confirmation. Both clients use the Regüerta dialog with equal-width actions in the standard row and stacked actions at accessibility sizes. [Preview confirmation polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#joint-planning-confirmation-polish-on-27-november).
+
+Both settings screens were captured with the same synthetic completed planning preview. The comparison covers its status, shift counts and private candidate preparation action. [Completed preview baseline](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#completed-planning-preview-baseline-on-27-november).
+
+The maintainer approved **Preparar propuesta** and asked for its confirmation to match **Previsualizar turnos conjuntos**. Both clients use the same Regüerta layout with equal-width actions and an accessibility stack. [Prepare proposal confirmation polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#prepare-proposal-confirmation-polish-on-27-november).
+
+The prepared proposal result now says **Propuesta preparada**, uses the singular or plural for each count, and shows one assignee per line below each shift on both clients. [Prepared proposal polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#prepared-private-proposal-polish-on-27-november).
+
+The administrator's **Confirmar cobertura realizada** prompt now uses the shared Regüerta information dialog in both clients, with the credit warning and matching **Cancelar** and **Confirmar** actions. [Completion confirmation polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#coverage-completion-confirmation-polish-on-27-november).
+
+The iOS **Marcar como no realizada** form now follows the **Registrar baja** sheet style with a full title, close icon, rounded required reason field and destructive **Confirmar**. [Not performed polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#coverage-not-performed-polish-on-27-november).
+
+Both clients use the shared Regüerta dialog for **Iniciar selección de reserva** and explain that offers are handled in a later step. [Start reserve selection polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#start-reserve-selection-polish-on-27-november).
+
+Both **Continuar selección** forms use the same editable minutes field and rounded expiry summary. iOS keeps the medium Coverage sheet and Android uses the existing dialog. [Continue selection deadline parity](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#continue-selection-deadline-parity-on-27-november).
+
+The administrator's pending offer now highlights the recipient and expiry and shows a centered red **Cancelar solicitud** action on both clients. [Pending reserve offer polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#administrative-reserve-offer-polish-on-27-november).
+
+The expired reserve offer in both apps shows **Cerrar oferta** and **Cancelar solicitud** centered at the same width. The shared Regüerta dialog confirms **Cerrar oferta** and explains that the coverage request stays open. [Expired offer dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#expired-reserve-offer-dialog-and-action-widths-on-27-november).
+
+After closing the same test offer, both apps show **Vacante abierta** with the phase, absent member and reason in the same order. **Continuar selección** and **Cancelar solicitud** use the same centered treatment as the two actions in the expired offer detail. [Reopened vacancy polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#reopened-reserve-vacancy-polish-on-27-november).
+
+The **Inscripción de voluntarios** detail now follows the reserve vacancy layout on both clients, including the inset deadline and centered actions with equal widths. [Volunteer registration polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#volunteer-registration-polish-on-27-november).
+
+Both clients explain the next offer and the empty-list outcome above **Continuar selección** in the volunteer phase. [Selection guidance](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#guidance-before-continuing-volunteer-selection-on-27-november).
+
+The **Requiere sorteo** detail groups the phase, deadline, absent member and reason in the same order, with centered actions of equal width in both apps. **Preparar sorteo** names the button and confirmation. [Draw required polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#draw-required-detail-polish-on-27-november).
+
+Both clients show **Preparar sorteo** in the shared Regüerta dialog and explain the participant list and public round. [Prepare draw dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-prepare-draw-confirmation-on-27-november).
+
+The next paired review compares the same vacancy before and after **Consultar ronda** becomes available. The shorter label fits the shared action width at standard text size. [Stored round](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#stored-round-wait-and-consultation-availability-on-27-november).
+
+The **Consultar ronda** confirmation uses the shared Regüerta dialog and explains that verification records the draw order before selection continues. [Consult round dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-consult-round-confirmation-on-27-november).
+
+The **Sorteo verificado** detail now shows the phase deadline, the next-offer explanation and equal-width centered actions on both clients. [Verified draw polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#verified-draw-detail-polish-on-27-november).
+
+Both clients show **Resolución administrativa** with the shared vacancy layout, centered equal-width actions and the shorter **Ofrecer cobertura** label. [Administrative resolution polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#administrative-resolution-detail-polish-on-27-november).
+
+Both **Ofrecer cobertura** forms use the shared Coverage style with the same fields, editable minutes, rounded expiry summary and centered **Confirmar**. The paired captures show the same open vacancy with disabled and enabled confirmation. [Administrative offer polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#administrative-coverage-offer-form-polish-on-27-november).
+
+Both clients show the same pending administrative offer with the recipient and expiry highlighted, **Voluntariado cerrado** below the absence reason, and **Cancelar solicitud** centered. [Pending administrative offer polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#pending-administrative-coverage-offer-polish-on-27-november).
+
+The recipient's pending offer now highlights the response deadline and uses centered, equal-width **Aceptar cobertura** and **Rechazar oferta** buttons on both platforms. [Recipient polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#administrative-coverage-offer-recipient-polish-on-28-november).
+
+**Aceptar cobertura** uses the Regüerta dialogue with the same explanation, equal-width **Volver** and **Confirmar** actions and stacked accessibility layout on both platforms. [Shared acceptance dialogue](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-coverage-acceptance-dialogue-on-28-november).
+
+**Rechazar oferta** uses the same Regüerta dialogue as **Aceptar cobertura**, with a specific explanation that the request stays open and equal-width controls on both clients. [Shared rejection dialogue](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-coverage-rejection-dialogue-on-28-november).
+
+Both clients use the shared detail style for **Cobertura aceptada**, with **Socio que cubre** highlighted and the previous volunteer cutoff shown only if it occurred by acceptance. [Accepted coverage polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#accepted-administrative-coverage-detail-polish-on-28-november).
+
+Both clients show **Cobertura realizada** with the accepted assignment layout, including the highlighted substitute and a verified historical volunteer cutoff where available. [Completed coverage polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#completed-administrative-coverage-detail-polish-on-28-november).
+
+Both clients use the shared detail style for **Cobertura no realizada**, with **Socio asignado** highlighted and a historical volunteer cutoff where available. [Unperformed coverage polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#unperformed-administrative-coverage-detail-polish-on-28-november).
+
+Both clients use **Solicitud cancelada** and a centered **Reabrir solicitud** button. The note explains that reopening preserves the selection history. [Cancelled coverage polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#cancelled-administrative-coverage-detail-polish-on-28-november).
+
+Both **Reabrir solicitud** forms use the Coverage style, a close icon and centered confirmation below the reason. The iOS form fits at the medium detent. [Reopen form polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#reopen-coverage-request-form-polish-on-28-november).
+
+The paired local reopening returned both clients to the same administrative vacancy with its original target and no active offer. [Reopened request](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#reopened-coverage-request-detail-on-28-november).
+
+The saved-round outage detail was captured from a matching local coverage notice. Both clients show that the same round can be consulted again. [Round outage baseline](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#saved-draw-round-provider-outage-baseline-on-28-november).
+
+Both clients show the same **Envío sin confirmar** card and centered **Reintentar** action, while retaining the original operation. [Unconfirmed feedback polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#unconfirmed-coverage-submission-feedback-polish-on-28-november).
+
+The same local access rejection returned both clients to the rehearsal sign-in screen with matching warning text and an unchanged pending offer. [Access rejection baseline](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#coverage-acceptance-after-access-rejection-on-28-november).
+
+Both clients reuse the Coverage feedback card and center **Entrar** at half the width of the rehearsal form. [Access rejection polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-coverage-rejection-card-and-centered-sign-in-on-28-november).
+
+Both clients show the same terminal preview status for 2027 below **Previsualizar**. The persistent result displays the status without the available Market failure detail. [Failed planning preview baseline](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#failed-joint-planning-preview-baseline-on-28-november).
+
+Both clients show **La última previsualización falló** in the same feedback-card style with guidance for the Mercado and Reparto member-count failures. [Failed planning preview polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#failed-planning-preview-feedback-polish-on-28-november).
+
+The progress comparison covers the queued and calculating states for the joint 2027 preview on both clients. Both continue to offer **Previsualizar** with valid seasons. [Planning progress baseline](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#joint-planning-preview-in-progress-baseline-on-28-november).
+
+Both apps show **Previsualización en curso** with a plain-language status and disable **Previsualizar** until the tracked request completes or fails. [Planning progress polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#joint-planning-preview-in-progress-polish-on-28-november).
+
+Both apps show the progress text and the same candidate while the board refreshes after a simulated completed activation. [Board refresh baseline](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#board-refresh-after-simulated-planning-activation-baseline-on-28-november).
+
+Both apps show **Actualizando turnos** in the shared card and disable **Previsualizar** during the board update. The summary and proposal remain visible. [Board refresh polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#board-refresh-feedback-polish-on-28-november).
+
+The paired terminal capture shows the completed activation status, the candidate and the available **Previsualizar** action after the local board read ends. [Activation result baseline](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#planning-activation-result-after-the-board-refresh-baseline-on-28-november).
+
+Both apps show **Turnos actualizados** after confirming the board read for the activation. Between refresh attempts, **Activación completada** indicates that the board update is pending. [Activation result polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#completed-board-update-feedback-polish-on-28-november).
+
+The empty admitted Coverage overview was compared from Turnos. Both clients show one heading, the four empty sections and the available absence action. [Empty Coverage baseline](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#empty-coverage-overview-from-shifts-baseline-on-28-november).
+
+The iOS overview brings **Comunicar ausencia** closer to the title. Empty request and notice messages use the same card style in both clients. [Empty Coverage polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#empty-coverage-cards-and-header-spacing-polish-on-28-november).
+
+Both clients show the populated **Avisos de cobertura** section and open the corresponding pending offer when the member taps the notice. [Coverage notice comparison](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#coverage-notice-from-the-normal-overview-baseline-on-28-november).
+
+The compact notice cards say **Ver oferta** for the member's current pending offer. [Pending offer notice](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#compact-pending-offer-notice-on-28-november).
+
+Both clients show the same original delivery date and draft day in **Cambiar día de reparto**. The Android selector can offer days outside the calendar's exception policy. [Delivery calendar comparison](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#change-delivery-day-from-settings-baseline-on-28-november).
+
+Android now uses the Regüerta surface for the delivery-day editor. iOS uses a toolbar save icon and a compact Cabin Sketch week selector. [Delivery calendar polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#delivery-calendar-editor-polish-on-28-november).
+
+The maintainer preferred the native iOS week wheel. The wheel now renders both selected and neighboring weeks in Cabin Sketch. [Delivery calendar wheel](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#native-ios-delivery-week-wheel-on-28-november).
+
+Both clients recovered the Coverage overview after a failed initial read when the member used **Actualizar**. [Coverage load failure](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#initial-coverage-load-failure-baseline-on-28-november).
+
+Both clients now use a matching load failure card with centered **Reintentar**. The absence action returns with the overview data. [Coverage load error polish](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-coverage-read-failure-card-on-28-november).
+
+The follow-up places the load failure heading directly on the screen surface and centers **Reintentar** at half the screen width on both clients. [Coverage load error layout](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#coverage-load-error-layout-follow-up-on-28-november).
+
+The retry has more space below the heading on both clients. The iOS heading aligns with the list margin. [Coverage load error spacing](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#coverage-load-error-spacing-and-alignment-on-28-november).
+
+Both clients show the effective Thursday date in the Delivery board and swap form when a local calendar exception moves the first shift. [Delivery board exception](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#delivery-board-with-a-calendar-exception-on-28-november).
+
+Both clients show pending personal assignments in **Mis próximos turnos** while displaying the scheduled Delivery rows in the board. [Pending personal shifts](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#personal-shifts-pending-with-a-populated-board-on-28-november).
+
+Both clients show the cancelled swap in **Actividad reciente** and retain the original Delivery assignment. [Cancelled swap](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#cancelled-shift-swap-history-on-28-november).
+
+The iOS history card now fills the available width and both clients use the same secondary surface for the card. [Cancelled swap card](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#cancelled-shift-swap-card-polish-on-28-november).
+
+The initial comparison found a waiting status on an open swap after the only candidate declined. [Swap after decline](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shift-swap-request-after-the-only-candidate-declines-on-28-november).
+
+The iOS outgoing card fills the available width. Both clients center the outlined **Cancelar solicitud** button. [Outgoing swap card](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#outgoing-shift-swap-card-polish-on-28-november).
+
+Both clients now show **No hay socios disponibles** after every candidate declines and retain the waiting message while at least one reply is pending. The outgoing card uses the secondary surface, which makes the outlined **Cancelar solicitud** button stand out. [Outgoing swap status](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shift-swap-status-after-all-candidates-decline-on-28-november).
+
+Both clients display two **Socios disponibles** choices and their confirmation buttons in the initial view. [Two available members](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shift-swap-with-two-available-members-on-28-november).
+
+The Market board shows both updated rosters as **Confirmado** after a local reciprocal swap, and the personal summary shows Marta's new date. [Market board after swap](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#market-board-after-a-confirmed-swap-on-29-november).
+
+A read-only coverage offer shows the same case details, deadline and warning in both apps. [Read-only coverage offer](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#read-only-coverage-offer-on-29-november).
+
+An administrative offer now reads **Oferta enviada por administración** in both detail views. [Administrative offer label](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#administrative-offer-label-on-29-november).
+
+The recipient sees **La oferta ha caducado** in the detail after the deadline. The overview still reads **Pendiente de respuesta**. [Expired offer for the recipient](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#expired-coverage-offer-from-the-recipient-view-on-29-november).
+
+Both clients now use **solicitud de cambio** and **Expira el** in Coverage. The list and detail show the same expired status when the visible request reaches its deadline. [Change request wording and expiry](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#change-request-wording-and-expiry-on-29-november).
+
+The buttons use **Ver oferta**, **Rechazar oferta** and **Cerrar oferta** to fit on one line at standard text size. [Short Coverage buttons](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#short-coverage-button-labels-on-29-november).
+
+After the recipient declines the offer, the same notice opens the current case and both clients show **Vacante abierta**. [Coverage after decline](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#coverage-detail-after-the-recipient-declines-on-29-november).
+
+Both clients now show **Turno sin cubrir** for an open case and **Pendiente de asignación** when it awaits administrative assignment. [Uncovered shift labels](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#uncovered-shift-and-pending-assignment-labels-on-29-november).
+
+Both clients show the loading message in the personal summary and the board while the first shift data is pending. [Initial board load](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#initial-shift-board-loading-on-29-november).
+
+Both clients now show one loading card under the selector. The personal summary appears with its data. [Single board loading message](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#single-loading-message-in-shifts-on-29-november).
+
+When the first board read fails without prior data, both clients return to the empty board after a temporary notice. Reopening restored the assignments in the local check. [Initial board read failure](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#initial-shift-board-read-failure-on-29-november).
+
+Both clients show **No se pudieron cargar los turnos** with a centered **Reintentar** when the board read fails. [Board load failure and retry](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#persistent-board-load-failure-and-retry-on-29-november).
+
+A successful read with no assignments displays the empty state for the selected shift type in both clients. [Successful empty board](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#empty-reparto-and-mercado-after-a-successful-read-on-29-november).
+
+Both clients omit **Mis próximos turnos** when the entire board is empty. [Empty board without the summary](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#empty-board-without-the-personal-summary-on-29-november).
+
+In the initial comparison, both clients kept the reason and the form after an unconfirmed swap send. The send control stayed disabled on iOS and was enabled again on Android. [Unconfirmed swap send](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#unconfirmed-shift-swap-send-on-29-november).
+
+Both clients now disable a second send and show **Comprobar envío**, which consults the existing requests for the same member and shift. [Check an unconfirmed send](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#checking-an-unconfirmed-shift-swap-send-on-29-november).
+
+Both clients retain the editable draft after a definite send rejection. The iOS notice identifies the lack of eligible members, while Android shows the general shift-swap error. [Definite send rejection](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#definitive-shift-swap-send-rejection-on-29-november).
+
+Both clients now show the same Regüerta rejection dialog with matching form copy. **Entendido** closes the dialog and preserves the editable draft. [Rejection dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-shift-swap-rejection-dialog-on-29-november).
+
+The available member sees the applied exchange with the selected member and keeps his original lead assignment in **Mis próximos turnos** on both clients. [Unselected member history](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#applied-shift-swap-from-the-unselected-member-on-29-november).
+
+Both clients say **Cambio confirmado** and identify who exchanged shifts. [Confirmed history card](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#confirmed-shift-swap-card-without-the-reminder-on-29-november).
+
+After **Puedo**, both clients show the board again, with the answered request out of the recipient's inbox and the original assignments in place while the requester decides. [After offering a swap](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#after-offering-a-shift-swap-on-29-november).
+
+Both clients now acknowledge **Puedo** with **Respuesta registrada**, including the pending confirmation by the requester. [Response recorded dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#response-recorded-dialog-after-puedo-on-29-november).
+
+After **No puedo**, both clients remove the answered request from the recipient's inbox and show the original assignments while the other invited member can still answer. [After declining a swap](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#after-declining-a-shift-swap-on-29-november).
+
+The requester sees the same available-response notice in both notification lists, with a text unread indicator in iOS and an unread envelope in Android. [Available response notification](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#available-shift-swap-response-notification-on-29-november).
+
+Both clients now show the date inside each notification card and distinguish read from unread by the Regüerta palette surfaces, with the state exposed to assistive technology. [Notification cards](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#notification-card-surfaces-and-dates-on-29-november).
+
+Both clients open the protected current shift detail in the notification card and show the same lead and support roles. [Notification shift detail](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shift-detail-opened-from-a-notification-on-29-november).
+
+Both clients use a dedicated chevron button to expand or collapse the current shift within the original notification card. [Notification disclosure](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#expand-and-collapse-the-notification-shift-detail-on-30-november).
+
+Both clients return the notification card to its collapsed state and show temporary feedback after a failed shift-detail read. [Notification detail load failure](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#notification-shift-detail-load-failure-on-30-november).
+
+Both clients now show the Regüerta error dialog for a failed notification detail read. **Entendido** leaves the original card available for another user-initiated query. [Notification detail error dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#notification-detail-error-dialog-on-30-november).
+
+Both clients show the same six planned Market dates and offer a swap in Marta's two assigned rows. [Six-week Market board](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#six-week-market-board-on-30-november).
+
+Both clients show the same Market swap form copy. The local review records the layout with the keyboard open and the selected segment after returning to the board. [Market swap form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#market-shift-swap-form-on-30-november).
+
+Both clients show the date and the same pending response message in **Tus solicitudes** after a locally acknowledged Market swap request. [Market swap submission](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#market-shift-swap-submission-on-30-november).
+
+Both clients use centered headings and horizontal shift-swap cards. **Cancelar** keeps its secondary button style and has a date-specific accessible name when the shift is available. [Horizontal shift-swap cards](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#horizontal-shift-swap-cards-on-30-november).
+
+Both clients now use the selected 180 pt/dp width for horizontal shift-swap cards at standard text size. The enlarged-text checks kept **Cancelar** readable. [Width comparison](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#comparing-180-and-200-ptdp).
+
+The paired review shows one Market swap with two options from the recipient's account. [Received Market swap](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#market-swap-received-with-two-options-on-30-november).
+
+Both clients put **Puedo** and **No puedo** side by side in wider received cards at standard text size. Android uses the secondary green surface. [Compact response buttons](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#compact-response-buttons-for-received-swaps).
+
+The received cards now identify the requester by name and label both dates with **Su turno** and **Tu turno**. [Requester and shift labels](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#requester-and-shift-labels-in-received-cards).
+
+The paired review shows two available dates from one Market member before the requester confirms an option. [Two dates offered by the same member](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#two-dates-offered-by-the-same-member-on-30-november).
+
+Both clients present the two exchange dates in a three-line summary with **Confirmar** on the wider proposal cards. [Three-line exchange summary](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#three-line-exchange-summary-for-available-options).
+
+The paired review from the selected member's account shows the confirmed Market exchange in history and in the updated board. [Confirmed Market swap](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#confirmed-market-swap-from-the-selected-member-on-30-november).
+
+Both clients present the confirmed change in the Regüerta dialog with a local **Entendido** action. [Custom dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#custom-dialog-for-the-confirmed-market-swap).
+
+The dialog shows the new date for the signed-in participant and the exchange result. [New assignment in the dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#new-assignment-in-the-confirmed-swap-dialog).
+
+The paired review shows the unread general notice after a confirmed swap. [Confirmed swap notification](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#confirmed-swap-notification-on-30-november).
+
+The weekly summary on Home shows the same Market date and team on both platforms after the swap. [Updated Market team on Home](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#updated-market-team-on-home-on-30-november).
+
+Home shows independent filled and outlined order buttons on iOS and a green weekly grid on Android. [Order buttons and weekly grid](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#order-buttons-and-weekly-grid-on-home).
+
+The previous order opened from Home shows the supplier, matching line items and the same total in consultation mode on both platforms. [Previous order opened from Home](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#previous-order-opened-from-home-on-30-november).
+
+The previous-order card in iOS now uses the Regüerta secondary surface. [Card background](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#card-background-for-the-previous-order-on-ios).
+
+The paired review shows the same incoming order in both tabs of **Pedidos a preparar**. [Received orders to prepare](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#received-orders-to-prepare-on-30-november).
+
+The Android selector uses a 28 dp visible track at standard text size and retains 48 dp touch targets. [Compact Android received-orders selector](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#compact-android-received-orders-selector).
+
+The received-order history opens the same week on both clients. The Android week picker has low text contrast in light appearance. [Received-order history and week picker](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#received-order-history-and-week-picker).
+
+Both histories show the full date range below the title. Android uses green cards, compact tabs and a week picker with readable dates. [History title, cards and week picker](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#history-title-cards-and-week-picker).
+
+The inline Android week selector is more compact, and its product cards center quantities above their units. Both week sheets use icon actions. [Inline week selector and icon actions](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#inline-week-selector-and-icon-actions).
+
+The received-order week sheets now share the heading **Elige semana**. Android shows **Seleccionar** as a labeled button below the wheel. [Week picker heading and Android confirmation label](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#week-picker-heading-and-android-confirmation-label).
+
+The Android week sheet uses the standard close icon and the primary Regüerta button. [Standard Android week-sheet buttons](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#standard-android-week-sheet-buttons).
+
+**Todos mis pedidos** shows the same week, order lines and total on iOS and Android. [Personal order history](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#personal-order-history-on-30-november).
+
+The personal and received-order histories share the week controls and picker styling on both platforms. [Shared style for both order histories](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-style-for-both-order-histories).
+
+The personal order screen shows **Mi pedido de la semana** above the selected dates. [Weekly personal order title](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#weekly-personal-order-title).
+
+The producer's **Mis productos** catalog shows the same prices, stock and per-product actions in both apps. [Producer product catalog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#producer-product-catalog-on-30-november). Both apps show **Añadir producto**, with the standard primary button on Android. [Standard add-product button](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#standard-add-product-button).
+
+Before a producer creates a product, both catalogs show **Todavía no has creado ningún producto.** and open the blank form from **Añadir producto**. Android uses the neutral empty-state card from Community and Notifications. [Empty producer product catalog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#empty-producer-product-catalog).
+
+While the producer catalog loads, both apps show **Cargando productos…** and keep **Añadir producto** visible. Android uses the same neutral card for loading and the empty state. The completed local read replaces the notice with the product list. [Producer product catalog loading](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#producer-product-catalog-loading).
+
+If the producer catalog read fails, both apps show **No se pudieron cargar los productos** with **Reintentar** centered inside a neutral card. Retrying reloads the catalog from the same screen. The empty-state message follows a successful read. [Producer product catalog load failure](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#producer-product-catalog-load-failure).
+
+The empty **Añadir producto** form was compared at the top and bottom for the same producer. [New product form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#new-product-form).
+
+**Añadir producto** now shares field labels and selector prompts across platforms. Android places the smaller photo beside stock and pairs each quantity with its selector at standard text size. [Compact new product form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#compact-new-product-form).
+
+Tapping the photo placeholder shows **Cámara** and **Galería**. **Galería** opens each platform's system picker, and closing it returns to the product draft. [Product photo source](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#product-photo-source) · [Product photo system picker](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#product-photo-system-picker).
+
+The photo chosen in **Añadir producto** appears next to the stock controls before saving. Android uses the Regüerta **Imagen subida** confirmation dialog. **Aceptar** returns to the draft with the image. [Product photo preview before saving](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#product-photo-preview-before-saving) · [Android product photo confirmation dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#android-product-photo-confirmation-dialog).
+
+Both apps show the Regüerta error dialog **No se pudo subir la foto del producto** after a rejected upload. **Aceptar** preserves the draft and allows retrying from the photo picker. [Shared product photo upload error dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-product-photo-upload-error-dialog).
+
+After creating a new product, both apps return to **Mis productos** and show the Regüerta **Producto creado** dialog. **Aceptar** reveals the card with the same green outline as **Usuarios**. [Shared product creation confirmation and outline](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-product-creation-confirmation-and-outline).
+
+**Editar producto** was compared using the same listing, including the different display of a stored legacy unit. [Editing an existing product](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#editing-an-existing-product).
+
+Common-purchase managers without the producer role can choose **Puntual** or **Estacional** in both editors. Both hide these controls for a manager with the producer role, which the Users editor adds when enabling common-purchase management. [Editing a common purchase](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#editing-a-common-purchase).
+
+Both product editors now require applicable selections before enabling their primary action. [Required product editor selections](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#required-product-editor-selections).
+
+Both **A granel** editors label the price **Precio (€/kg)**. Android shows the weight fields in one row when space permits and stacks them on a narrow screen or with enlarged text. [Bulk price unit and adaptive Android weight fields](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#bulk-price-unit-and-adaptive-android-weight-fields).
+
+Both **Envase** selectors show the same 11 containers for a producer with assigned parity and mark the selected option inside the menu. Compact Android shows eight options on entry at standard text size. [Compact Android container selector and selection mark](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#compact-android-container-selector-and-selection-mark).
+
+Both **Unidad** menus show five unit options for the same boxed product draft. iOS marks the chosen unit in the menu and Android displays it in the field. [Product unit selector](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#product-unit-selector).
+
+The iOS **Envase** and **Unidad** options use Cabin Sketch in anchored popovers. [Regüerta typography in the iOS product selectors](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#regüerta-typography-in-the-ios-product-selectors).
+
+After saving an edited product, both catalogs show the Regüerta **Producto actualizado** dialog. **Aceptar** reveals the saved product with a green outline. [Shared product update confirmation and outline](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-product-update-confirmation-and-outline).
+
+Both apps reject an Ecocesta price that differs from another active listing. Android explains the common-price rule and iOS shows a generic save notice. [Ecocesta price conflict](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#ecocesta-price-conflict).
+
+Both catalogs were compared after archiving the same example product in local memory. [Archived product in the catalog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#archived-product-in-the-catalog).
+
+When all products are archived, both apps show the empty-catalog notice above the archived section. [Catalog with archived products only](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#catalog-with-archived-products-only).
+
+Both catalogs now confirm archive actions in the shared dialog and use a gray surface for archived cards. [Product archive confirmation](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#product-archive-confirmation).
+
+The initial archive failure comparison showed a bottom notice that covered part of **Añadir producto**. [Product archive failure](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#product-archive-failure).
+
+A rejected archive now shows **No se pudo archivar el producto** in the shared Regüerta dialog. **Cerrar** returns to the active product in **Mis productos**. [Shared product archive error dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-product-archive-error-dialog).
+
+The initial product save failure comparison showed a bottom notice over the save area. Both clients kept the draft and the stored listing. [Product edit save failure](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#product-edit-save-failure).
+
+The product editor now shows **No se pudieron guardar los cambios** in the shared Regüerta dialog. **Cerrar** returns to the same draft with the save action available. [Shared product save error dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-product-save-error-dialog).
+
+Both apps show **Modo no disponible** off in **Ajustes** when the producer's catalog is active. [Producer availability in Settings](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#producer-availability-in-settings).
+
+Both apps show the same introductory text, shared profiles, and **Mi perfil** action in **Comunidad**. [Shared profiles in Comunidad](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-profiles-in-comunidad).
+
+Android **Comunidad** uses the app font in profile cards and the standard primary button for **Mi perfil**. [Compact Android cards in Comunidad](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#compact-android-cards-in-comunidad).
+
+The empty **Mi familia** form was compared for the same producer on both platforms. [Empty Mi familia form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#empty-mi-familia-form).
+
+**Mi familia** now uses the shared name input, a taller description area on iOS, and a standard Android save button below the fields. [Polished Mi familia form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#polished-mi-familia-form).
+
+The community carousel was compared on both platforms before and after a horizontal swipe. [Community profile carousel](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#community-profile-carousel).
+
+The same family profile detail was compared from the community carousel on both platforms. [Community family profile detail](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#community-family-profile-detail).
+
+Android family detail shows a single title and the family description below it. [Single family heading on Android](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#single-family-heading-on-android).
+
+Both apps show the same welcome article in the member **Noticias** feed. [News feed for a member](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#news-feed-for-a-member).
+
+The same empty **Nueva noticia** administrator form was compared on both platforms. [Empty news editor](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#empty-news-editor).
+
+**Nueva noticia** now uses the shared title field and centered optional image control. Android uses the primary creation button below the form. Archive appears only when editing. [Polished news editor](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#polished-news-editor).
+
+The title, body and optional image have more space between them on both platforms. [News editor section spacing](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#news-editor-section-spacing).
+
+The same existing article was compared in **Editar noticia**, including the archive switch reached by scrolling on compact Android. [Editing an existing article](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#editing-an-existing-article).
+
+The iOS body uses the app font. The edit toolbar confirms archive and restore on both apps while preserving pending edits. [Archive or restore an article from the editor](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#archive-or-restore-an-article-from-the-editor).
+
+The **Borrar noticia** dialog was compared using the same local article. Cancelling leaves the article in the feed on both apps. [News deletion confirmation](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#news-deletion-confirmation).
+
+The Android dialog now puts both actions side by side at standard text size. HU-057 distinguishes archiving from deletion. [News deletion dialog actions](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#news-deletion-dialog-actions).
+
+The News card includes archive or restore, and the editor toolbar includes delete. Both platforms reuse the existing confirmations. [News actions on cards and in the editor](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#news-actions-on-cards-and-in-the-editor).
+
+The News card uses ochre for archive, and Android **Nueva noticia** uses the shared primary button. [News archive color and create button](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#news-archive-color-and-create-button).
+
+The empty **Mandar notificación** form was compared under the same local administrator with **Todos los socios** selected. [Administrator notification form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#administrator-notification-form).
+
+**Mandar notificación** now uses the shared title field and app typography for all audience options. Android uses the light body surface and primary action. [Polished administrator notification form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#polished-administrator-notification-form).
+
+The same local submission showed **Notificación enviada** on both apps, and **Cerrar** returned to the inbox. [Administrator notification confirmation](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#administrator-notification-confirmation).
+
+The updated confirmation dims the full screen on iOS. The local walkthrough verified that backdrop taps leave it open and **Cerrar** returns to the inbox. [iOS notification backdrop](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#full-screen-notification-confirmation-backdrop-on-ios).
+
+After a rejected local send, both apps keep the draft and show **No se pudieron guardar los cambios** at the bottom. [Rejected administrator notification send](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#rejected-administrator-notification-send).
+
+Both apps show **Error al enviar** in the Regüerta dialog and keep the draft when the administrator selects **Cerrar**. [Shared notification send error dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-notification-send-error-dialog).
+
+Both apps display the same required-fields notice and keep the empty notification editor open. [Required fields in the administrator notification form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#required-fields-in-the-administrator-notification-form).
+
+Both apps keep **Enviar** disabled until the title and body contain text. [Notification send enabled only for a complete draft](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#notification-send-enabled-only-for-a-complete-draft).
+
+The paired local walkthrough shows the same unread test broadcast above the welcome notice in the producer's **Notificaciones** inbox on both apps. [Producer inbox comparison](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#administrative-broadcast-in-the-producer-inbox).
+
+The same local administrator can open **Regüertenses autorizados** and see the same three test accounts on both apps. The compact Android viewport requires scrolling to see the last card in full. [Authorized users comparison](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#authorized-users-directory).
+
+**Añadir regüertense** uses the primary button type style on Android and has a centered label at both standard and enlarged text sizes. [Updated Android button label](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#add-member-button-label-on-android).
+
+Both apps retain the existing **Regüertenses autorizados** list and show a notice when its refresh fails. [Users directory refresh failure](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#users-directory-refresh-failure).
+
+Both apps display **Error al cargar** in the shared dialog when the directory refresh fails. [Shared Users refresh error dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-users-refresh-error-dialog).
+
+Both apps show the empty creation form with the same fields, default switches and **Añadir** action at standard text size. [Empty add member form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#empty-add-member-form).
+
+The paired member editors use shared input styling and the labels **Es productor** and **Es administrador**. The local walkthrough checked the company field and return from the editor without saving. [Polished member form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-fields-and-role-labels-in-the-member-form).
+
+Both apps return to **Regüertenses autorizados** and highlight the new local test member after **Añadir**. [Successful member creation](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#successful-member-creation).
+
+Both apps keep the add form and entered fields after a rejected save. [Rejected member creation](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#rejected-member-creation).
+
+The Regüerta error dialog presents the rejected add on both apps. **Cerrar** returns to the existing draft and allows another attempt. [Member creation save failure dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#member-creation-save-failure-dialog).
+
+The original walkthrough recorded the required-fields notice and confirmed the entered email was retained when the name was missing. [Missing name in the member creation form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#missing-name-in-the-member-creation-form).
+
+Both apps keep **Añadir** disabled until the required fields contain text, including the company name for producers. [Required fields in the member creation form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#required-fields-in-the-member-creation-form).
+
+Both apps display **El miembro ya existe** for a duplicate email in **Añadir regüertense** and keep the draft. [Duplicate email in the member creation form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#duplicate-email-in-the-member-creation-form).
+
+Both apps display **Este email ya está en uso** in the shared dialog and keep the entered email and name on **Cerrar**. [Shared duplicate member email dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-duplicate-member-email-dialog).
+
+The paired **Actualizar regüertense** capture shows the same existing producer and read-only email on both apps. Scrolling in the compact Android emulator shows all roles. [Editing an existing member](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#editing-an-existing-member).
+
+The Android update form groups the role switches more closely and **Actualizar** floats above the scroll content. The last switch remains reachable at standard and enlarged text sizes. [Floating Android update action](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#floating-update-action-on-android).
+
+Both member editors now display **Encargado de compras comunes** for the purchases switch. [Member editor review](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#floating-update-action-on-android).
+
+Both Android member forms use identical compact spacing in the shared role section. [Android role spacing](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#matching-role-spacing-in-the-android-member-forms).
+
+Both apps use the Regüerta error dialog for **No se pudieron guardar los cambios** after a rejected member update. **Cerrar** leaves the draft ready to retry. [Member update failure dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#member-update-failure-dialog).
+
+Both apps return to **Regüertenses autorizados** and briefly highlight the edited member card after a confirmed save. [Successful member update](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#successful-member-update).
+
+Android reveals the saved card if needed. Both apps highlight the card with the same green outline over the normal fill. [Saved member visibility and shared highlight](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#saved-member-visibility-and-shared-highlight).
+
+Both apps show the member deactivation confirmation with the same warning. **Cancelar** kept the local test member active on both. [Member deactivation confirmation](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#member-deactivation-confirmation).
+
+Both apps now show **Desautorizar regüertense**. The iOS backdrop covers the full screen, and Android uses a row for **Cancelar** and **Aceptar** at standard text size. [Polished member access confirmation](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#polished-member-access-confirmation).
+
+Both apps show the generic save error after a rejected deauthorization and keep the test account active. [Rejected member deauthorization](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#rejected-member-deauthorization).
+
+Both apps use the Regüerta error dialog after a rejected access change. In Android the card displays a temporary outline after a confirmed save and keeps its normal fill. [Member access failure dialog and confirmed highlight](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#member-access-failure-dialog-and-confirmed-highlight).
+
+Both apps show the same inactive member reactivation confirmation. **Cancelar** kept the local test member inactive on both. [Member reactivation confirmation](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#member-reactivation-confirmation).
+
+Both apps now say **Volver a autorizar**. Android uses a row for **Cancelar** and **Aceptar** at standard text size. [Polished access restoration confirmation](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#polished-access-restoration-confirmation).
+
+Both apps restore access for the local test member, return to **Usuarios** and briefly highlight the card. [Successful member access restoration](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#successful-member-access-restoration).
+
+Both apps display the Regüerta error dialog after a rejected access restoration. **Cerrar** leaves the local test member inactive with **Volver a autorizar** available. [Rejected member access restoration](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#rejected-member-access-restoration).
+
+iOS preserves the shared horizontal margins and shows the complete card outline and native switch tracks. [iOS card and switch clipping](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#ios-card-and-switch-clipping).
+
+The inactive test account remains in **Usuarios** with the same visible styling and the accessible action **Volver a autorizar**. [Inactive account in the directory](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#inactive-account-in-the-directory).
+
+Both apps show the empty **Consultar estatutos** form and full PDF action with local assistant availability simulated. [Empty bylaws consultation](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#empty-bylaws-consultation).
+
+Both apps now present the shared introduction, the primary **Consultar estatutos** button and a dedicated question heading. The bundled PDF opened on both apps. [Polished bylaws entry](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#polished-bylaws-entry).
+
+Both viewers open the same bundled bylaws PDF and provide a return action to **Consultar estatutos**. [Bylaws PDF viewer](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#bylaws-pdf-viewer).
+
+The iOS viewer has a leading close X. Android has a back arrow and uses the viewer background around the PDF pages. Both actions were checked locally. [Polished bylaws PDF viewer](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#polished-bylaws-pdf-viewer).
+
+The Android viewer labels each sheet with the singular **Página**. [Polished bylaws PDF viewer](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#polished-bylaws-pdf-viewer).
+
+The baseline PDF opening failure showed a banner on iOS and an error inside the Android viewer. Both kept the question. [Bylaws PDF opening failure](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#bylaws-pdf-opening-failure).
+
+Both apps now use the same Regüerta error dialog after a failure opening the bylaws PDF. **Cerrar** returns to the consultation and preserves the draft. [Shared bylaws PDF opening error dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-bylaws-pdf-opening-error-dialog).
+
+Both apps show the same simulated bylaws answer and the bundled article 15 citation. [Bylaws answer comparison](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#bylaws-answer-comparison).
+
+Android shows the citation in the shared green Regüerta card with a Cabin Sketch article heading. [Polished Android bylaws source](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#polished-android-bylaws-source).
+
+Both apps show an in-field progress indicator during a bylaws question and restore the send action after the answer. The initial comparison showed a disabled PDF button on Android during the wait. [Bylaws answer in progress](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#bylaws-answer-in-progress).
+
+Both apps now keep the PDF action available while preparing the answer. [PDF access during a bylaws question](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#pdf-access-during-a-bylaws-question).
+
+The initial generation failure comparison showed iOS keeping the editor available and Android switching to the PDF-only presentation after a transient notice. [Bylaws generation failure](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#bylaws-generation-failure).
+
+Both apps now retain the editable question after a generation failure, with the send action and PDF available. [Retrying after a bylaws generation failure](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#retrying-after-a-bylaws-generation-failure).
+
+Both apps use the shared Regüerta error dialog for a generation failure. **Cerrar** returns to the question with the draft and both recovery actions available. [Bylaws generation failure dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#bylaws-generation-failure-dialog).
+
+The paired PDF-only state shows the same primary PDF action on both apps when questions are unavailable. [Bylaws PDF-only presentation](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#bylaws-pdf-only-presentation).
+
+For the same unrelated bylaws question, iOS keeps its composer and Android falls back to the full PDF after a transient notice. [Unrelated bylaws question](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#unrelated-bylaws-question).
+
+Both apps now use the same Regüerta dialog when a bylaws question has no answer. Closing it retains the question and leaves the PDF available. [Shared bylaws no-answer dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-bylaws-no-answer-dialog).
+
+The maintainer accepted the bylaws dialog. The sign-out confirmation was captured from Home and **Volver** kept the local test session on both apps. [Sign-out confirmation](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#sign-out-confirmation).
+
+Android sign-out actions now share one row and the available width at standard size. The focused check confirmed stacking at 200% and dismissal with **Volver** at both sizes. [Aligned sign-out actions](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#aligned-sign-out-actions).
+
+The maintainer accepted the sign-out dialog. Both clients now have a paired visual reference for Bienvenida with the session signed out. [Signed-out welcome screen](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#signed-out-welcome-screen).
+
+Android Bienvenida has a smaller heading and logo and uses the standard Regüerta primary action. Both welcome actions fit at standard size and 200% in the compact Android fixture. [Polished Android welcome screen](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#polished-android-welcome-screen).
+
+The maintainer accepted Bienvenida. Both platforms now have a paired visual reference for the empty sign-in form reached from Bienvenida. [Empty sign-in form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#empty-sign-in-form).
+
+Android sign-in labels match iOS capitalization and the primary button matches Bienvenida’s style and measured height. [Aligned Android sign-in labels and action](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#aligned-android-sign-in-labels-and-action).
+
+Login now uses Android’s shared header and aligns with the existing Estatutos header position and typography on iOS. [Standard sign-in headers](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#standard-sign-in-headers).
+
+The maintainer accepted the sign-in header. Both apps have a paired visual reference for the empty recovery form and returned to sign-in with **Volver**. [Empty password recovery form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#empty-password-recovery-form).
+
+The recovery header and action style now match sign-in on both apps. **Enviar email** fits on one line at standard text size. [Aligned password recovery form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#aligned-password-recovery-form).
+
+The maintainer accepted recovery. Both apps have a paired visual reference for the empty registration form and returned to Bienvenida with **Volver**. [Empty registration form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#empty-registration-form).
+
+Registration now follows the sign-in and recovery header layout. Android labels use natural capitalization and the primary Registrarse action matches the Bienvenida button height. [Aligned registration form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#aligned-registration-form).
+
+The maintainer accepted the registration layout. The duplicate email comparison reproduced the generic sign-in message on Android when the task failure is wrapped. iOS shows the specific email-in-use feedback. [Duplicate email registration feedback](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#duplicate-email-registration-feedback).
+
+Android now recognizes an email collision from a wrapped registration task and shows **Este email ya está en uso** under Email, matching iOS. [Matched duplicate email feedback](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#matched-duplicate-email-feedback).
+
+The maintainer accepted the duplicate email correction. The next comparison shows the simulated verification notice after registration and the resulting form state on both apps. [Verification notice after registration](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#verification-notice-after-registration).
+
+Both apps now present the shared **Cuenta creada** dialog with the same verification instructions. The iOS form clears to its initial validation state on dismissal. [Shared registration verification dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-registration-verification-dialog).
+
+The maintainer accepted the registration dialog. Both apps were captured after a simulated recovery request and returned to Bienvenida with **Aceptar**. [Password recovery request confirmation](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#password-recovery-request-confirmation).
+
+The optional update at startup was compared with local policies. Both apps reached Bienvenida with **Más tarde**. [Optional update at startup](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#optional-update-at-startup).
+
+The optional update now has full-screen dimming on iOS, the same **Actualizar** label on both apps, and an equal-width row on Android that stacks at enlarged text size. [Aligned optional update dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#aligned-optional-update-dialog).
+
+The maintainer accepted the optional update notice. Both apps show the same mandatory update notice and remain at startup when the backdrop is tapped. [Mandatory update at startup](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#mandatory-update-at-startup).
+
+The maintainer accepted the mandatory update notice. A local missing version policy reproduces the unavailable check in both apps. **Reintentar** shows the notice again and **Continuar** opens Bienvenida. [Unavailable version check at startup](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#unavailable-version-check-at-startup).
+
+The unavailable startup check now uses the same explanation and error style in both apps. Android shows equal-width actions at standard text size and stacks them at enlarged text size. [Aligned unavailable version check dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#aligned-unavailable-version-check-dialog).
+
+The maintainer accepted the revised unavailable check. The timeout notice was reproduced with a delayed local version policy. Both apps retry the check or continue to Bienvenida. [Version check timeout at startup](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#version-check-timeout-at-startup).
+
+The timeout notice now shares the original iOS title and explanation and uses the error style in both apps. Android shows equal-width actions in a row at standard text size and stacks them at enlarged text size. [Aligned version check timeout dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#aligned-version-check-timeout-dialog).
+
+The maintainer accepted the revised timeout notice. Both apps show **Email o contraseña incorrectos** below the password. iOS leaves the masked password in place and Android clears the field. [Rejected sign-in with invalid credentials](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#rejected-sign-in-with-invalid-credentials).
+
+Both apps now retain the masked password after a credential rejection. **Iniciar sesión** remains disabled until either credential changes and the form passes validation. [Retained sign-in password and retry after editing](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#retained-sign-in-password-and-retry-after-editing).
+
+The maintainer accepted the revised credential rejection. After a simulated verification resend at sign-in, iOS shows a bottom banner and clears the fields. Android shows the notice under the retained email. [Unverified email at sign-in](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#unverified-email-at-sign-in).
+
+Both apps now show **Verifica tu email** in the shared dialog after a confirmed resend. **Aceptar** leaves the original email, an empty password and neutral fields on the login form. [Shared sign-in verification dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-sign-in-verification-dialog).
+
+The maintainer accepted the shared verification dialog. Both apps show the unauthorized email notice and return to Bienvenida with **Cerrar sesión** after a local sign-in with no linked member. [Unauthorized email after sign-in](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#unauthorized-email-after-sign-in).
+
+The maintainer accepted the unauthorized email notice. Both apps display **Sesión caducada** after simulated expiry and open the empty sign-in form with **Iniciar sesión otra vez**. [Expired session notice](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#expired-session-notice).
+
+The expired session action now reads **Iniciar sesión** in both apps and opens the empty sign-in form. [Shorter expired session action](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shorter-expired-session-action).
+
+The maintainer accepted the expired session notice. The editable weekly catalog was compared using matching local products and an empty cart before placing any order. [Editable weekly order catalog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#editable-weekly-order-catalog).
+
+Android now fits both sample product cards above search at standard text size. The producer strip has equal card-aligned margins and the stock label uses the iOS color thresholds. [Compact Android weekly catalog cards](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#compact-android-weekly-catalog-cards).
+
+The maintainer accepted the compact Android catalog. Both editable cart captures show the same three units and **5,50 €** total. Closing either cart preserves the selection. [Editable weekly order cart](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#editable-weekly-order-cart).
+
+The Android cart now has shorter product cards and visually smaller quantity buttons with 48 dp touch targets. **Finalizar pedido** uses the shared primary button. Both focused emulator checks passed at standard and 200% text size. [Compact Android weekly cart](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#compact-android-weekly-cart).
+
+The visible gap between Android cart quantity buttons is now 10 dp. The touch targets remain 48 × 48 dp and respond independently at standard and 200% text size. [Compact Android weekly cart](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#compact-android-weekly-cart).
+
+Both weekly carts center a slightly larger image vertically on the left, beside the product name, price and quantity. [Centered product images in the weekly cart](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#centered-product-images-in-the-weekly-cart).
+
+The maintainer accepted the revised cart. Both apps show the same success text, 5,50 € total and single **Aceptar** action after the local sample order is saved. The action returns to Inicio with the order marked **Hecho**. [Weekly order checkout success](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#weekly-order-checkout-success).
+
+Both apps reopen the same current order from **Ver/modificar pedido** with the itemized lines, **Pendiente** producer status, 5,50 € total and **Editar pedido**. The paired capture records the differences in the header and card. [Confirmed weekly order reopened from Home](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#confirmed-weekly-order-reopened-from-home).
+
+Both apps now show **Mi pedido**, the Sunday 23:59 deadline and the edit pencil in the toolbar. The editable summary hides the producer status and uses the green card on both platforms. [Editable weekly order header and card](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#editable-weekly-order-header-and-card).
+
+The maintainer accepted the editable order summary. The pencil opens **Lista de productos** with the same three selected units and quantity controls on both apps. [Editing a confirmed weekly order](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#editing-a-confirmed-weekly-order).
+
+Both catalog cards now show the name, description and combined packaging line in that order. Android uses 38 dp painted quantity controls with 48 dp touch targets. [Catalog descriptions and packaging format](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#catalog-descriptions-and-packaging-format).
+
+The maintainer accepted the catalog format. Both carts reach four units and a 7,00 € total after one edit. The enabled footer says **Guardar cambios** in iOS and **Finalizar pedido** in Android. Undoing the quantity change disables the action on both apps. [Weekly order cart with unsaved edits](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#weekly-order-cart-with-unsaved-edits).
+
+Both apps show the checkout success dialog at 7,00 € after saving the local sample edit and reopen the updated order from Inicio. [Weekly order update saved](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#weekly-order-update-saved).
+
+Both apps show the same error notice after a definite local rejection. **Aceptar** returns to the 7,00 € draft with the save action available. [Weekly order update rejected](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#weekly-order-update-rejected).
+
+Both carts keep the eco-basket pickup choice and the 15,00 € total after reopening. Android at 360 dp truncates the selected **No recoger** label. [Eco-basket pickup choice](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#eco-basket-pickup-choice-in-the-cart).
+
+Both apps now use one **No puedo recoger mi ecocesta** switch. The choice persists when reopening and the total stays at 15,00 €. The Android label wraps at 200% font scale. [Eco-basket pickup switch](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#eco-basket-pickup-switch-in-the-cart).
+
+The iOS switch label now uses the regular 14 pt style and fits at standard and maximum text size. [Pickup switch label size](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#pickup-switch-label-size).
+
+Both apps confirm the 15,00 € eco-basket order with the same pickup notice and reopen the locally saved order. [Eco-basket checkout confirmation](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#eco-basket-checkout-confirmation-without-pickup).
+
+Both apps report the missing eco-basket commitment before submitting and keep the 1,50 € draft after dismissal. [Missing eco-basket commitment](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#checkout-with-a-missing-eco-basket-commitment).
+
+Both catalogs show sold-out and low-stock labels and stop additions at the available quantity. [Mixed catalog stock](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#product-catalog-with-sold-out-and-low-stock-items).
+
+The disabled Añadir control now uses neutral gray on Android and a fine adaptive outline on iOS. [Disabled add button appearance](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#disabled-add-button-appearance).
+
+Product search shows the empty-catalog message for zero matches on both apps. Android adds Recargar. Clearing the search restores both products. [Product search with no matches](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#product-search-with-no-matches).
+
+Both apps now explain when the search has no matches. Android uses an outlined notice without overlap and keeps Recargar for a genuinely empty catalog. [Unmatched search and empty catalog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#distinguishing-an-unmatched-search-from-an-empty-catalog).
+
+Both apps show the Compras Regüerta group above the ordinary producer and support adding and removing the common item. [Common purchases in the catalog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#common-purchases-in-the-product-catalog).
+
+Android separates the catalog cards from the search footer, including when scrolling. [Floating catalog search](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#floating-catalog-search-on-android).
+
+Both apps reopen the same local order with separate Huerta Norte and Regüerta cards and a 5,00 € total. [Order with a common purchase](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#confirmed-order-with-a-common-purchase-and-a-producer-item).
+
+Both catalogs stop at the two-unit seasonal commitment and enable plus again after reducing the quantity. [Seasonal commitment limit](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#seasonal-commitment-quantity-limit-in-the-product-catalog).
+
+With Tomates added locally, iOS shows part of the last card behind search. The compact Android viewport clips the list before Tomates. [Initial catalog with two Huerta Norte products](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#initial-catalog-with-a-second-huerta-norte-product).
+
+Android now lets catalog cards draw behind the translucent search surface and reserves space for the last item and keyboard. [Android catalog search overlay](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#android-catalog-draws-behind-the-search-field).
+
+Android uses a distinct translucent fill and a green border for catalog search. [Search field contrast](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#search-field-contrast-on-android).
+
+Both apps reach Mi último pedido from Inicio and show the same empty notice when the previous-week lookup succeeds with no order. [Previous order with no record](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#previous-order-consultation-with-no-recorded-order).
+
+Both apps now present the empty previous-order notice in the neutral outlined card style. [Empty previous order card](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#informational-card-for-an-empty-previous-order).
+
+Both apps show the prior-week read failure and recover to the empty card after one successful retry. [Previous order retry](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#previous-order-read-failure-and-retry).
+
+Both apps now present the prior-week error in the outlined notice card with a centered primary retry button. [Styled previous order retry](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#neutral-previous-order-error-card-with-a-primary-retry-action).
+
+Both apps show the week without an order in personal history and return to the populated week with the next-week arrow. [Personal history without an order](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#personal-order-history-for-a-week-without-an-order).
+
+Both apps use the previous-order informational card style for the empty week in personal history. [Styled personal history notice](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#informational-card-for-the-empty-personal-order-history).
+
+Both apps keep week 34 selected when its lookup fails and recover to the empty notice when the second lookup succeeds. [Personal history retry review](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#personal-order-history-read-failure).
+
+Both apps reuse the outlined order failure card and centered primary retry button in personal order history, with additional spacing between the message and button. [Styled personal history retry](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#neutral-personal-history-error-card-with-a-primary-retry-action).
+
+Both apps show the week without received orders in the producer history with both tabs available. [Received history without orders](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#received-order-history-for-a-week-without-orders).
+
+Both apps use the personal-history informational card style in the empty producer history. [Styled received history notice](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#informational-card-for-empty-received-order-history).
+
+Both apps keep week 34 selected when a received-order history lookup fails and recover to the empty notice on the second lookup. [Received history retry review](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#received-order-history-read-failure).
+
+Both apps reuse the neutral outlined order failure card and centered primary retry action in received-order history. [Styled received history retry](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#neutral-received-history-error-card-with-a-primary-retry-action).
+
+Both apps show the empty list of orders to prepare through the current producer flow on Inicio. [Empty orders to prepare](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#empty-current-list-of-orders-to-prepare).
+
+Both apps show a simpler empty preparation message with localized week dates in a neutral outlined card. [Preparation notice with week dates](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#neutral-preparation-notice-with-week-dates).
+
+Both apps recover to the current preparation notice when the second load succeeds without orders. [Preparation retry review](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#current-preparation-list-read-failure).
+
+Both apps use the neutral received-order history error card in current orders to prepare. [Styled preparation retry](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-preparation-error-card-with-a-primary-retry-action).
+
+Both apps show when preparation opens after entering the preparation view before the window. [Preparation window notice](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#orders-to-prepare-outside-the-preparation-window).
+
+Android now uses the soft green calendar notice for the closed preparation window. [Green preparation window notice](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#green-preparation-window-notice-on-android).
+
+Both apps show the prepared status on the same producer order card after the local update. [Marking a producer order as prepared](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#marking-a-producer-order-as-prepared).
+
+Both preparation tabs show package counts and use the actual weight in kg for bulk items on iOS and Android. [Package counts and bulk weights in orders to prepare](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#package-counts-and-bulk-weights-in-orders-to-prepare).
+
+Both apps show the same message above the order when saving the prepared status fails. The order stays Pending and the status action remains available. [Failure to mark a producer order as prepared](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#failure-to-mark-a-producer-order-as-prepared).
+
+Both apps show the Regüerta error dialog for a failed preparation status update and label the unprepared status Recibido in the producer views. [Preparation error dialog and Received producer status](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#preparation-error-dialog-and-received-producer-status).
+
+Both apps use Error al guardar as the preparation status dialog heading and combine the attempted change and recovery guidance in its message. [Short heading in the preparation error dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#short-heading-in-the-preparation-error-dialog).
+
+Both apps show Estado: Preparado as a read-only label in the producer history. [Prepared order in the producer history](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#prepared-order-in-the-producer-history).
+
+Both producer history tabs use the same package counts and bulk weights in kg as Orders to prepare. [Package counts and bulk weights in the producer history](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#package-counts-and-bulk-weights-in-the-producer-history).
+
+Android producer history uses a neutral border for every order card. [Neutral order borders in the Android producer history](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#neutral-order-borders-in-the-android-producer-history).
+
+Both apps apply Dark appearance from the General section of member Settings. [Dark appearance in member Settings](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#dark-appearance-in-member-settings).
+
+The Android status bar uses light icons in Dark appearance and dark icons in Light appearance. [Android status bar follows the app appearance](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#android-status-bar-follows-the-app-appearance).
+
+Both apps show the enabled Unavailable mode switch after the producer pauses the catalog. [Producer Unavailable mode after activation](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#producer-unavailable-mode-after-activation).
+
+Both apps confirm a saved catalog pause with the same Regüerta information dialog. [Shared catalog pause confirmation dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-catalog-pause-confirmation-dialog).
+
+Both apps turn off Unavailable mode after the confirmed reactivation. Android shows a transient notice. [Producer catalog visible again](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#producer-catalog-visible-again).
+
+Both apps confirm a saved catalog reactivation with the same Regüerta information dialog. [Shared catalog reactivation confirmation dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-catalog-reactivation-confirmation-dialog).
+
+Both apps keep Unavailable mode on after a rejected catalog reactivation and show the same save error. [Catalog reactivation save failure](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#catalog-reactivation-save-failure).
+
+Both apps present the same Regüerta error dialog after a failed catalog reactivation. [Shared catalog reactivation error dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-catalog-reactivation-error-dialog).
+
+Both apps close the calendar editor after saving and show the saved Thursday on reopening. [Saved delivery day in Settings](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#saved-delivery-day-in-settings).
+
+Both delivery calendar editors guide week selection before changing the day and open on the first eligible week after the current one. [Guided delivery calendar editor](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#guided-delivery-calendar-editor).
+
+Selecting the usual delivery day and saving removes the week exception in both apps. [Returning to the usual delivery day](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#returning-to-the-usual-delivery-day).
+
+A rejected delivery calendar save preserves the draft but the open sheet covers the error notice in both apps. [Delivery calendar save failure](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#delivery-calendar-save-failure).
+
+Both Settings screens show the same message after a successful load with no upcoming delivery weeks. [Delivery calendar without upcoming weeks](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#delivery-calendar-without-upcoming-weeks).
+
+Both apps show the same global warning when the calendar read fails and keep the edit action available when shifts have loaded. [Delivery calendar load failure](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#delivery-calendar-load-failure).
+
+Both apps present a failed Settings calendar read in the same Regüerta error dialog. [Shared delivery calendar load error dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-delivery-calendar-load-error-dialog).
+
+Both apps return to Comunidad and show the same confirmation after saving a first family profile. [First saved community profile](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#first-saved-community-profile).
+
+Both community profile details expose editing and deletion to the profile owner. [Own community profile detail](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#own-community-profile-detail).
+
+Both community profile toolbars show the owner actions and require the same Regüerta confirmation before deleting. [Community profile toolbar and deletion confirmation](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#community-profile-toolbar-and-deletion-confirmation).
+
+After deleting the community profile, both apps return to Comunidad and show a success notice over Mi perfil. [Community after profile deletion](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#community-after-profile-deletion).
+
+Both apps show the same Regüerta information dialog after deleting the community profile. [Shared community profile deletion result dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-community-profile-deletion-result-dialog).
+
+Both apps keep the community profile open after a rejected deletion and show the same message. [Rejected community profile deletion](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#rejected-community-profile-deletion).
+
+Both apps show the same Regüerta error dialog after a rejected deletion and keep the community profile open. [Shared community profile deletion error dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-community-profile-deletion-error-dialog).
+
+Both apps retain the draft after a rejected community profile edit and keep the save action available. [Rejected community profile edit](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#rejected-community-profile-edit).
+
+Both apps show the same Regüerta error dialog for a rejected profile save and retain the draft. [Shared community profile save error dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-community-profile-save-error-dialog).
+
+After a successful read of an empty community, both apps keep the first profile action available. [Empty community list](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#empty-community-list).
+
+Both apps place the Comunidad empty message in a card matching the empty states in Coverage. [Community empty state card](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#community-empty-state-card).
+
+Both apps show the empty Comunidad card alongside a general warning when the initial profile load fails. [Community initial load failure](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#community-initial-load-failure).
+
+Both apps show the Regüerta error dialog when Comunidad fails to load and reserve the empty card for a successful empty read. [Community load error dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#community-load-error-dialog).
+
+Both apps show the same loading message below the Comunidad introduction while the profile read is pending. [Community initial loading](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#community-initial-loading).
+
+Both apps disable Mi perfil while Comunidad is loading so the editor opens after the read finishes. [Community profile action during loading](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#community-profile-action-during-loading).
+
+Both apps offer gallery and camera for the family photo, using their current source pickers. [Community profile photo source](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#community-profile-photo-source).
+
+Both apps show the Regüerta photo source dialog with equal-width Cámara and Galería actions at standard text size. [Shared family photo source dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-family-photo-source-dialog).
+
+Galería opens the system photo picker from Mi familia on both platforms. [Family photo system picker](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#family-photo-system-picker).
+
+Both apps show the selected family photo in the draft and make Guardar cambios available. [Family photo preview before saving](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#family-photo-preview-before-saving).
+
+Both apps space the family editor sections and center separated photo actions below the image. [Family editor spacing and photo actions](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#family-editor-spacing-and-photo-actions).
+
+Both apps confirm saving an edited family photo and show it on the existing Comunidad card. [Saved family photo in Community](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#saved-family-photo-in-community).
+
+Both apps show the saved photo and description in the family profile detail. [Family detail with the saved photo](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#family-detail-with-the-saved-photo).
+
+Both apps show the empty photo placeholder and enable Guardar cambios after removing the photo from the draft. [Removing the saved family photo from the draft](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#removing-the-saved-family-photo-from-the-draft).
+
+Both apps show the existing family detail without a photo after saving its removal. [Family detail after saving without a photo](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#family-detail-after-saving-without-a-photo).
+
+Both apps retain the family editor after a photo upload failure and show different feedback. [Family photo upload failure](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#family-photo-upload-failure).
+
+Both apps present the same Regüerta error dialog for a failed family photo upload. [Shared family photo upload error dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-family-photo-upload-error-dialog).
+
+Both apps align the portrait photo and description at standard text size. iOS hides the description at AX5. [Family detail with a portrait photo](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#family-detail-with-a-portrait-photo).
+
+The iOS portrait detail keeps the photo beside the description when it fits and moves the description below when space is limited. [Adaptive iOS portrait family detail](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#adaptive-ios-portrait-family-detail).
+
+Both apps show the same empty message with the error color after a successful notifications read. [Empty notifications inbox](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#empty-notifications-inbox).
+
+Both apps show the empty notifications message in a neutral card styled like Comunidad. [Neutral notifications empty state card](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#neutral-notifications-empty-state-card).
+
+Both apps show the empty notifications card together with a general notice when the first inbox read fails. [Notifications inbox load failure](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#notifications-inbox-load-failure).
+
+Both apps distinguish a failed inbox read from empty results and offer a centered retry action. [Notifications inbox load failure card and retry](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#notifications-inbox-load-failure-card-and-retry).
+
+Both apps show the Regüerta permission dialog when push notifications are disabled. [Notifications inbox with push permission disabled](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#notifications-inbox-with-push-permission-disabled).
+
+The Android notification permission dialog presents equal-width actions in one row at standard text size. [Aligned notification permission dialog actions](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#aligned-notification-permission-dialog-actions).
+
+The permission action opens the Settings home on the tested iOS simulator and the app notification settings on Android. [System settings opened from the notifications dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#system-settings-opened-from-the-notifications-dialog).
+
+iOS now uses Apple's app notification settings link. The iOS 26.5 and 27.0 simulators still opened Settings home after permission was denied. The destination on a physical iPhone remains to be verified. [Direct iOS notification settings link](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#direct-ios-notification-settings-link).
+
+Both apps show the same message while the first inbox read is pending. [Notifications inbox during its initial load](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#notifications-inbox-during-its-initial-load).
+
+Both apps show the initial inbox loading message in the same card style used in Shifts. [Notifications loading card styled like Shifts](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#notifications-loading-card-styled-like-shifts).
+
+Both apps show Noticia creada after a successful local submission and return to Noticias on Cerrar. [Confirmation after creating a news article](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#confirmation-after-creating-a-news-article).
+
+The iOS news save confirmation dims the full screen, matching the notification confirmation and Android. [Full-screen news confirmation backdrop on iOS](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#full-screen-news-confirmation-backdrop-on-ios).
+
+Both apps show the same save error and retain the draft when the local news update is rejected. [Rejected news update](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#rejected-news-update).
+
+Both apps show the Regüerta error dialog for a rejected news save and keep the draft when Cerrar is tapped. [Shared news save error dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-news-save-error-dialog).
+
+Both apps show Noticia modificada after a successful local update and return to Noticias with the updated title. [Confirmation after updating a news article](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#confirmation-after-updating-a-news-article).
+
+Both apps show the empty News message and offer Nueva noticia to the administrator. [Empty News list for an administrator](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#empty-news-list-for-an-administrator).
+
+Both apps use the Notifications empty-state card style in News, with a shorter Nueva noticia button on Android. [Neutral News empty-state card and compact create action](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#neutral-news-empty-state-card-and-compact-create-action).
+
+Both apps show the same News loading message and leave Nueva noticia available while the read is pending. [News during its initial load](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#news-during-its-initial-load).
+
+Both apps show the News loading message in the same card style used in Notifications. [News loading card styled like Notifications](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#news-loading-card-styled-like-notifications).
+
+After the first News list read fails, both apps show the empty card alongside a general notice. [First News list read failure](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#first-news-list-read-failure).
+
+Both apps show the Regüerta error dialog for a rejected News list read. [Shared News load error dialog](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-news-load-error-dialog).
+
+The follow-up on **Comunicar ausencia** applied the Coverage style in iOS and made **Cerrar** reachable with the keyboard open on both platforms. [Paired review](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#close-icon-and-disabled-confirmation-on-26-november). The open and accepted Delivery details now group the same key data in a card on both platforms. [Delivery detail](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#delivery-detail-in-open-and-accepted-states-on-26-november). The volunteer signup and withdrawal confirmations share the same action hierarchy and purpose-specific copy. [Volunteer confirmations](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#volunteer-signup-and-withdrawal-on-26-november). The coverage cancellation form now distinguishes its destructive confirmation from dismissing the draft. [Cancellation form](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#cancelling-a-coverage-request-on-26-november). The member overview now presents distinct credit and reserve groups, with evidence for both populated and empty states. [Credits and reserves](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#member-credits-and-reserves-on-26-november). The local rehearsal overview now uses the leading arrow to return to sign-in. [Overview navigation](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#coverage-overview-navigation-on-26-november). The Shifts board identifies the selected segment in its empty message. [Shifts board](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shifts-board-comparison-on-26-november).
+
+## Completed delivery on 25 November 2026
+
+The four original acceptance notices for the 25 November delivery were recovered in Develop at 07:56:15 Madrid time on 26 November. The workbook remained at version 320. Firestore verified all four inboxes and the completed acceptance projection, with the case still accepted at revision 4. FCM accepted one submission to one target. Three recipients had no target. Administration confirmed the delivery on the iPhone at 08:20:49 Madrid time. Firestore verified revision 5, one completion receipt and one pending delivery credit for the substitute. The substitute joined both reserves from the Xiaomi. The annual policy and private v2 preview services are deployed in Develop. The official preview verified one proposed use of the pending credit on 5 July 2028. The same request replayed without changing its receipt or the live credit. [Completion and credit](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#delivery-completion-and-single-credit-on-26-november).
+
 ## Product feedback on 21 November 2026
 
-The maintainer reviewed the same offer on iOS and Android and understood who was absent, who should respond and that the offer was pending. D01 has been implemented and verified locally. New and returning members join the rotation in effective eligibility order even when administration processes them in reverse. Stable member identifiers break exact ties. Offers retain the order in which members entered each reserve. [D01 evidence](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#d01-effective-eligibility-on-21-november-2026). Once implementation is complete, review the UX and visual consistency of all new Shifts screens together on both platforms before publication. Two coverage scenarios in Develop and four base-calendar scenarios at production activation remain. [Mobile review](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#comparative-mobile-review-on-20-november-2026) · [Implementation plan](../shifts/hu-084-stable-shift-coverage-and-credits/plan.md).
+The maintainer reviewed the same offer on iOS and Android and understood who was absent, who should respond and that the offer was pending. D01 has been implemented and verified locally. New and returning members join the rotation in effective eligibility order even when administration processes them in reverse. Stable member identifiers break exact ties. Offers retain the order in which members entered each reserve. [D01 evidence](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#d01-effective-eligibility-on-21-november-2026). The maintainer asked for one joint review of the UX and visual consistency of the new Shifts screens before release. [Mobile review](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#comparative-mobile-review-on-20-november-2026) · [Implementation plan](../shifts/hu-084-stable-shift-coverage-and-credits/plan.md).
 
-D09 passed local acceptance with a real public Quicknet round, one administrative outage alert and recovery of the same order. The environment-bound planner now retains a single credit across retries of completion, publication and recovery. Completion now waits for the verified Sheets row before releasing the member notice. Local replay and administrative recovery preserve one projected change and one inbox entry. Main is integrated. The shared project still needs the scoped deployment, verified writer access, and coverage initialization before the two Develop journeys. [Integrated candidate and live admission](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#integrated-candidate-and-develop-admission-on-24-november-2026). [Completion delivery](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#completed-coverage-delivery-on-21-november-2026). [Credit and spacing evidence](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#credit-publication-and-delivery-spacing-on-21-november-2026). [D09 evidence](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#d09-public-draw-on-21-november-2026).
+D09 passed local acceptance with a real public Quicknet round, one administrative outage alert and recovery of the same order. The environment-bound planner now retains a single credit across retries of completion, publication and recovery. Completion now waits for the verified Sheets row before releasing the member notice. Local replay and administrative recovery preserve one projected change and one inbox entry. The 24 November checkpoint recorded the integrated main branch and the deployment, writer access and initialization required for the Develop journeys. [Integrated candidate and live admission](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#integrated-candidate-and-develop-admission-on-24-november-2026). [Completion delivery](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#completed-coverage-delivery-on-21-november-2026). [Credit and spacing evidence](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#credit-publication-and-delivery-spacing-on-21-november-2026). [D09 evidence](../shifts/hu-084-stable-shift-coverage-and-credits/review.md#d09-public-draw-on-21-november-2026).
 
 ## Develop migration complete on 20 November 2026
 

@@ -70,6 +70,46 @@ struct FirebaseAuthSessionSecurityTests {
         #expect(viewModel.feedbackCenter.messageKey == AccessL10nKey.authInfoVerificationResent)
     }
 
+    @Test func failedVerificationResendUsesOwnedLoginDialogAfterActualResolution() async throws {
+        let repository = InMemoryMemberRepository()
+        let provider = ControlledSessionAuthProvider()
+        let session = SessionViewModel(
+            repository: repository,
+            authSessionProvider: provider,
+            resolveAuthorizedSession: ResolveAuthorizedSessionUseCase(
+                repository: repository,
+                resolver: VerificationRequiredResolver()
+            )
+        )
+        let root = makeAuthFlowAccessRootViewModel(sessionViewModel: session)
+        root.shellState = AuthShellState(backStack: [.welcome, .login])
+        session.emailInput = "socia@example.test"
+        session.passwordInput = "secret12"
+        root.submitSignIn()
+
+        try #require(await provider.waitForSignInRequestCount(1))
+        let operation = try #require(session.sessionOperationTask)
+        provider.completeSignIn(with: .success(AuthPrincipal(uid: "synthetic", email: "socia@example.test")))
+        await operation.value
+        root.handleOwnedSignInVerificationFeedback()
+
+        #expect(root.visibleSignInVerificationDialog == .resendFailed)
+        #expect(session.mode == .signedOut)
+        #expect(!provider.isAuthenticated)
+        #expect(session.emailInput == "socia@example.test")
+        #expect(session.passwordInput.isEmpty)
+        #expect(session.emailErrorKey == nil)
+        #expect(session.passwordErrorKey == nil)
+        #expect(session.feedbackCenter.messageKey == nil)
+
+        root.dismissSignInVerificationDialog()
+        #expect(root.visibleSignInVerificationDialog == nil)
+        #expect(root.shellState.currentRoute == .login)
+        #expect(session.emailInput == "socia@example.test")
+        #expect(!session.canSubmitSignIn)
+        #expect(provider.signInRequestCount == 1)
+    }
+
     @Test func expiredSessionFailsClosedWhenFirebaseSignOutFails() async {
         let member = authenticatedMember()
         let viewModel = SessionViewModel(

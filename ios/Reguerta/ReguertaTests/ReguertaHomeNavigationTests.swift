@@ -24,8 +24,6 @@ struct ReguertaHomeNavigationTests {
             order.decrease(product)
             order.selectEcoBasketOption(productId: product.id, option: ecoBasketOptionNoPickup)
             order.selectEcoBasketOption(productId: product.id, option: ecoBasketOptionPickup)
-            // A legacy confirmed selection can omit the default pickup choice.
-            order.confirmedEcoBasketOptions.removeAll()
             order.toggleCart()
             try #require(root.isMyOrderCartOverlayVisible)
         }
@@ -33,7 +31,8 @@ struct ReguertaHomeNavigationTests {
         back.action()
 
         #expect(root.homeDestination == .myOrder)
-        #expect(order.isReadOnlyConfirmedView)
+        let displayedAction = root.homeShellHeaderConfiguration.trailingAction
+        #expect(displayedAction?.accessibilityIdentifier == "home.topBar.editOrderButton")
         #expect(!root.isMyOrderCartOverlayVisible)
         #expect(order.confirmedOrderGroups.first?.subtotal == 13)
 
@@ -84,8 +83,9 @@ struct ReguertaHomeNavigationTests {
         order.increase(product)
         await order.validateCheckout()
         order.acknowledgeCheckoutSuccess()
-        try #require(order.isReadOnlyConfirmedView)
-        order.editConfirmedOrder()
+        let edit = try #require(root.homeShellHeaderConfiguration.trailingAction)
+        try #require(edit.accessibilityIdentifier == "home.topBar.editOrderButton")
+        edit.action()
         return (root, product)
     }
 }

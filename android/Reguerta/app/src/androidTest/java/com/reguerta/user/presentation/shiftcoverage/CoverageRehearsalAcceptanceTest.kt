@@ -4,10 +4,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -34,6 +37,7 @@ import com.reguerta.user.domain.shiftcoverage.ShiftCoverageSession
 import com.reguerta.user.domain.shiftcoverage.ShiftCoverageSnapshot
 import com.reguerta.user.ui.theme.ReguertaTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -56,9 +60,10 @@ class CoverageRehearsalAcceptanceTest {
                 ViewCompat.getRootWindowInsets(dialogView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
             }
         }
-        compose.onNodeWithTag("coverage.dismiss").performScrollTo().assertIsDisplayed()
-        // A real touch must reach the button, not be intercepted by the visible keyboard.
-        compose.onNodeWithTag("coverage.dismiss").performTouchInput { click() }
+        val close = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.common_action_close)
+        compose.onNode(hasTestTag("coverage.dismiss") and hasContentDescription(close))
+            .assertIsDisplayed()
+            .performTouchInput { click() }
         compose.onNodeWithTag("coverage.dismiss").assertDoesNotExist()
         compose.runOnIdle {
             assertEquals(null, model.draft)
@@ -83,6 +88,8 @@ class CoverageRehearsalAcceptanceTest {
         }
         compose.onNode(hasScrollAction()).performScrollToNode(hasText(offerLabel))
         compose.onNodeWithText(offerLabel).assertIsDisplayed()
+        compose.onNodeWithTag("coverage.refresh").assertIsDisplayed().assertIsEnabled().performClick()
+        compose.waitUntil(15_000) { model.selectedCaseId == "native-market" && !model.coverage.state.value.isBusy }
         show("coverage.action.accept")
         compose.onNodeWithTag("coverage.action.accept").assertIsEnabled().performClick()
         compose.onNodeWithTag("coverage.confirm").performScrollTo().assertIsDisplayed().assertIsEnabled()
@@ -92,8 +99,7 @@ class CoverageRehearsalAcceptanceTest {
             assertEquals(ShiftCoverageSnapshot.Status.offered, model.coverage.state.value.snapshot!!.cases.single().status)
             assertEquals(null, model.coverage.state.value.pendingCommand)
         }
-        pressBack()
-        compose.waitUntil(15_000) { model.selectedCaseId == null && !model.coverage.state.value.isBusy }
+        returnToOverview()
         show("coverage.case.native-next-delivery")
         compose.onNodeWithTag("coverage.case.native-next-delivery").assertIsDisplayed()
         compose.runOnIdle {
@@ -122,9 +128,12 @@ class CoverageRehearsalAcceptanceTest {
         compose.onNodeWithTag("coverage.confirm").performScrollTo().performClick()
         compose.waitUntil(5_000) { model.coverage.state.value.acceptanceRejectedBySession }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
+        compose.onNodeWithText(context.getString(R.string.coverage_acceptance_rejected_title)).assertIsDisplayed()
         val notice = context.getString(R.string.coverage_acceptance_rejected_sign_in)
         compose.onNodeWithText(notice).assertIsDisplayed()
-        compose.onNodeWithTag("coverage.email").performScrollTo().assertIsDisplayed()
+        val feedback = compose.onNodeWithTag("coverage.failure").assertIsDisplayed()
+        val email = compose.onNodeWithTag("coverage.email").performScrollTo().assertIsDisplayed()
+        assertTrue(feedback.getUnclippedBoundsInRoot().bottom < email.getUnclippedBoundsInRoot().top)
         compose.onNodeWithTag("coverage.action.accept").assertDoesNotExist()
     }
 
@@ -134,7 +143,7 @@ class CoverageRehearsalAcceptanceTest {
         compose.onNodeWithTag("coverage.case.native-delivery").performClick()
         show("coverage.action.complete")
         compose.onNodeWithTag("coverage.action.complete").assertIsEnabled().performClick()
-        compose.onNodeWithTag("coverage.confirm").performScrollTo().assertIsDisplayed().assertIsEnabled()
+        compose.onNodeWithTag("coverage.confirm").assertIsDisplayed().assertIsEnabled()
         pressBack()
         compose.onNodeWithTag("coverage.confirm").assertDoesNotExist()
         compose.runOnIdle {
@@ -161,7 +170,7 @@ class CoverageRehearsalAcceptanceTest {
         compose.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
-                ReguertaTheme { CoverageScreen(model) }
+                ReguertaTheme { CoverageScreen(model, onReturnToRehearsalSignIn = model::signOut) }
             }
         }
         signIn(member)
@@ -175,11 +184,20 @@ class CoverageRehearsalAcceptanceTest {
     }
 
     private fun signOut() {
-        show("coverage.signOut")
-        compose.onNodeWithTag("coverage.signOut").performClick()
+        if (compose.runOnIdle { model.selectedCaseId != null }) returnToOverview()
+        val back = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.coverage_back_to_rehearsal_sign_in)
+        compose.onNodeWithContentDescription(back).assertIsDisplayed().performClick()
         compose.waitUntil(5_000) { model.coverage.state.value.session == null }
+        show("coverage.email")
+        compose.onNodeWithTag("coverage.email").assertIsDisplayed()
         // The form intentionally retains the address; prepare the next explicit account switch.
         compose.runOnIdle { model.email = "" }
+    }
+
+    private fun returnToOverview() {
+        val back = InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.common_action_back)
+        compose.onNodeWithContentDescription(back).assertIsDisplayed().performClick()
+        compose.waitUntil(15_000) { model.selectedCaseId == null && !model.coverage.state.value.isBusy }
     }
 
     private fun show(tag: String) {

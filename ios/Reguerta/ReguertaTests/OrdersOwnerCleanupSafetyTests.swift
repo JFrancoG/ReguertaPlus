@@ -84,6 +84,7 @@ struct OrdersOwnerCleanupSafetyTests {
         #expect(snapshot.byMemberGroups.first?.producerStatus == .unread)
         #expect(viewModel.statusWriteFeedback == nil)
     }
+
 }
 
 @MainActor

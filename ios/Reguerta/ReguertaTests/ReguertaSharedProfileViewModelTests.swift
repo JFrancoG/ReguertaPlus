@@ -80,10 +80,12 @@ struct ReguertaSharedProfileViewModelTests {
             about: "  Somos una familia  "
         )
 
-        let saved = await viewModel.saveProfile()
+        viewModel.profileDestination = .editor
+        await viewModel.saveProfileFromEditor(routeRevision: viewModel.profileRouteRevision)
 
         let profile = await repository.sharedProfile(userId: currentMember.id, environment: .develop)
-        #expect(saved)
+        #expect(viewModel.profileDestination == .list)
+        #expect(viewModel.visibleProfileFeedbackDialog?.outcome == .saved)
         #expect(profile?.familyNames == "Familia Uno")
         #expect(profile?.photoUrl == "https://cdn.test/profile.jpg")
         #expect(profile?.about == "Somos una familia")
@@ -97,6 +99,8 @@ struct ReguertaSharedProfileViewModelTests {
             )
         )
         #expect(viewModel.feedbackCenter.messageKey == nil)
+        viewModel.leaveProfileRoute()
+        #expect(viewModel.visibleProfileFeedbackDialog == nil)
     }
 
     @Test func sharedProfileViewModelRetainsDraftWhenRepositoryRejectsSave() async {
@@ -190,7 +194,7 @@ struct ReguertaSharedProfileViewModelTests {
 
         await failureViewModel.uploadImage(Data([1, 2, 3]))
 
-        #expect(failureViewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackUnableSaveChanges)
+        #expect(failureViewModel.feedbackCenter.messageKey == AccessL10nKey.profileSharedPhotoUploadFailedMessage)
     }
 
     @Test func sharedProfileViewModelReportsImageSelectionAndCameraFailures() {
@@ -222,7 +226,156 @@ struct ReguertaSharedProfileViewModelTests {
 }
 
 @MainActor
-private func makeSharedProfileViewModel(
+struct SharedProfileDetailActionTests {
+    @Test func ownerToolbarIsScopedToTheCurrentDetailAndCancellationIsPassive() async throws {
+        let member = sharedProfileMember(id: "owner", displayName: "Owner")
+        let own = sharedProfile(userId: member.id, familyNames: "Familia propia")
+        let other = sharedProfile(userId: "neighbor", familyNames: "Familia vecina")
+        let repository = InMemorySharedProfileRepository(items: [own, other])
+        let viewModel = makeSharedProfileViewModel(currentMember: member, repository: repository)
+        await viewModel.refreshProfiles()
+
+        #expect(viewModel.profileEditHeaderAction == nil)
+        viewModel.profileDestination = .carousel(startingAt: own.userId)
+        #expect(viewModel.profileDeleteHeaderAction == nil)
+        viewModel.profileDestination = .detail(userID: own.userId, carouselStartID: own.userId)
+        let edit = try #require(viewModel.profileEditHeaderAction)
+        let delete = try #require(viewModel.profileDeleteHeaderAction)
+        delete.action()
+        let request = try #require(viewModel.visibleProfileDeletion)
+        viewModel.cancelProfileDeletion(id: request.id)
+        await viewModel.confirmProfileDeletion(id: request.id)
+        #expect(await repository.sharedProfile(userId: own.userId, environment: .develop) == own)
+        #expect(viewModel.selectedDetailProfile == own)
+        #expect(viewModel.visibleProfileFeedbackDialog == nil)
+        #expect(viewModel.feedbackCenter.messageKey == nil)
+
+        edit.action()
+        #expect(viewModel.profileDestination == .editor)
+        #expect(viewModel.profileEditHeaderAction == nil)
+        #expect(viewModel.profileDeleteHeaderAction == nil)
+        viewModel.profileDestination = .detail(userID: other.userId, carouselStartID: other.userId)
+        delete.action()
+        edit.action()
+        #expect(viewModel.selectedDetailProfile == other)
+        #expect(viewModel.visibleProfileDeletion == nil)
+        #expect(viewModel.profileEditHeaderAction == nil)
+        #expect(viewModel.profileDeleteHeaderAction == nil)
+    }
+
+    @Test(arguments: [true, false])
+    func confirmedDeletionRunsOnceAndReturnsToTheListOnlyOnSuccess(succeeds: Bool) async throws {
+        let member = sharedProfileMember(id: "owner", displayName: "Owner")
+        let own = sharedProfile(userId: member.id, familyNames: "Familia propia")
+        let other = sharedProfile(userId: "neighbor", familyNames: "Familia vecina")
+        let repository = DelayedOwnProfileDeletionRepository(items: [own, other], succeeds: succeeds)
+        let viewModel = makeSharedProfileViewModel(currentMember: member, repository: repository)
+        await viewModel.refreshProfiles()
+        viewModel.profileDestination = .detail(userID: own.userId, carouselStartID: own.userId)
+        try #require(viewModel.profileDeleteHeaderAction).action()
+        let request = try #require(viewModel.visibleProfileDeletion)
+
+        let deletion = Task { await viewModel.confirmProfileDeletion(id: request.id) }
+        defer { repository.operation.cancelAll() }
+        try await repository.operation.waitUntilStarted()
+        #expect(viewModel.visibleProfileDeletion == nil)
+        #expect(viewModel.profileDeleteHeaderAction?.isEnabled == false)
+        let duplicate = Task { await viewModel.confirmProfileDeletion(id: request.id) }
+        repository.operation.complete()
+        await deletion.value
+        await duplicate.value
+
+        #expect(await repository.deletedUserIDs == [own.userId])
+        #expect(viewModel.profiles.contains(other))
+        if succeeds {
+            #expect(viewModel.profileDestination == .list)
+            #expect(viewModel.profiles.contains(own) == false)
+            let confirmation = try #require(viewModel.visibleProfileFeedbackDialog)
+            #expect(confirmation.outcome == .deleted)
+            #expect(viewModel.feedbackCenter.messageKey == nil)
+            viewModel.dismissProfileFeedbackDialog(id: confirmation.id)
+            #expect(viewModel.visibleProfileFeedbackDialog == nil)
+            #expect(viewModel.profileDestination == .list)
+        } else {
+            #expect(viewModel.selectedDetailProfile == own)
+            let failure = try #require(viewModel.visibleProfileFeedbackDialog)
+            #expect(failure.outcome == .deletionFailed)
+            #expect(viewModel.feedbackCenter.messageKey == nil)
+            viewModel.dismissProfileFeedbackDialog(id: failure.id)
+            #expect(viewModel.profileDeleteHeaderAction?.isEnabled == true)
+            #expect(viewModel.selectedDetailProfile == own)
+            #expect(viewModel.visibleProfileFeedbackDialog == nil)
+        }
+    }
+
+    @Test(arguments: [true, false], [true, false])
+    func aLateDeletionDoesNotOpenTheDialogAfterLeavingTheDetail(signsOut: Bool, succeeds: Bool) async throws {
+        let member = sharedProfileMember(id: "owner", displayName: "Owner")
+        let own = sharedProfile(userId: member.id, familyNames: "Familia propia")
+        let other = sharedProfile(userId: "neighbor", familyNames: "Familia vecina")
+        let next = succeeds ? other : own
+        let repository = DelayedOwnProfileDeletionRepository(items: [own, other], succeeds: succeeds)
+        let viewModel = makeSharedProfileViewModel(currentMember: member, repository: repository)
+        await viewModel.refreshProfiles()
+        viewModel.profileDestination = .detail(userID: own.userId, carouselStartID: own.userId)
+        try #require(viewModel.profileDeleteHeaderAction).action()
+        let request = try #require(viewModel.visibleProfileDeletion)
+
+        let deletion = Task { await viewModel.confirmProfileDeletion(id: request.id) }
+        defer { repository.operation.cancelAll() }
+        try await repository.operation.waitUntilStarted()
+        if signsOut {
+            viewModel.sessionViewModel.mode = .signedOut
+        } else {
+            viewModel.leaveProfileRoute()
+            viewModel.profileDestination = .detail(userID: next.userId, carouselStartID: next.userId)
+        }
+        repository.operation.complete()
+        await deletion.value
+
+        #expect(viewModel.visibleProfileFeedbackDialog == nil)
+        if signsOut {
+            #expect(viewModel.feedbackCenter.messageKey == nil)
+            #expect(viewModel.profiles.contains(own))
+        } else {
+            #expect(viewModel.selectedDetailProfile == next)
+            #expect(viewModel.profiles.contains(own) == !succeeds)
+            let key = succeeds
+                ? AccessL10nKey.feedbackSharedProfileDeleted
+                : AccessL10nKey.feedbackSharedProfileDeleteFailed
+            #expect(viewModel.feedbackCenter.messageKey == key)
+        }
+    }
+}
+
+private actor DelayedOwnProfileDeletionRepository: SharedProfileRepository {
+    let operation = SessionRevisionOperation()
+    private let items: [SharedProfile]
+    private let succeeds: Bool
+    private(set) var deletedUserIDs: [String] = []
+
+    init(items: [SharedProfile], succeeds: Bool) {
+        self.items = items
+        self.succeeds = succeeds
+    }
+
+    func allSharedProfiles(environment _: SessionEnvironment) async -> [SharedProfile] { items }
+
+    func sharedProfile(userId: String, environment _: SessionEnvironment) async -> SharedProfile? {
+        items.first { $0.userId == userId }
+    }
+
+    func upsert(profile: SharedProfile, environment _: SessionEnvironment) async -> SharedProfile { profile }
+
+    func deleteSharedProfile(userId: String, environment _: SessionEnvironment) async throws -> Bool {
+        deletedUserIDs.append(userId)
+        try await operation.suspend()
+        return succeeds
+    }
+}
+
+@MainActor
+func makeSharedProfileViewModel(
     currentMember: Member,
     members: [Member]? = nil,
     repository: (any SharedProfileRepository)? = nil,
@@ -281,7 +434,7 @@ private enum SharedProfileMutationTestError: Error {
     case rejected
 }
 
-@MainActor private func sharedProfileMember(id: String, displayName: String) -> Member {
+@MainActor func sharedProfileMember(id: String, displayName: String) -> Member {
     Member(
         id: id,
         displayName: displayName,

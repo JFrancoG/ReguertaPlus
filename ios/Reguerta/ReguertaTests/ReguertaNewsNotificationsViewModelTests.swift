@@ -71,7 +71,7 @@ struct ReguertaNewsNotificationsViewModelTests {
         viewModel.newsDraft = NewsDraft(title: "Title", body: "Body")
         viewModel.notificationDraft = NotificationDraft(title: "Title", body: "Body", audience: .admins)
         viewModel.editingNewsId = "news"
-        viewModel.pendingNewsDeletionId = "news"
+        viewModel.requestNewsDeletion(newsId: "news")
         viewModel.isSavingNews = true
         viewModel.isSendingNotification = true
 
@@ -84,7 +84,7 @@ struct ReguertaNewsNotificationsViewModelTests {
         #expect(viewModel.newsDraft == NewsDraft())
         #expect(viewModel.notificationDraft == NotificationDraft())
         #expect(viewModel.editingNewsId == nil)
-        #expect(viewModel.pendingNewsDeletionId == nil)
+        #expect(viewModel.pendingNewsDeletion == nil)
         #expect(viewModel.isSavingNews == false)
         #expect(viewModel.isSendingNotification == false)
     }
@@ -131,7 +131,7 @@ struct ReguertaNewsNotificationsViewModelTests {
         #expect(viewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackNewsTitleBodyRequired)
     }
 
-    @Test func newsViewModelDeletesNewsAndClearsEditorWhenEditingDeletedArticle() async {
+    @Test func newsViewModelDeletesNewsAndReturnsEditorOwnershipOnSuccess() async throws {
         let admin = newsAdminMember()
         let article = newsArticle(id: "delete_me")
         let repository = InMemoryNewsRepository(items: [article])
@@ -143,17 +143,21 @@ struct ReguertaNewsNotificationsViewModelTests {
         await viewModel.refreshNews()
         #expect(viewModel.startEditingNews(newsId: article.id))
 
-        viewModel.requestNewsDeletion(newsId: article.id)
-        await viewModel.confirmNewsDeletion()
+        viewModel.requestNewsDeletion(newsId: article.id, fromEditor: true)
+        let request = try #require(viewModel.pendingNewsDeletion)
+        let editor = try #require(request.editor)
+        #expect(await viewModel.confirmNewsDeletion(request))
 
         #expect((await repository.allNews(environment: .develop)).isEmpty)
         #expect(viewModel.newsFeed.isEmpty)
-        #expect(viewModel.editingNewsId == nil)
-        #expect(viewModel.pendingNewsDeletionId == nil)
-        #expect(viewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackNewsDeleted)
+        #expect(viewModel.ownsNewsEditor(editor))
+        #expect(viewModel.pendingNewsDeletion == nil)
+        let dialog = NewsFeedbackDialog.deletion(request.revision, outcome: .deleted)
+        #expect(viewModel.newsDeletionFeedbackDialog(fromEditor: false) == dialog)
+        #expect(viewModel.feedbackCenter.messageKey == nil)
     }
 
-    @Test func newsViewModelUploadsImageAndShowsFeedbackOnFailure() async {
+    @Test func newsViewModelUploadsImageAndShowsDialogOnFailure() async {
         let admin = newsAdminMember()
         let successViewModel = makeNewsNotificationsViewModel(
             currentMember: admin,
@@ -173,7 +177,8 @@ struct ReguertaNewsNotificationsViewModelTests {
 
         await failureViewModel.uploadNewsImage(Data([1, 2, 3]))
 
-        #expect(failureViewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackUnableSaveChanges)
+        #expect(failureViewModel.newsImageUploadFailureDialog != nil)
+        #expect(failureViewModel.feedbackCenter.messageKey == nil)
     }
 
     @Test func notificationsViewModelLoadsNotificationsVisibleToCurrentAudience() async {
@@ -254,7 +259,7 @@ struct ReguertaNewsNotificationsViewModelTests {
             pushNotificationPermissionProvider: FixedPushNotificationPermissionProvider(isActive: false)
         )
 
-        await viewModel.prepareNotificationsRoute()
+        await viewModel.prepareNotificationsRoute(inboxVisitID: viewModel.beginNotificationsInboxVisit())
 
         #expect(viewModel.isPushNotificationPermissionActive == false)
         #expect(viewModel.showsPushNotificationPermissionDialog)
@@ -265,7 +270,8 @@ struct ReguertaNewsNotificationsViewModelTests {
         await viewModel.refreshPushNotificationPermission(showDialogIfInactive: true)
         #expect(viewModel.showsPushNotificationPermissionDialog == false)
 
-        await viewModel.prepareNotificationsRoute()
+        viewModel.leaveNotificationsRoute()
+        await viewModel.prepareNotificationsRoute(inboxVisitID: viewModel.beginNotificationsInboxVisit())
         #expect(viewModel.showsPushNotificationPermissionDialog)
     }
 
@@ -279,13 +285,14 @@ struct ReguertaNewsNotificationsViewModelTests {
         let admin = newsAdminMember()
         let adminViewModel = makeNewsNotificationsViewModel(currentMember: admin, members: [admin])
         #expect(adminViewModel.startCreatingNotification())
+        #expect(!adminViewModel.isNotificationSendEnabled)
         adminViewModel.updateNotificationDraft { draft in
-            draft.title = " "
+            draft.title = " \t"
             draft.body = "Body"
         }
-
+        #expect(!adminViewModel.isNotificationSendEnabled)
         #expect(await adminViewModel.sendNotification() == false)
-        #expect(adminViewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackNotificationTitleBodyRequired)
+        #expect(adminViewModel.feedbackCenter.messageKey == nil)
     }
 
     @Test func notificationsViewModelSendsAdminBroadcastPayloadAndClearsDraft() async {
@@ -304,6 +311,7 @@ struct ReguertaNewsNotificationsViewModelTests {
             draft.body = "  Cuerpo  "
             draft.audience = .producers
         }
+        #expect(viewModel.isNotificationSendEnabled)
         #expect(await viewModel.sendNotification())
 
         let notifications = await repository.allNotifications(environment: .develop)

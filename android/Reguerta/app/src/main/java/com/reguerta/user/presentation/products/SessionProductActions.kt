@@ -2,6 +2,7 @@ package com.reguerta.user.presentation.products
 
 import com.reguerta.user.presentation.root.ProductDraft
 import com.reguerta.user.presentation.root.CriticalDataRefreshConsumerReceipt
+import com.reguerta.user.presentation.root.ProductCatalogLoadState
 import com.reguerta.user.presentation.root.SessionMode
 import com.reguerta.user.presentation.root.SessionUiState
 import com.reguerta.user.presentation.root.canManageSessionProductCatalog
@@ -36,10 +37,13 @@ import com.reguerta.user.presentation.orders.matchesCurrentProducerWeek
 import com.reguerta.user.presentation.shifts.toWeekKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -56,6 +60,7 @@ internal class SessionProductActions(
     private val emitMessage: (Int) -> Unit,
     private val ecoBasketPricingRepository: EcoBasketPricingRepository? = null,
 ) {
+    private val activeCatalogRead = AtomicReference<ProductSessionContext?>()
     private var nextProductMutationToken = 0L
     private var activeProductMutation: ActiveProductMutation? = null
     private var nextProductUploadToken = 0L
@@ -69,19 +74,26 @@ internal class SessionProductActions(
         val context = ProductSessionContext.from(initialState, mode)
         if (!mode.member.canManageSessionProductCatalog) return
         scope.launch {
-            if (!updateIfCurrent(context) { it.copy(isLoadingProducts = true) }) return@launch
+            val activeRead = activeCatalogRead.get()
+            if (activeRead == context || !isCurrent(context) || !activeCatalogRead.compareAndSet(activeRead, context)) {
+                return@launch
+            }
+            val previousLoadState = uiState.value.productCatalogLoadState
             try {
+                if (!updateIfCurrent(context) { it.copy(productCatalogLoadState = ProductCatalogLoadState.LOADING) }) {
+                    return@launch
+                }
                 val products = productRepository.getProductsForVendor(mode.member.id)
                 updateIfCurrent(context) {
-                    it.copy(productsFeed = products, isLoadingProducts = false)
+                    it.copy(productsFeed = products, productCatalogLoadState = ProductCatalogLoadState.LOADED)
                 }
             } catch (cancellation: CancellationException) {
-                updateIfCurrent(context) { it.copy(isLoadingProducts = false) }
+                updateIfCurrent(context) { it.copy(productCatalogLoadState = previousLoadState) }
                 throw cancellation
             } catch (_: Exception) {
-                if (updateIfCurrent(context) { it.copy(isLoadingProducts = false) }) {
-                    emitMessage(R.string.feedback_unable_load_data)
-                }
+                updateIfCurrent(context) { it.copy(productCatalogLoadState = ProductCatalogLoadState.FAILED) }
+            } finally {
+                activeCatalogRead.compareAndSet(context, null)
             }
         }
     }
@@ -234,7 +246,7 @@ internal class SessionProductActions(
             val visibleProducts = if (schedule == null) {
                 eligibleProducts
             } else {
-                // Treat a missing quote as a failed refresh so a required basket is never dropped from checkout.
+                // A failed refresh keeps a required basket in the last coherent catalogue.
                 val agreedPrice = checkNotNull(schedule.priceFor(nowMillis.toWeekKey(DeliveryCalendarZoneId)))
                 eligibleProducts.map { product ->
                     if (product.isEcoBasket) product.copy(price = agreedPrice) else product
@@ -292,7 +304,10 @@ internal class SessionProductActions(
         }
     }
 
-    fun saveProduct(onSuccess: (String) -> Unit = {}) {
+    fun saveProduct(
+        onFailure: (() -> Unit)? = null,
+        onSuccess: ((String) -> Unit)? = null,
+    ) {
         val initialState = uiState.value
         val mode = initialState.mode as? SessionMode.Authorized ?: return
         val context = ProductSessionContext.from(initialState, mode)
@@ -301,13 +316,19 @@ internal class SessionProductActions(
             return
         }
         if (initialState.isUploadingProductImage || initialState.isSavingProduct) return
-        val draft = uiState.value.productDraft.normalized()
+        val editorProductId = initialState.editingProductId ?: return
+        val isCreating = editorProductId.isEmpty()
+        val existing = initialState.productsFeed.firstOrNull { it.id == editorProductId }
+        if (!isCreating && existing == null) {
+            if (onFailure == null) emitMessage(R.string.feedback_unable_save_changes) else onFailure()
+            return
+        }
+        val draft = initialState.productDraft.normalized()
         val nowMillis = nowMillisProvider()
-        val existing = uiState.value.productsFeed.firstOrNull { it.id == uiState.value.editingProductId }
-        val editablePrice = draft.price.toPositiveDoubleOrNull()
         val container = ProductContainerOption.matching(draft.packContainerName)
         val isEcoBasket = mode.member.isSessionProducer && mode.member.producerParity != null &&
             container == ProductContainerOption.ECO_BASKET
+        val editablePrice = draft.price.toPositiveDoubleOrNull()
         val isBulk = container == ProductContainerOption.BULK
         val weightStep = if (isBulk) draft.weightStep.toPositiveDoubleOrNull() else null
         val minWeight = if (isBulk) draft.minWeight.toPositiveDoubleOrNull() else null
@@ -338,7 +359,7 @@ internal class SessionProductActions(
             return
         }
         val newProductId = existing?.id ?: initialState.pendingNewProductId ?: UUID.randomUUID().toString()
-        if (existing == null && initialState.pendingNewProductId == null) {
+        if (isCreating && initialState.pendingNewProductId == null) {
             if (!updateIfCurrent(context) { state ->
                     if (state.editingProductId == initialState.editingProductId && state.pendingNewProductId == null) {
                         state.copy(pendingNewProductId = newProductId)
@@ -355,8 +376,7 @@ internal class SessionProductActions(
                 )
             ) return
         }
-        val editorProductId = initialState.editingProductId
-        val editorPendingProductId = if (existing == null) newProductId else initialState.pendingNewProductId
+        val editorPendingProductId = if (isCreating) newProductId else initialState.pendingNewProductId
         val editorRevision = initialState.productEditorRevision
         val mutationToken = beginProductMutation(context) ?: return
         scope.launch {
@@ -365,7 +385,8 @@ internal class SessionProductActions(
                 val price = if (isEcoBasket) resolveEcoBasketPrice(nowMillisProvider()) else editablePrice
                 if (price == null) {
                     if (isCurrentEditor(context, editorProductId, editorPendingProductId, editorRevision)) {
-                        emitMessage(R.string.feedback_product_eco_basket_price_mismatch)
+                        if (onFailure == null) emitMessage(R.string.feedback_product_eco_basket_price_mismatch)
+                        else onFailure()
                     }
                     return@launch
                 }
@@ -419,14 +440,21 @@ internal class SessionProductActions(
                         productEditorRevision = if (editorWasCurrent) state.productEditorRevision + 1 else state.productEditorRevision,
                     )
                 }) return@launch
-                if (!editorWasCurrent) return@launch
-                emitMessage(if (existing == null) R.string.feedback_product_created else R.string.feedback_product_updated)
-                onSuccess(saved.id)
+                if (!editorWasCurrent || !isCurrentEditor(context, saved.id, null, editorRevision + 1)) return@launch
+                if (onSuccess != null) {
+                    onSuccess(saved.id)
+                } else if (!isCreating) {
+                    emitMessage(R.string.feedback_product_updated)
+                }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
                 if (isCurrentEditor(context, editorProductId, editorPendingProductId, editorRevision)) {
-                    emitMessage(R.string.feedback_unable_save_changes)
+                    if (onFailure == null) {
+                        emitMessage(R.string.feedback_unable_save_changes)
+                    } else {
+                        onFailure()
+                    }
                 }
             } finally {
                 finishProductMutation(context, mutationToken)
@@ -434,8 +462,8 @@ internal class SessionProductActions(
         }
     }
 
-    fun uploadProductImageFromUri(sourceUri: Uri) {
-        uploadProductImage { initialState, mode ->
+    fun uploadProductImageFromUri(sourceUri: Uri, onFailure: (Long) -> Unit, onSuccess: (Long) -> Unit) {
+        uploadProductImage(onSuccess = onSuccess, onFailure = onFailure) { initialState, mode ->
             imagePipelineManager.processAndUpload(
                 sourceUri = sourceUri,
                 ownerId = mode.member.id,
@@ -447,12 +475,14 @@ internal class SessionProductActions(
     }
 
     internal fun uploadProductImage(
+        onSuccess: (Long) -> Unit,
+        onFailure: ((Long) -> Unit)? = null,
         processAndUpload: suspend (SessionUiState, SessionMode.Authorized) -> com.reguerta.user.data.media.ImageUploadResult?,
     ) {
         val initialState = uiState.value
         val mode = initialState.mode as? SessionMode.Authorized ?: return
         val context = ProductSessionContext.from(initialState, mode)
-        val editorProductId = initialState.editingProductId
+        val editorProductId = initialState.editingProductId ?: return
         val pendingProductId = initialState.pendingNewProductId
         val editorRevision = initialState.productEditorRevision
         if (!mode.member.canManageSessionProductCatalog) {
@@ -464,27 +494,31 @@ internal class SessionProductActions(
         scope.launch {
             try {
                 if (!isCurrentEditor(context, editorProductId, pendingProductId, editorRevision)) return@launch
-                val uploaded = processAndUpload(initialState, mode)
+                val uploaded = try {
+                    processAndUpload(initialState, mode)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    null
+                }
+                currentCoroutineContext().ensureActive()
+                if (uploaded == null) {
+                    if (isCurrentEditor(context, editorProductId, pendingProductId, editorRevision)) {
+                        if (onFailure == null) emitMessage(R.string.feedback_product_image_upload_failed)
+                        else onFailure(editorRevision)
+                    }
+                    return@launch
+                }
+
+                val appliedRevision = editorRevision + 1
                 if (!updateEditorIfCurrent(context, editorProductId, pendingProductId, editorRevision) { state ->
                     state.copy(
-                        productDraft = state.productDraft.copy(
-                            productImageUrl = uploaded?.downloadUrl ?: state.productDraft.productImageUrl,
-                        ),
-                        productEditorRevision = state.productEditorRevision + 1,
+                        productDraft = state.productDraft.copy(productImageUrl = uploaded.downloadUrl),
+                        productEditorRevision = appliedRevision,
                     )
                 }) return@launch
-                emitMessage(
-                    if (uploaded != null) {
-                        R.string.feedback_product_image_uploaded
-                    } else {
-                        R.string.feedback_product_image_upload_failed
-                    },
-                )
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                if (isCurrentEditor(context, editorProductId, pendingProductId, editorRevision)) {
-                    emitMessage(R.string.feedback_product_image_upload_failed)
+                if (isCurrentEditor(context, editorProductId, pendingProductId, appliedRevision)) {
+                    onSuccess(appliedRevision)
                 }
             } finally {
                 finishProductUpload(context, uploadToken)
@@ -502,6 +536,7 @@ internal class SessionProductActions(
 
     fun archiveProduct(
         productId: String,
+        onFailure: (() -> Unit)? = null,
         onSuccess: () -> Unit = {},
     ) {
         val initialState = uiState.value
@@ -511,10 +546,13 @@ internal class SessionProductActions(
             emitMessage(R.string.feedback_only_producer_manage_products)
             return
         }
-        val product = uiState.value.productsFeed.firstOrNull { it.id == productId } ?: return
+        val product = initialState.productsFeed.firstOrNull {
+            it.id == productId && it.vendorId == mode.member.id && !it.archived
+        } ?: return
         val mutationToken = beginProductMutation(context) ?: return
         scope.launch {
             try {
+                if (!isCurrent(context)) return@launch
                 val archived = productRepository.upsertProduct(
                     product.copy(
                         archived = true,
@@ -539,7 +577,11 @@ internal class SessionProductActions(
                 throw cancellation
             } catch (_: Exception) {
                 if (isCurrent(context)) {
-                    emitMessage(R.string.feedback_unable_save_changes)
+                    if (onFailure == null) {
+                        emitMessage(R.string.feedback_unable_save_changes)
+                    } else {
+                        onFailure()
+                    }
                 }
             } finally {
                 finishProductMutation(context, mutationToken)
@@ -549,6 +591,7 @@ internal class SessionProductActions(
 
     fun setOwnProducerCatalogVisibility(
         isEnabled: Boolean,
+        onFailure: (() -> Boolean)? = null,
         onSuccess: () -> Unit = {},
     ) {
         val initialState = uiState.value
@@ -558,52 +601,34 @@ internal class SessionProductActions(
             emitMessage(R.string.feedback_only_producer_toggle_catalog_visibility)
             return
         }
-        if (mode.member.producerCatalogEnabled == isEnabled) {
-            onSuccess()
-            return
-        }
+        if (initialState.isUpdatingProducerCatalogVisibility || mode.member.producerCatalogEnabled == isEnabled) return
+        if (!uiState.compareAndSet(initialState, initialState.copy(producerCatalogVisibilityUpdateEpoch = context.epoch))) return
 
         scope.launch {
-            if (!updateIfCurrent(context) { it.copy(isUpdatingProducerCatalogVisibility = true) }) return@launch
-            val updatedMember = try {
-                memberRepository.updateOwnProducerCatalogEnabled(
+            var acknowledged = false
+            try {
+                if (!isCurrent(context)) return@launch
+                val updatedMember = memberRepository.updateOwnProducerCatalogEnabled(
                     member = mode.member,
                     isEnabled = isEnabled,
                 )
-            } catch (cancellation: CancellationException) {
-                updateIfCurrent(context) { it.copy(isUpdatingProducerCatalogVisibility = false) }
-                throw cancellation
-            } catch (_: Exception) {
-                if (updateIfCurrent(context) { it.copy(isUpdatingProducerCatalogVisibility = false) }) {
-                    emitMessage(R.string.feedback_unable_save_changes)
+                check(updatedMember.id == mode.member.id && updatedMember.producerCatalogEnabled == isEnabled)
+                val locallyUpdatedMembers = mode.members.map { member ->
+                    if (member.id == updatedMember.id) updatedMember else member
                 }
-                return@launch
-            }
+                if (!updateIfCurrent(context) {
+                    val currentMode = it.mode as SessionMode.Authorized
+                    it.copy(
+                        mode = currentMode.copy(
+                            authenticatedMember = if (currentMode.authenticatedMember.id == updatedMember.id) updatedMember else currentMode.authenticatedMember,
+                            member = updatedMember,
+                            members = locallyUpdatedMembers,
+                        ),
+                    )
+                }) return@launch
+                acknowledged = true
+                onSuccess()
 
-            val locallyUpdatedMembers = mode.members.map { member ->
-                if (member.id == updatedMember.id) updatedMember else member
-            }
-            if (!updateIfCurrent(context) {
-                val currentMode = it.mode as SessionMode.Authorized
-                it.copy(
-                    mode = currentMode.copy(
-                        authenticatedMember = if (currentMode.authenticatedMember.id == updatedMember.id) updatedMember else currentMode.authenticatedMember,
-                        member = updatedMember,
-                        members = locallyUpdatedMembers,
-                    ),
-                    isUpdatingProducerCatalogVisibility = false,
-                )
-            }) return@launch
-            emitMessage(
-                if (isEnabled) {
-                    R.string.feedback_producer_catalog_enabled
-                } else {
-                    R.string.feedback_producer_catalog_disabled
-                },
-            )
-            onSuccess()
-
-            try {
                 val visibilityActor = if (mode.authenticatedMember.id == updatedMember.id) {
                     updatedMember
                 } else {
@@ -622,11 +647,18 @@ internal class SessionProductActions(
                         productsFeed = products,
                     )
                 }) return@launch
-                refreshMyOrderProducts()
+                refreshMyOrderProductsForFreshness(additionalFence = { isCurrent(context) })
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
-                if (isCurrent(context)) emitMessage(R.string.feedback_unable_load_data)
+                if (!isCurrent(context)) return@launch
+                if (acknowledged) {
+                    emitMessage(R.string.feedback_unable_load_data)
+                } else if (onFailure?.invoke() != true) {
+                    emitMessage(R.string.feedback_unable_save_changes)
+                }
+            } finally {
+                updateIfCurrent(context) { it.copy(producerCatalogVisibilityUpdateEpoch = null) }
             }
         }
     }
@@ -767,12 +799,8 @@ internal class SessionProductActions(
         if (!isCurrentEditor(context, editingProductId, pendingProductId, revision)) return false
         var didUpdate = false
         uiState.update { state ->
-            if (isCurrentEditor(context, editingProductId, pendingProductId, revision, state)) {
-                didUpdate = true
-                transform(state)
-            } else {
-                state
-            }
+            didUpdate = isCurrentEditor(context, editingProductId, pendingProductId, revision, state)
+            if (didUpdate) transform(state) else state
         }
         return didUpdate
     }

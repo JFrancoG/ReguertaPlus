@@ -9,6 +9,12 @@ delivering the initial-state implementation as `537188bd`. This is read-only
 develop evidence and offline content validation, not an execution of the old
 HU-083 reset or a HU-085 activation command.
 
+The 26 November read compared Develop with the current ten-date market calendar in
+[HU-082](../hu-082-continuous-seasonal-shift-rotation/spec.md#market-rotation).
+The 2026–27 market calendar is complete and 2027–28 starts with eight of its ten
+dates. The two remaining dates are in May and June 2028. See the
+[verified horizons](review.md#develop-credit-planning-and-market-readiness-on-26-november).
+
 ## Fresh source comparison
 
 Firebase MCP verifies project `reguerta-9f27f`. Bounded reads inspect the develop
@@ -75,11 +81,10 @@ terminal null. Keep the explicit 53-cell helper projection proposal separate
 from the unchanged published dates/assignments; do not call this a clean
 cross-store audit or invent actual completed assistance. No cell is changed now.
 
-**Market horizon:** July and August 2027 are absent. HU-083's full-season target
-expects those two months. Do not silently generate them, mark the inherited
-season complete, or consume extra positions and move the existing continuation.
-A later reviewed preview must resolve those gaps while preserving the inherited
-dates and ordered assignments.
+**Market horizon:** The initial preparation treated July and August 2027 as
+gaps. Under the current HU-082 rule the market season runs through June. The
+annual preview should retain the ten existing dates in 2026–27 and start from the
+eight-date prefix of 2027–28, preserving the published owners and assignments.
 
 **Legacy representation:** the 62 old payloads lack the canonical ownership,
 completion/revision and mutation-provenance contract. Four private configuration

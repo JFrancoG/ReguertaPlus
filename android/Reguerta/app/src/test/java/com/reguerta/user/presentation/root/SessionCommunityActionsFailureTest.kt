@@ -131,6 +131,129 @@ class SessionCommunityActionsFailureTest {
     }
 
     @Test
+    fun `protected push detail failure can be dismissed without reading again`() = runTest {
+        val event = notificationEvent(id = "event-1").copy(
+            type = "shift_updated",
+            target = "users",
+            userIds = listOf("member_1"),
+            contentPolicy = NotificationContentPolicy.AUTHORIZED_FETCH_REQUIRED,
+        )
+        val state = MutableStateFlow(authorizedState())
+        val messages = mutableListOf<Int>()
+        val requests = mutableListOf<Pair<String, String>>()
+        val actions = actions(
+            state = state,
+            repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = false),
+            emitMessage = messages::add,
+            notificationRepository = QueuedNotificationRepository(
+                notificationsResults = ArrayDeque(listOf(Result.success(listOf(event)))),
+                readResults = ArrayDeque(listOf(Result.success(emptySet()))),
+            ),
+            shiftNotificationDetailRepository = object : ShiftNotificationDetailRepository {
+                override suspend fun getCurrentDetail(eventId: String, memberId: String): ShiftNotificationDetail {
+                    requests += eventId to memberId
+                    if (requests.size == 1) throw RepositoryException(RepositoryErrorKind.UNAVAILABLE, "detail")
+                    return notificationShiftDetail()
+                }
+            },
+        )
+
+        actions.prepareNotificationsRoute(openingEventId = event.id)
+        advanceUntilIdle()
+        val failure = checkNotNull(state.value.notificationDetailFailureToken)
+        assertNull(state.value.notificationShiftDetail)
+        assertNull(state.value.loadingNotificationDetailEventId)
+        assertTrue(messages.isEmpty())
+
+        actions.dismissNotificationDetailFailure(failure)
+        advanceUntilIdle()
+        assertNull(state.value.notificationDetailFailureToken)
+        assertEquals(listOf(event.id to "member_1"), requests)
+
+        actions.toggleNotificationDetail(event.id)
+        advanceUntilIdle()
+        assertEquals(listOf(event.id to "member_1", event.id to "member_1"), requests)
+        assertEquals(notificationShiftDetail(), state.value.notificationShiftDetail)
+        assertNull(state.value.notificationDetailFailureToken)
+    }
+
+    @Test
+    fun `leaving notifications before push refresh finishes prevents the detail lookup`() = runTest {
+        val event = notificationEvent(id = "event-1").copy(
+            type = "shift_updated",
+            target = "users",
+            userIds = listOf("member_1"),
+            contentPolicy = NotificationContentPolicy.AUTHORIZED_FETCH_REQUIRED,
+        )
+        val state = MutableStateFlow(authorizedState())
+        val inboxRepository = SuspendedNotificationReadsRepository()
+        val detailRepository = RecordingShiftNotificationDetailRepository(notificationShiftDetail())
+        val actions = actions(
+            state = state,
+            repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = false),
+            emitMessage = {},
+            notificationRepository = inboxRepository,
+            shiftNotificationDetailRepository = detailRepository,
+        )
+
+        actions.prepareNotificationsRoute(openingEventId = event.id)
+        runCurrent()
+        inboxRepository.started[0].await()
+        actions.markVisibleNotificationsReadOnExit()
+        inboxRepository.results[0].complete(listOf(event))
+        advanceUntilIdle()
+
+        assertEquals(listOf(event), state.value.notificationsFeed)
+        assertNull(detailRepository.requestedMemberId)
+        assertNull(state.value.notificationDetailFailureToken)
+    }
+
+    @Test
+    fun `detail failures after folding leaving or replacing the session do not open a dialog`() = runTest {
+        val event = notificationEvent(id = "event-1").copy(
+            type = "shift_updated",
+            target = "users",
+            userIds = listOf("member_1"),
+            contentPolicy = NotificationContentPolicy.AUTHORIZED_FETCH_REQUIRED,
+        )
+        val initial = authorizedState().copy(notificationsFeed = listOf(event))
+        val state = MutableStateFlow(initial)
+        val messages = mutableListOf<Int>()
+        val result = List(3) { CompletableDeferred<ShiftNotificationDetail>() }
+        val requests = ArrayDeque(result)
+        val actions = actions(
+            state = state,
+            repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = false),
+            emitMessage = messages::add,
+            shiftNotificationDetailRepository = object : ShiftNotificationDetailRepository {
+                override suspend fun getCurrentDetail(eventId: String, memberId: String): ShiftNotificationDetail =
+                    requests.removeFirst().await()
+            },
+        )
+        val leaveActions = listOf(
+            { actions.toggleNotificationDetail(event.id) },
+            { actions.markVisibleNotificationsReadOnExit() },
+            {
+                state.value = authorizedState(member = member(id = "other"))
+                    .copy(sessionEpoch = initial.sessionEpoch + 1)
+            },
+        )
+
+        leaveActions.forEachIndexed { index, leave ->
+            actions.toggleNotificationDetail(event.id)
+            runCurrent()
+            assertEquals(event.id, state.value.loadingNotificationDetailEventId)
+            leave()
+            result[index].completeExceptionally(IOException("offline"))
+            advanceUntilIdle()
+            assertNull(state.value.notificationDetailFailureToken)
+            assertNull(state.value.loadingNotificationDetailEventId)
+        }
+        assertTrue(requests.isEmpty())
+        assertTrue(messages.isEmpty())
+    }
+
+    @Test
     fun `late shift notification detail cannot cross a session replacement`() = runTest {
         val event = notificationEvent(id = "event-1").copy(
             type = "shift_updated",
@@ -161,10 +284,91 @@ class SessionCommunityActionsFailureTest {
     }
 
     @Test
+    fun `closing and reopening a shift notification ignores the earlier result`() = runTest {
+        val event = notificationEvent(id = "event-1").copy(
+            type = "shift_updated",
+            target = "users",
+            userIds = listOf("member_1"),
+            contentPolicy = NotificationContentPolicy.AUTHORIZED_FETCH_REQUIRED,
+        )
+        val state = MutableStateFlow(authorizedState().copy(notificationsFeed = listOf(event)))
+        val firstResult = CompletableDeferred<ShiftNotificationDetail>()
+        val secondResult = CompletableDeferred<ShiftNotificationDetail>()
+        val results = ArrayDeque(listOf(firstResult, secondResult))
+        val requests = mutableListOf<Pair<String, String>>()
+        val detailRepository = object : ShiftNotificationDetailRepository {
+            override suspend fun getCurrentDetail(eventId: String, memberId: String): ShiftNotificationDetail {
+                requests += eventId to memberId
+                return results.removeFirst().await()
+            }
+        }
+        val actions = actions(
+            state = state,
+            repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = false),
+            emitMessage = {},
+            shiftNotificationDetailRepository = detailRepository,
+        )
+
+        actions.toggleNotificationDetail(event.id)
+        runCurrent()
+        assertEquals(event.id, state.value.loadingNotificationDetailEventId)
+
+        actions.toggleNotificationDetail(event.id)
+        assertNull(state.value.loadingNotificationDetailEventId)
+        assertNull(state.value.notificationShiftDetail)
+
+        actions.toggleNotificationDetail(event.id)
+        runCurrent()
+        firstResult.complete(notificationShiftDetail())
+        runCurrent()
+        assertEquals(event.id, state.value.loadingNotificationDetailEventId)
+        assertNull(state.value.notificationShiftDetail)
+
+        val latestDetail = notificationShiftDetail().copy(documentRevision = 4)
+        secondResult.complete(latestDetail)
+        advanceUntilIdle()
+        assertEquals(listOf(event.id to "member_1", event.id to "member_1"), requests)
+        assertEquals(latestDetail, state.value.notificationShiftDetail)
+        assertNull(state.value.loadingNotificationDetailEventId)
+
+        actions.toggleNotificationDetail(event.id)
+        assertNull(state.value.notificationShiftDetail)
+        assertNull(state.value.loadingNotificationDetailEventId)
+        assertEquals(listOf(event), state.value.notificationsFeed)
+        assertTrue(state.value.readNotificationIds.isEmpty())
+    }
+
+    @Test
+    fun `invalid shift notification result closes its loading row`() = runTest {
+        val event = notificationEvent(id = "event-1").copy(
+            type = "shift_updated",
+            target = "users",
+            userIds = listOf("member_1"),
+            contentPolicy = NotificationContentPolicy.AUTHORIZED_FETCH_REQUIRED,
+        )
+        val state = MutableStateFlow(authorizedState().copy(notificationsFeed = listOf(event)))
+        val invalidDetail = notificationShiftDetail().copy(eventId = "other-event")
+        val actions = actions(
+            state = state,
+            repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = false),
+            emitMessage = {},
+            shiftNotificationDetailRepository = RecordingShiftNotificationDetailRepository(invalidDetail),
+        )
+
+        actions.toggleNotificationDetail(event.id)
+        advanceUntilIdle()
+
+        assertNull(state.value.notificationShiftDetail)
+        assertNull(state.value.loadingNotificationDetailEventId)
+        assertEquals(listOf(event), state.value.notificationsFeed)
+    }
+
+    @Test
     fun `first news failure retries automatically before showing feedback`() = runTest {
         val replacement = newsArticle(id = "replacement", title = "Replacement")
         val state = MutableStateFlow(authorizedState().copy(sessionEnvironment = "develop"))
         val messages = mutableListOf<Int>()
+        val failures = mutableListOf<Long>()
         val repository = QueuedNewsRepository(
             ArrayDeque(
                 listOf(
@@ -181,10 +385,11 @@ class SessionCommunityActionsFailureTest {
             automaticLoadRetryDelayMillis = 10_000L,
         )
 
-        actions.refreshNews()
+        actions.refreshNewsForList(failures::add)
         runCurrent()
 
         assertEquals(emptyList<Int>(), messages)
+        assertTrue(failures.isEmpty())
         assertTrue(state.value.newsFeed.isEmpty())
 
         advanceTimeBy(10_000L)
@@ -192,6 +397,54 @@ class SessionCommunityActionsFailureTest {
 
         assertEquals(listOf(replacement), state.value.newsFeed)
         assertEquals(emptyList<Int>(), messages)
+        assertTrue(failures.isEmpty())
+    }
+
+    @Test
+    fun `news list reports only terminal failure with the current read revision`() = runTest {
+        val previous = newsArticle(id = "previous", title = "Previous")
+        val state = MutableStateFlow(authorizedState().copy(newsFeed = listOf(previous)))
+        val messages = mutableListOf<Int>()
+        val failures = mutableListOf<Long>()
+        val actions = actions(
+            state = state,
+            repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = false),
+            emitMessage = messages::add,
+            newsRepository = QueuedNewsRepository(
+                ArrayDeque(
+                    listOf(
+                        Result.failure(IOException("initial failure")),
+                        Result.failure(IOException("retry failure")),
+                        Result.success(emptyList()),
+                    ),
+                ),
+            ),
+            automaticLoadRetryDelayMillis = 10_000L,
+        )
+
+        actions.refreshNewsForList(failures::add)
+        runCurrent()
+        val initialReadRevision = state.value.newsReadRevision
+        advanceTimeBy(9_999L)
+        runCurrent()
+        assertEquals(initialReadRevision, state.value.newsReadRevision)
+        assertTrue(failures.isEmpty())
+        assertTrue(messages.isEmpty())
+
+        advanceUntilIdle()
+        val failedReadRevision = state.value.newsReadRevision
+        assertTrue(failedReadRevision > initialReadRevision)
+        assertEquals(listOf(failedReadRevision), failures)
+        assertEquals(listOf(previous), state.value.newsFeed)
+        assertFalse(state.value.isLoadingNews)
+        assertTrue(messages.isEmpty())
+
+        actions.refreshNews()
+        advanceUntilIdle()
+        assertTrue(state.value.newsReadRevision > failedReadRevision)
+        assertTrue(state.value.newsFeed.isEmpty())
+        assertEquals(listOf(failedReadRevision), failures)
+        assertTrue(messages.isEmpty())
     }
 
     @Test
@@ -354,6 +607,7 @@ class SessionCommunityActionsFailureTest {
         val initial = authorizedState().copy(sessionEnvironment = "develop")
         val state = MutableStateFlow(initial)
         val messages = mutableListOf<Int>()
+        val failures = mutableListOf<Long>()
         val actions = actions(
             state = state,
             repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = false),
@@ -361,7 +615,7 @@ class SessionCommunityActionsFailureTest {
             newsRepository = repository,
         )
 
-        actions.refreshNews()
+        actions.refreshNewsForList(failures::add)
         runCurrent()
         repository.started[0].await()
         val replacement = authorizedState(member(id = "member-2")).copy(
@@ -374,6 +628,7 @@ class SessionCommunityActionsFailureTest {
 
         assertEquals(replacement, state.value)
         assertTrue(messages.isEmpty())
+        assertTrue(failures.isEmpty())
     }
 
     @Test
@@ -462,7 +717,7 @@ class SessionCommunityActionsFailureTest {
         advanceUntilIdle()
         assertFalse(state.value.isUploadingNewsImage)
         assertEquals("https://cdn.reguerta.test/news.jpg", state.value.newsDraft.urlImage)
-        assertEquals(listOf(R.string.feedback_news_image_uploaded), messages)
+        assertTrue(messages.isEmpty())
     }
 
     @Test
@@ -496,7 +751,79 @@ class SessionCommunityActionsFailureTest {
             state.value.newsDraft,
         )
         assertFalse(state.value.isUploadingNewsImage)
-        assertEquals(listOf(R.string.feedback_news_image_uploaded), messages)
+        assertTrue(messages.isEmpty())
+    }
+
+    @Test
+    fun `news image rejection releases the current upload and preserves the draft for retry`() = runTest {
+        val admin = member(id = "admin-1", roles = setOf(MemberRole.MEMBER, MemberRole.ADMIN))
+        val draft = NewsDraft(title = "New title", body = "Draft body", urlImage = "https://cdn.reguerta.test/original.jpg")
+        val state = MutableStateFlow(authorizedState(admin).copy(newsDraft = draft, editingNewsId = "news-1"))
+        val notifications = mutableListOf<Int>()
+        val failures = mutableListOf<SessionUiState>()
+        val actions = actions(
+            state = state,
+            repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = false),
+            emitMessage = notifications::add,
+        )
+
+        actions.uploadNewsImage(onFailure = { failures += state.value }) { _, _ -> null }
+        advanceUntilIdle()
+        actions.uploadNewsImage(onFailure = { failures += state.value }) { _, _ -> throw IOException("upload rejected") }
+        advanceUntilIdle()
+
+        assertEquals(2, failures.size)
+        failures.forEach {
+            assertFalse(it.isUploadingNewsImage)
+            assertEquals(draft, it.newsDraft)
+            assertEquals("news-1", it.editingNewsId)
+        }
+        assertTrue(notifications.isEmpty())
+
+        val successfulUpload = SuspendedNewsUpload()
+        actions.uploadNewsImage(onFailure = { failures += state.value }) { _, _ -> successfulUpload.awaitResult() }
+        runCurrent()
+        successfulUpload.started.await()
+        successfulUpload.complete("https://cdn.reguerta.test/retried.jpg")
+        advanceUntilIdle()
+
+        assertEquals(draft.copy(urlImage = "https://cdn.reguerta.test/retried.jpg"), state.value.newsDraft)
+        assertFalse(state.value.isUploadingNewsImage)
+        assertEquals(2, failures.size)
+        assertTrue(notifications.isEmpty())
+    }
+
+    @Test
+    fun `closed news editor discards both a late failure and a late picker result`() = runTest {
+        val admin = member(id = "admin-1", roles = setOf(MemberRole.MEMBER, MemberRole.ADMIN))
+        val state = MutableStateFlow(authorizedState(admin).copy(newsDraft = NewsDraft(title = "Old", body = "Body")))
+        val notifications = mutableListOf<Int>()
+        var failureCount = 0
+        val actions = actions(
+            state = state,
+            repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = false),
+            emitMessage = notifications::add,
+        )
+        val forms = SessionFormActions(state, notifications::add)
+        val oldEditor = state.value.newsEditorRevision
+        val rejectedUpload = CompletableDeferred<ImageUploadResult?>()
+        actions.uploadNewsImage(oldEditor, onFailure = { failureCount++ }) { _, _ -> rejectedUpload.await() }
+        runCurrent()
+        assertTrue(state.value.isUploadingNewsImage)
+        forms.clearNewsEditor()
+        forms.startCreatingNews()
+        val newDraft = NewsDraft(title = "Reopened", body = "New body")
+        forms.onNewsDraftChanged(newDraft)
+        rejectedUpload.completeExceptionally(IOException("late upload rejection"))
+        advanceUntilIdle()
+
+        actions.uploadNewsImage(oldEditor, onFailure = { failureCount++ }) { _, _ -> error("Stale picker result uploaded") }
+        advanceUntilIdle()
+
+        assertEquals(newDraft, state.value.newsDraft)
+        assertFalse(state.value.isUploadingNewsImage)
+        assertEquals(0, failureCount)
+        assertTrue(notifications.isEmpty())
     }
 
     @Test
@@ -528,6 +855,142 @@ class SessionCommunityActionsFailureTest {
         assertNull(state.value.editingNewsId)
         assertFalse(state.value.isUploadingNewsImage)
         assertTrue(messages.isEmpty())
+    }
+
+    @Test
+    fun `inbox retries silently before showing failure and a manual retry recovers the pushed detail`() = runTest {
+        val cached = notificationEvent(id = "cached")
+        val pushed = notificationEvent(id = "pushed").copy(
+            type = "shift_updated",
+            target = "users",
+            userIds = listOf("member_1"),
+            contentPolicy = NotificationContentPolicy.AUTHORIZED_FETCH_REQUIRED,
+        )
+        val state = MutableStateFlow(
+            authorizedState().copy(notificationsFeed = listOf(cached), readNotificationIds = setOf(cached.id)),
+        )
+        val messages = mutableListOf<Int>()
+        val detail = notificationShiftDetail().copy(eventId = pushed.id)
+        val detailRepository = RecordingShiftNotificationDetailRepository(detail)
+        val reads = ArrayDeque(
+            listOf(
+                Result.failure(IOException("initial")),
+                Result.failure(IOException("automatic retry")),
+                Result.failure(IOException("manual retry")),
+                Result.success(listOf(pushed)),
+            ),
+        )
+        val actions = actions(
+            state = state,
+            repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = false),
+            emitMessage = messages::add,
+            notificationRepository = QueuedNotificationRepository(reads, ArrayDeque(listOf(Result.success(emptySet())))),
+            shiftNotificationDetailRepository = detailRepository,
+            automaticLoadRetryDelayMillis = 10_000,
+        )
+
+        actions.prepareNotificationsRoute(openingEventId = pushed.id)
+        runCurrent()
+        actions.refreshNotifications()
+        advanceTimeBy(9_999)
+        assertEquals(3, reads.size)
+        assertEquals(NotificationInboxLoadState.LOADING, state.value.notificationInboxLoadState)
+        assertEquals(listOf(cached), state.value.notificationsFeed)
+
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(NotificationInboxLoadState.FAILED, state.value.notificationInboxLoadState)
+        assertEquals(listOf(cached), state.value.notificationsFeed)
+        assertEquals(setOf(cached.id), state.value.readNotificationIds)
+        assertNull(detailRepository.requestedMemberId)
+        assertTrue(messages.isEmpty())
+
+        actions.retryNotificationsRoute()
+        actions.retryNotificationsRoute()
+        assertEquals(NotificationInboxLoadState.LOADING, state.value.notificationInboxLoadState)
+        runCurrent()
+        assertEquals(NotificationInboxLoadState.FAILED, state.value.notificationInboxLoadState)
+        assertEquals(1, reads.size)
+
+        actions.retryNotificationsRoute()
+        advanceUntilIdle()
+        assertEquals(NotificationInboxLoadState.LOADED, state.value.notificationInboxLoadState)
+        assertEquals(listOf(pushed), state.value.notificationsFeed)
+        assertEquals("member_1", detailRepository.requestedMemberId)
+        assertEquals(detail, state.value.notificationShiftDetail)
+        assertTrue(messages.isEmpty())
+    }
+
+    @Test
+    fun `leaving the inbox silences a late failure and cancels a scheduled route retry`() = runTest {
+        val state = MutableStateFlow(authorizedState())
+        val messages = mutableListOf<Int>()
+        val repository = SuspendedNotificationReadsRepository()
+        val actions = actions(
+            state = state,
+            repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = false),
+            emitMessage = messages::add,
+            notificationRepository = repository,
+            automaticLoadRetryDelayMillis = 10_000,
+        )
+
+        actions.prepareNotificationsRoute()
+        runCurrent()
+        repository.started[0].await()
+        actions.markVisibleNotificationsReadOnExit()
+        repository.results[0].completeExceptionally(IOException("late failure"))
+        advanceUntilIdle()
+        assertEquals(NotificationInboxLoadState.IDLE, state.value.notificationInboxLoadState)
+        assertFalse(state.value.isLoadingNotifications)
+        assertTrue(messages.isEmpty())
+
+        actions.prepareNotificationsRoute()
+        runCurrent()
+        repository.started[1].await()
+        repository.results[1].completeExceptionally(IOException("schedule retry"))
+        runCurrent()
+        assertEquals(NotificationInboxLoadState.LOADING, state.value.notificationInboxLoadState)
+        actions.markVisibleNotificationsReadOnExit()
+        advanceUntilIdle()
+        assertEquals(NotificationInboxLoadState.IDLE, state.value.notificationInboxLoadState)
+        assertFalse(state.value.isLoadingNotifications)
+        assertTrue(messages.isEmpty())
+    }
+
+    @Test
+    fun `background inbox read failure leaves the visible phase alone and only reports outside the inbox`() = runTest {
+        val state = MutableStateFlow(authorizedState())
+        val messages = mutableListOf<Int>()
+        val repository = QueuedNotificationRepository(
+            notificationsResults = ArrayDeque(
+                listOf(
+                    Result.success(emptyList()),
+                    Result.failure(IOException("visible inbox background read")),
+                    Result.failure(IOException("background read outside inbox")),
+                ),
+            ),
+            readResults = ArrayDeque(listOf(Result.success(emptySet()))),
+        )
+        val actions = actions(
+            state = state,
+            repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = false),
+            emitMessage = messages::add,
+            notificationRepository = repository,
+        )
+
+        actions.prepareNotificationsRoute()
+        advanceUntilIdle()
+        assertEquals(NotificationInboxLoadState.LOADED, state.value.notificationInboxLoadState)
+        actions.refreshNotifications()
+        advanceUntilIdle()
+        assertEquals(NotificationInboxLoadState.LOADED, state.value.notificationInboxLoadState)
+        assertTrue(messages.isEmpty())
+
+        actions.markVisibleNotificationsReadOnExit()
+        actions.refreshNotifications()
+        advanceUntilIdle()
+        assertEquals(NotificationInboxLoadState.IDLE, state.value.notificationInboxLoadState)
+        assertEquals(listOf(R.string.feedback_unable_load_data), messages)
     }
 
     @Test
@@ -891,6 +1354,174 @@ class SessionCommunityActionsFailureTest {
     }
 
     @Test
+    fun `archive and restore only the saved visibility while preserving edits made during the archive`() = runTest {
+        val admin = member(id = "admin-1", roles = setOf(MemberRole.MEMBER, MemberRole.ADMIN))
+        val article = newsArticle(id = "article-1", title = "Published title").copy(urlImage = "published-image")
+        val editedDraft = NewsDraft("Edited title", "Edited body", "edited-image", active = true)
+        val state = MutableStateFlow(
+            authorizedState(admin).copy(
+                sessionEpoch = 5,
+                newsFeed = listOf(article),
+                latestNews = listOf(article),
+                editingNewsId = article.id,
+                newsEditorRevision = 3,
+                newsDraftRevision = 4,
+                newsDraft = editedDraft,
+            ),
+        )
+        val calls = mutableListOf<Pair<String, Boolean>>()
+        val messages = mutableListOf<Int>()
+        val releaseArchive = CompletableDeferred<Unit>()
+        var stored = article
+        val repository = object : NewsRepository by EmptyNewsRepository {
+            override suspend fun getNewsFor(member: Member): List<NewsArticle> = listOf(stored)
+
+            override suspend fun setNewsActive(newsId: String, active: Boolean) {
+                calls += newsId to active
+                if (!active) releaseArchive.await()
+                stored = stored.copy(active = active)
+            }
+
+            override suspend fun upsertNews(article: NewsArticle, preserveVisibility: Boolean): NewsArticle =
+                error("Must not save the pending draft")
+        }
+        val actions = actions(
+            state = state,
+            repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = false),
+            emitMessage = messages::add,
+            newsRepository = repository,
+        )
+        val request = NewsVisibilityRequest(article.id, sessionEpoch = 5, editorRevision = 3, expectedActive = true)
+        val outcomes = mutableListOf<Pair<NewsVisibilityOutcome, NewsArticle>>()
+        fun setVisibility(request: NewsVisibilityRequest) {
+            actions.setNewsActive(request) { outcome ->
+                outcomes += outcome to state.value.newsFeed.single()
+            }
+        }
+
+        setVisibility(request.copy(editorRevision = 2))
+        setVisibility(request.copy(sessionEpoch = 4))
+        setVisibility(request.copy(expectedActive = false))
+        state.value = state.value.copy(isUploadingNewsImage = true)
+        setVisibility(request)
+        runCurrent()
+        assertTrue(calls.isEmpty())
+        state.value = state.value.copy(isUploadingNewsImage = false)
+
+        setVisibility(request)
+        runCurrent()
+        assertEquals(listOf(article.id to false), calls)
+        assertTrue(state.value.isSavingNews)
+        setVisibility(request)
+        actions.saveNews()
+        val latestDraft = editedDraft.copy(body = "Edited while archive is pending")
+        state.value = state.value.copy(newsDraft = latestDraft, newsDraftRevision = 5)
+        releaseArchive.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(article.copy(active = false), stored)
+        assertEquals(listOf(stored), state.value.newsFeed)
+        assertTrue(state.value.latestNews.isEmpty())
+        assertEquals(latestDraft.copy(active = false), state.value.newsDraft)
+        assertEquals(6L, state.value.newsDraftRevision)
+        assertEquals(article.id, state.value.editingNewsId)
+        assertFalse(state.value.isSavingNews)
+        val archiveOutcome = NewsVisibilityOutcome.ARCHIVED to article.copy(active = false)
+        assertEquals(listOf(archiveOutcome), outcomes)
+        assertTrue(messages.isEmpty())
+
+        setVisibility(request)
+        setVisibility(request.copy(expectedActive = false))
+        advanceUntilIdle()
+
+        assertEquals(listOf(article.id to false, article.id to true), calls)
+        assertEquals(article, stored)
+        assertEquals(listOf(article), state.value.latestNews)
+        assertEquals(latestDraft, state.value.newsDraft)
+        assertEquals(listOf(archiveOutcome, NewsVisibilityOutcome.RESTORED to article), outcomes)
+        assertTrue(messages.isEmpty())
+    }
+
+    @Test
+    fun `failed news visibility change leaves the saved article and editor intact`() = runTest {
+        val admin = member(id = "admin-1", roles = setOf(MemberRole.MEMBER, MemberRole.ADMIN))
+        for (initiallyActive in listOf(true, false)) {
+            val article = newsArticle(id = "article-1", title = "Published title").copy(active = initiallyActive)
+            val initial = authorizedState(admin).copy(
+                newsFeed = listOf(article),
+                latestNews = listOf(article).filter(NewsArticle::active),
+                editingNewsId = article.id,
+                newsEditorRevision = 3,
+                newsDraft = NewsDraft("Unsaved title", "Unsaved body", active = initiallyActive),
+            )
+            val state = MutableStateFlow(initial)
+            val messages = mutableListOf<Int>()
+            val outcomes = mutableListOf<NewsVisibilityOutcome>()
+            val repository = object : NewsRepository by EmptyNewsRepository {
+                override suspend fun setNewsActive(newsId: String, active: Boolean): Unit = throw IOException("Rejected")
+            }
+            val actions = actions(
+                state = state,
+                repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = false),
+                emitMessage = messages::add,
+                newsRepository = repository,
+            )
+
+            val request = NewsVisibilityRequest(article.id, initial.sessionEpoch, 3, expectedActive = initiallyActive)
+            actions.setNewsActive(request, outcomes::add)
+            advanceUntilIdle()
+
+            assertEquals(initial, state.value)
+            assertTrue(messages.isEmpty())
+            val expected = if (initiallyActive) NewsVisibilityOutcome.ARCHIVE_FAILED else NewsVisibilityOutcome.RESTORE_FAILED
+            assertEquals(listOf(expected), outcomes)
+        }
+    }
+
+    @Test
+    fun `editing an article keeps newer news visibility when the save is acknowledged`() = runTest {
+        val admin = member(id = "admin-1", roles = setOf(MemberRole.MEMBER, MemberRole.ADMIN))
+        val article = newsArticle(id = "article-1", title = "Published title")
+        val draft = NewsDraft("Edited title", "Edited body", active = true)
+        val state = MutableStateFlow(
+            authorizedState(admin).copy(newsFeed = listOf(article), editingNewsId = article.id, newsDraft = draft),
+        )
+        val releaseSave = CompletableDeferred<Unit>()
+        var stored = article
+        val repository = object : NewsRepository by EmptyNewsRepository {
+            override suspend fun getNewsFor(member: Member): List<NewsArticle> = listOf(stored)
+
+            override suspend fun upsertNews(article: NewsArticle, preserveVisibility: Boolean): NewsArticle {
+                assertTrue(preserveVisibility)
+                releaseSave.await()
+                stored = article.copy(active = stored.active)
+                return article
+            }
+        }
+        val actions = actions(
+            state = state,
+            repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = false),
+            emitMessage = {},
+            newsRepository = repository,
+        )
+        var acknowledgement: SessionUiState? = null
+        actions.saveNews { acknowledgement = state.value }
+        runCurrent()
+
+        stored = stored.copy(active = false)
+        actions.refreshNews()
+        runCurrent()
+        assertFalse(state.value.newsFeed.single().active)
+        releaseSave.complete(Unit)
+        advanceUntilIdle()
+
+        val acknowledged = checkNotNull(acknowledgement)
+        assertEquals(stored, acknowledged.newsFeed.single())
+        assertEquals(draft.copy(active = false), acknowledged.newsDraft)
+        assertTrue(acknowledged.latestNews.isEmpty())
+    }
+
+    @Test
     fun `confirmed news save completes locally and failing convergence is only a load failure`() = runTest {
         val admin = member(id = "admin-1", roles = setOf(MemberRole.MEMBER, MemberRole.ADMIN))
         val state = MutableStateFlow(
@@ -997,13 +1628,7 @@ class SessionCommunityActionsFailureTest {
         assertEquals(NewsDraft(), state.value.newsDraft)
         assertNull(state.value.editingNewsId)
         assertEquals(1, callbackCount)
-        assertEquals(
-            listOf(
-                R.string.feedback_news_deleted,
-                R.string.feedback_unable_load_data,
-            ),
-            messages,
-        )
+        assertEquals(listOf(R.string.feedback_unable_load_data), messages)
     }
 
     @Test
@@ -1458,7 +2083,49 @@ class SessionCommunityActionsFailureTest {
     }
 
     @Test
-    fun `delete failure from a closed and reopened same news request emits no stale feedback`() = runTest {
+    fun `news deletion confirmation and ACK belong to the editor generation that requested deletion`() = runTest {
+        val admin = member(id = "admin-1", roles = setOf(MemberRole.MEMBER, MemberRole.ADMIN))
+        val article = newsArticle(id = "same-news", title = "Published title")
+        val repository = SuspendedNewsMutationsRepository(initialNews = listOf(article))
+        val state = MutableStateFlow(authorizedState(admin).copy(newsFeed = listOf(article)))
+        val messages = mutableListOf<Int>()
+        var acknowledgements = 0
+        val actions = actions(
+            state = state,
+            repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = false),
+            emitMessage = messages::add,
+            newsRepository = repository,
+        )
+        val forms = SessionFormActions(state, messages::add)
+
+        forms.startEditingNews(article.id)
+        forms.requestNewsDeletion(article.id)
+        val firstRequest = state.value.newsDeletionRequestRevision
+        forms.startEditingNews(article.id)
+        actions.deleteNews(article.id, firstRequest) { acknowledgements++ }
+        runCurrent()
+        assertEquals(0, repository.deleteCount)
+
+        forms.requestNewsDeletion(article.id)
+        actions.deleteNews(article.id, state.value.newsDeletionRequestRevision) { acknowledgements++ }
+        runCurrent()
+        repository.deleteStarted[0].await()
+        forms.startEditingNews(article.id)
+        val newDraft = NewsDraft(title = "Reopened draft", body = "Still unsaved")
+        forms.onNewsDraftChanged(newDraft)
+        repository.completeDeleteIfStarted(index = 0, deleted = true)
+        advanceUntilIdle()
+
+        assertEquals(1, repository.deleteCount)
+        assertTrue(state.value.newsFeed.isEmpty())
+        assertEquals(article.id, state.value.editingNewsId)
+        assertEquals(newDraft, state.value.newsDraft)
+        assertEquals(0, acknowledgements)
+        assertTrue(messages.isEmpty())
+    }
+
+    @Test
+    fun `delete failure consumes only the owning confirmation before reporting the error`() = runTest {
         val admin = member(id = "admin-1", roles = setOf(MemberRole.MEMBER, MemberRole.ADMIN))
         val existing = newsArticle(id = "same-news", title = "Delete")
         val repository = SuspendedNewsMutationsRepository(initialNews = listOf(existing))
@@ -1471,6 +2138,7 @@ class SessionCommunityActionsFailureTest {
             ),
         )
         val messages = mutableListOf<Int>()
+        val failureStates = mutableListOf<SessionUiState>()
         val actions = actions(
             state = state,
             repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = false),
@@ -1481,7 +2149,7 @@ class SessionCommunityActionsFailureTest {
 
         forms.requestNewsDeletion(existing.id)
         val firstRequestRevision = state.value.newsDeletionRequestRevision
-        actions.deleteNews(existing.id, firstRequestRevision)
+        actions.deleteNews(existing.id, firstRequestRevision, onFailure = { failureStates += state.value })
         runCurrent()
         repository.deleteStarted[0].await()
         forms.clearNewsDeletionRequest(firstRequestRevision)
@@ -1493,7 +2161,29 @@ class SessionCommunityActionsFailureTest {
         assertEquals(listOf(existing), state.value.newsFeed)
         assertEquals(existing.id, state.value.pendingNewsDeletionId)
         assertEquals(reopenedRequestRevision, state.value.newsDeletionRequestRevision)
+        assertTrue(failureStates.isEmpty())
         assertTrue(messages.isEmpty())
+
+        actions.deleteNews(existing.id, reopenedRequestRevision, onFailure = { failureStates += state.value })
+        runCurrent()
+        repository.deleteStarted[1].await()
+        repository.completeDeleteIfStarted(index = 1, deleted = false)
+        advanceUntilIdle()
+
+        assertEquals(listOf(existing), state.value.newsFeed)
+        val rejectedState = failureStates.single()
+        assertFalse(rejectedState.isDeletingNews)
+        assertNull(rejectedState.pendingNewsDeletionId)
+        assertNull(rejectedState.newsDeletionEditorRevision)
+        assertEquals(existing.id, rejectedState.editingNewsId)
+        assertEquals(NewsDraft(title = existing.title, body = existing.body), rejectedState.newsDraft)
+        assertEquals(rejectedState, state.value)
+        assertEquals(0, repository.readCount)
+        assertTrue(messages.isEmpty())
+
+        forms.requestNewsDeletion(existing.id)
+        assertEquals(existing.id, state.value.pendingNewsDeletionId)
+        assertTrue(state.value.newsDeletionRequestRevision > reopenedRequestRevision)
     }
 
     @Test
@@ -1637,6 +2327,50 @@ class SessionCommunityActionsFailureTest {
     }
 
     @Test
+    fun `rejected news create and update report the current draft identity without clearing the editor`() = runTest {
+        val admin = member(id = "admin-1", roles = setOf(MemberRole.MEMBER, MemberRole.ADMIN))
+        val original = newsArticle(id = "original", title = "Published title")
+        val draft = NewsDraft(title = "Edited title", body = "Original body", active = true)
+        val identity = EditorConfirmationIdentity(editorGeneration = 3, draftRevision = 7)
+        for (editingId in listOf(null, original.id)) {
+            val initial = authorizedState(admin).copy(
+                newsFeed = listOf(original),
+                newsDraft = draft,
+                editingNewsId = editingId,
+                newsEditorRevision = identity.editorGeneration,
+                newsDraftRevision = identity.draftRevision,
+            )
+            val state = MutableStateFlow(initial)
+            val messages = mutableListOf<Int>()
+            val failures = mutableListOf<EditorConfirmationIdentity>()
+            val writes = mutableListOf<Pair<String, Boolean>>()
+            val newsRepository = object : NewsRepository by EmptyNewsRepository {
+                override suspend fun upsertNews(article: NewsArticle, preserveVisibility: Boolean): NewsArticle {
+                    writes += article.id to preserveVisibility
+                    throw IOException("save denied")
+                }
+            }
+            val actions = actions(
+                state = state,
+                repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = false),
+                emitMessage = messages::add,
+                newsRepository = newsRepository,
+            )
+
+            actions.saveNews(onFailure = { failure ->
+                assertFalse(state.value.isSavingNews)
+                failures += failure
+            }) { error("Unexpected success") }
+            advanceUntilIdle()
+
+            assertEquals(initial, state.value)
+            assertEquals(listOf(editingId.orEmpty() to (editingId != null)), writes)
+            assertEquals(listOf(identity), failures)
+            assertTrue(messages.isEmpty())
+        }
+    }
+
+    @Test
     fun `obsolete news save failure preserves the reopened editor and releases mutation ownership`() = runTest {
         val admin = member(id = "admin-1", roles = setOf(MemberRole.MEMBER, MemberRole.ADMIN))
         val repository = SuspendedNewsMutationsRepository()
@@ -1650,6 +2384,7 @@ class SessionCommunityActionsFailureTest {
         )
         val messages = mutableListOf<Int>()
         var obsoleteCallbackCount = 0
+        var obsoleteFailureCount = 0
         var retryCallbackCount = 0
         val actions = actions(
             state = state,
@@ -1659,7 +2394,7 @@ class SessionCommunityActionsFailureTest {
         )
         val forms = SessionFormActions(state, messages::add)
 
-        actions.saveNews { obsoleteCallbackCount += 1 }
+        actions.saveNews(onFailure = { obsoleteFailureCount += 1 }) { obsoleteCallbackCount += 1 }
         runCurrent()
         repository.saveStarted[0].await()
 
@@ -1673,6 +2408,7 @@ class SessionCommunityActionsFailureTest {
         assertNull(state.value.editingNewsId)
         assertFalse(state.value.isSavingNews)
         assertEquals(0, obsoleteCallbackCount)
+        assertEquals(0, obsoleteFailureCount)
         assertTrue(messages.isEmpty())
 
         actions.saveNews { retryCallbackCount += 1 }
@@ -1690,6 +2426,77 @@ class SessionCommunityActionsFailureTest {
     }
 
     @Test
+    fun `missing notification fields block submission without feedback`() = runTest {
+        val admin = member(id = "admin-1", roles = setOf(MemberRole.MEMBER, MemberRole.ADMIN))
+        val notificationRepository = SuspendedNotificationSendsRepository()
+        val state = MutableStateFlow(authorizedState(admin))
+        val messages = mutableListOf<Int>()
+        val actions = actions(
+            state = state,
+            repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = false),
+            emitMessage = messages::add,
+            notificationRepository = notificationRepository,
+        )
+
+        for (draft in listOf(
+            NotificationDraft(),
+            NotificationDraft(title = "Delivery update", body = " \n\t"),
+            NotificationDraft(title = " \n\t", body = "The delivery timetable has changed."),
+        )) {
+            val editorState = state.value.copy(notificationDraft = draft)
+            state.value = editorState
+            actions.sendNotification(onFailure = { error("Unexpected error dialog") }) {
+                error("Unexpected successful send")
+            }
+            advanceUntilIdle()
+
+            assertEquals(0, notificationRepository.sendCount)
+            assertEquals(editorState, state.value)
+            assertTrue(messages.isEmpty())
+        }
+    }
+
+    @Test
+    fun `notification send rejection delivers one failure for the active editor and preserves the draft`() = runTest {
+        val admin = member(id = "admin-1", roles = setOf(MemberRole.MEMBER, MemberRole.ADMIN))
+        val notificationRepository = SuspendedNotificationSendsRepository()
+        val draft = NotificationDraft(
+            title = "Delivery update",
+            body = "The delivery timetable has changed.",
+            audience = NotificationAudience.PRODUCERS,
+        )
+        val initialState = authorizedState(admin).copy(
+            sessionEnvironment = "develop",
+            notificationDraft = draft,
+            notificationEditorRevision = 1L,
+            notificationDraftRevision = 4L,
+        )
+        val state = MutableStateFlow(initialState)
+        val messages = mutableListOf<Int>()
+        val failures = mutableListOf<EditorConfirmationIdentity>()
+        val actions = actions(
+            state = state,
+            repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = false),
+            emitMessage = messages::add,
+            notificationRepository = notificationRepository,
+        )
+
+        actions.sendNotification(onFailure = { failure ->
+            assertFalse(state.value.isSendingNotification)
+            failures += failure
+        }) { error("Unexpected successful send") }
+        runCurrent()
+        notificationRepository.sendStarted[0].await()
+        notificationRepository.failSendIfStarted(index = 0)
+        advanceUntilIdle()
+
+        assertEquals(1, notificationRepository.sendCount)
+        assertEquals(initialState, state.value)
+        assertEquals(listOf(EditorConfirmationIdentity(editorGeneration = 1L, draftRevision = 4L)), failures)
+        assertTrue(messages.isEmpty())
+    }
+
+    @Test
     fun `obsolete notification failure preserves the reopened editor and releases mutation ownership`() = runTest {
         val admin = member(id = "admin-1", roles = setOf(MemberRole.MEMBER, MemberRole.ADMIN))
         val repository = SuspendedNotificationSendsRepository()
@@ -1703,6 +2510,7 @@ class SessionCommunityActionsFailureTest {
         )
         val messages = mutableListOf<Int>()
         var obsoleteCallbackCount = 0
+        var obsoleteFailureCount = 0
         var retryCallbackCount = 0
         val actions = actions(
             state = state,
@@ -1712,7 +2520,7 @@ class SessionCommunityActionsFailureTest {
         )
         val forms = SessionFormActions(state, messages::add)
 
-        actions.sendNotification { obsoleteCallbackCount += 1 }
+        actions.sendNotification(onFailure = { obsoleteFailureCount += 1 }) { obsoleteCallbackCount += 1 }
         runCurrent()
         repository.sendStarted[0].await()
 
@@ -1725,6 +2533,7 @@ class SessionCommunityActionsFailureTest {
         assertEquals(reopenedDraft, state.value.notificationDraft)
         assertFalse(state.value.isSendingNotification)
         assertEquals(0, obsoleteCallbackCount)
+        assertEquals(0, obsoleteFailureCount)
         assertTrue(messages.isEmpty())
 
         actions.sendNotification { retryCallbackCount += 1 }
@@ -1884,7 +2693,7 @@ class SessionCommunityActionsFailureTest {
         assertEquals(1, deletesWhileFirstIsPending)
         assertEquals(1, repository.deleteCount)
         assertEquals(1, callbackCountAfterFirstAcknowledgement)
-        assertEquals(listOf(R.string.feedback_news_deleted), messagesAfterFirstAcknowledgement)
+        assertTrue(messagesAfterFirstAcknowledgement.isEmpty())
         assertEquals(1, readsAfterFirstAcknowledgement)
         assertTrue(state.value.newsFeed.isEmpty())
     }
@@ -1916,6 +2725,70 @@ class SessionCommunityActionsFailureTest {
     }
 
     @Test
+    fun `profile refresh failure consumed by the hub keeps the cache and has no generic feedback`() = runTest {
+        val profile = profile(familyNames = "Familia existente")
+        val initialState = authorizedState().copy(sharedProfiles = listOf(profile), sharedProfileDraft = profile.toDraft())
+        val state = MutableStateFlow(initialState)
+        val messages = mutableListOf<Int>()
+        val actions = actions(
+            state = state,
+            repository = ControlledSharedProfileRepository(listOf(profile), rejectsReads = true),
+            emitMessage = messages::add,
+        )
+        var failures = 0
+
+        actions.refreshSharedProfiles(
+            onLoaded = { error("A rejected read cannot confirm a snapshot") },
+            onFailure = {
+                assertEquals(initialState, state.value)
+                failures++
+                true
+            },
+        )
+        advanceUntilIdle()
+
+        assertEquals(1, failures)
+        assertEquals(initialState, state.value)
+        assertEquals(emptyList<Int>(), messages)
+    }
+
+    @Test
+    fun `earlier profile refresh failure cannot invalidate a newer successful read`() = runTest {
+        val profile = profile(familyNames = "Familia existente")
+        val state = MutableStateFlow(authorizedState().copy(sharedProfiles = listOf(profile)))
+        val pendingReads = List(2) { CompletableDeferred<List<SharedProfile>>() }
+        var reads = 0
+        val repository = object : SharedProfileRepository by ControlledSharedProfileRepository(listOf(profile), rejectsReads = false) {
+            override suspend fun getAllSharedProfiles(): List<SharedProfile> = pendingReads[reads++].await()
+        }
+        val messages = mutableListOf<Int>()
+        val actions = actions(state, repository, emitMessage = messages::add)
+        var loaded = 0
+
+        actions.refreshSharedProfiles(
+            onLoaded = { error("The first read fails") },
+            onFailure = { error("An older request cannot show a failure") },
+        )
+        runCurrent()
+        actions.refreshSharedProfiles(onLoaded = { loaded++ })
+        runCurrent()
+        assertEquals(2, reads)
+        assertTrue(state.value.isLoadingSharedProfiles)
+        pendingReads[1].complete(emptyList())
+        runCurrent()
+        val newerSnapshot = state.value
+        assertEquals(emptyList<SharedProfile>(), newerSnapshot.sharedProfiles)
+        assertEquals(false, newerSnapshot.isLoadingSharedProfiles)
+        assertEquals(1, loaded)
+
+        pendingReads[0].completeExceptionally(IOException("stale profile read failed"))
+        advanceUntilIdle()
+
+        assertEquals(newerSnapshot, state.value)
+        assertEquals(emptyList<Int>(), messages)
+    }
+
+    @Test
     fun `confirmed profile save updates local state without a read back`() = runTest {
         val repository = ControlledSharedProfileRepository(emptyList(), rejectsReads = true)
         val state = MutableStateFlow(
@@ -1940,6 +2813,46 @@ class SessionCommunityActionsFailureTest {
     }
 
     @Test
+    fun `rejected profile save preserves the draft and reports one error per attempt`() = runTest {
+        val profile = profile(familyNames = "Familia actual")
+        val draft = profile.toDraft().copy(familyNames = "Familia editada")
+        val initialState = authorizedState().copy(sharedProfiles = listOf(profile), sharedProfileDraft = draft)
+        val state = MutableStateFlow(initialState)
+        val storedProfiles = ControlledSharedProfileRepository(listOf(profile), rejectsReads = false)
+        val attemptedProfiles = mutableListOf<SharedProfile>()
+        val repository = object : SharedProfileRepository by storedProfiles {
+            override suspend fun upsertSharedProfile(profile: SharedProfile): SharedProfile {
+                attemptedProfiles.add(profile)
+                throw IOException("save rejected")
+            }
+        }
+        val messages = mutableListOf<Int>()
+        val actions = actions(state, repository, emitMessage = messages::add)
+        var editorFailures = 0
+
+        actions.saveSharedProfile(onFailure = {
+            assertEquals(initialState, state.value)
+            editorFailures++
+            true
+        }) { error("Rejected write must not be reported as a save") }
+        advanceUntilIdle()
+
+        assertEquals(1, editorFailures)
+        assertEquals(1, attemptedProfiles.size)
+        assertEquals(draft, attemptedProfiles.single().toDraft())
+        assertEquals(emptyList<Int>(), messages)
+
+        actions.saveSharedProfile(onFailure = { false }) { error("Rejected write must not be reported as a save") }
+        advanceUntilIdle()
+
+        assertEquals(1, editorFailures)
+        assertEquals(2, attemptedProfiles.size)
+        assertEquals(listOf(R.string.feedback_unable_save_changes), messages)
+        assertEquals(initialState, state.value)
+        assertEquals(listOf(profile), storedProfiles.getAllSharedProfiles())
+    }
+
+    @Test
     fun `confirmed profile delete removes local state without a read back`() = runTest {
         val profile = profile(familyNames = "Familia")
         val repository = ControlledSharedProfileRepository(listOf(profile), rejectsReads = true)
@@ -1960,6 +2873,93 @@ class SessionCommunityActionsFailureTest {
         assertEquals(0, repository.readCount)
         assertEquals(false, state.value.isDeletingSharedProfile)
         assertEquals(R.string.feedback_shared_profile_deleted, messages.last())
+    }
+
+    @Test
+    fun `confirmed profile deletion consumed by the active detail does not also show generic feedback`() = runTest {
+        val profile = profile(familyNames = "Familia")
+        val repository = ControlledSharedProfileRepository(listOf(profile), rejectsReads = true)
+        val state = MutableStateFlow(authorizedState().copy(sharedProfiles = listOf(profile)))
+        val messages = mutableListOf<Int>()
+        var confirmations = 0
+        val actions = actions(state, repository, emitMessage = messages::add)
+
+        actions.deleteSharedProfile(expectedMemberId = profile.userId, expectedSessionEpoch = state.value.sessionEpoch) { result ->
+            assertEquals(SharedProfileDeletionResult.DELETED, result)
+            assertEquals(emptyList<SharedProfile>(), state.value.sharedProfiles)
+            assertEquals(false, state.value.isDeletingSharedProfile)
+            confirmations++
+            true
+        }
+        advanceUntilIdle()
+
+        assertEquals(1, confirmations)
+        assertEquals(emptyList<Int>(), messages)
+    }
+
+    @Test
+    fun `profile deletion failure is reported once to the detail before falling back to generic feedback`() = runTest {
+        val profile = profile(familyNames = "Familia actual")
+        val storedProfiles = ControlledSharedProfileRepository(listOf(profile), rejectsReads = false)
+        val initialState = authorizedState().copy(sharedProfiles = listOf(profile), sharedProfileDraft = profile.toDraft())
+        val state = MutableStateFlow(initialState)
+        val messages = mutableListOf<Int>()
+        var deleteAttempts = 0
+        val repository = object : SharedProfileRepository by storedProfiles {
+            override suspend fun deleteSharedProfile(userId: String): Boolean {
+                assertEquals(profile.userId, userId)
+                deleteAttempts++
+                if (deleteAttempts == 2) throw IOException("delete rejected")
+                return false
+            }
+        }
+        val actions = actions(state, repository, emitMessage = messages::add)
+        val results = mutableListOf<SharedProfileDeletionResult>()
+
+        actions.deleteSharedProfile(profile.userId, initialState.sessionEpoch) { result ->
+            assertEquals(false, state.value.isDeletingSharedProfile)
+            results.add(result)
+        }
+        advanceUntilIdle()
+
+        assertEquals(listOf(SharedProfileDeletionResult.FAILED), results)
+        assertEquals(emptyList<Int>(), messages)
+        assertEquals(initialState, state.value)
+        assertEquals(1, deleteAttempts)
+
+        actions.deleteSharedProfile(profile.userId, initialState.sessionEpoch) { result ->
+            results.add(result)
+            false
+        }
+        advanceUntilIdle()
+
+        assertEquals(listOf(SharedProfileDeletionResult.FAILED, SharedProfileDeletionResult.FAILED), results)
+        assertEquals(listOf(R.string.feedback_shared_profile_delete_failed), messages)
+        assertEquals(initialState, state.value)
+        assertEquals(listOf(profile), storedProfiles.getAllSharedProfiles())
+        assertEquals(2, deleteAttempts)
+    }
+
+    @Test
+    fun `profile deletion request from a different owner or session does not mutate the active profile`() = runTest {
+        val profile = profile(familyNames = "Familia actual")
+        val repository = ControlledSharedProfileRepository(listOf(profile), rejectsReads = false)
+        val authorized = authorizedState().copy(sessionEpoch = 5, sharedProfiles = listOf(profile))
+        val state = MutableStateFlow(authorized)
+        val messages = mutableListOf<Int>()
+        val actions = actions(state, repository, emitMessage = messages::add)
+
+        actions.deleteSharedProfile(expectedMemberId = "previous_member", expectedSessionEpoch = 5) {
+            error("A previous owner's action must not run")
+        }
+        actions.deleteSharedProfile(expectedMemberId = profile.userId, expectedSessionEpoch = 4) {
+            error("A previous session's action must not run")
+        }
+        advanceUntilIdle()
+
+        assertEquals(authorized, state.value)
+        assertEquals(listOf(profile), repository.getAllSharedProfiles())
+        assertEquals(emptyList<Int>(), messages)
     }
 
     @Test
@@ -2093,7 +3093,9 @@ private class QueuedNewsRepository(
     private val readResults: ArrayDeque<Result<List<NewsArticle>>>,
 ) : NewsRepository {
     override suspend fun getNewsFor(member: Member): List<NewsArticle> = readResults.removeFirst().getOrThrow()
-    override suspend fun upsertNews(article: NewsArticle): NewsArticle = article
+    override suspend fun upsertNews(article: NewsArticle, preserveVisibility: Boolean): NewsArticle = article
+    override suspend fun setNewsActive(newsId: String, active: Boolean): Unit =
+        throw AssertionError("Unexpected call to setNewsActive")
     override suspend fun deleteNews(newsId: String): Boolean = true
 }
 
@@ -2108,13 +3110,17 @@ private class SuspendedNewsReadsRepository : NewsRepository {
         return results[index].await()
     }
 
-    override suspend fun upsertNews(article: NewsArticle): NewsArticle = article
+    override suspend fun upsertNews(article: NewsArticle, preserveVisibility: Boolean): NewsArticle = article
+    override suspend fun setNewsActive(newsId: String, active: Boolean): Unit =
+        throw AssertionError("Unexpected call to setNewsActive")
     override suspend fun deleteNews(newsId: String): Boolean = true
 }
 
 private object CancellingNewsRepository : NewsRepository {
     override suspend fun getNewsFor(member: Member): List<NewsArticle> = throw CancellationException("cancelled")
-    override suspend fun upsertNews(article: NewsArticle): NewsArticle = article
+    override suspend fun upsertNews(article: NewsArticle, preserveVisibility: Boolean): NewsArticle = article
+    override suspend fun setNewsActive(newsId: String, active: Boolean): Unit =
+        throw AssertionError("Unexpected call to setNewsActive")
     override suspend fun deleteNews(newsId: String): Boolean = true
 }
 
@@ -2131,10 +3137,13 @@ private class ConfirmedNewsRepository(
         return emptyList()
     }
 
-    override suspend fun upsertNews(article: NewsArticle): NewsArticle {
+    override suspend fun upsertNews(article: NewsArticle, preserveVisibility: Boolean): NewsArticle {
         upsertCount += 1
         return article.copy(id = "saved-news")
     }
+
+    override suspend fun setNewsActive(newsId: String, active: Boolean): Unit =
+        throw AssertionError("Unexpected call to setNewsActive")
 
     override suspend fun deleteNews(newsId: String): Boolean {
         deleteCount += 1
@@ -2155,10 +3164,13 @@ private class MutationDuringNewsRefreshRepository : NewsRepository {
         return readResults[index].await()
     }
 
-    override suspend fun upsertNews(article: NewsArticle): NewsArticle {
+    override suspend fun upsertNews(article: NewsArticle, preserveVisibility: Boolean): NewsArticle {
         upsertCount += 1
         return article.copy(id = "saved-news")
     }
+
+    override suspend fun setNewsActive(newsId: String, active: Boolean): Unit =
+        throw AssertionError("Unexpected call to setNewsActive")
 
     override suspend fun deleteNews(newsId: String): Boolean {
         deleteCount += 1
@@ -2190,12 +3202,15 @@ private class SuspendedNewsMutationsRepository(
         return storedNews.values.toList()
     }
 
-    override suspend fun upsertNews(article: NewsArticle): NewsArticle {
+    override suspend fun upsertNews(article: NewsArticle, preserveVisibility: Boolean): NewsArticle {
         val index = upsertCount++
         submittedNews += article
         saveStarted[index].complete(Unit)
         return saveResults[index].await().also { saved -> storedNews[saved.id] = saved }
     }
+
+    override suspend fun setNewsActive(newsId: String, active: Boolean): Unit =
+        throw AssertionError("Unexpected call to setNewsActive")
 
     override suspend fun deleteNews(newsId: String): Boolean {
         val index = deleteCount++
@@ -2501,7 +3516,9 @@ private class SuspendedSharedProfileRepository : SharedProfileRepository {
 
 private object EmptyNewsRepository : NewsRepository {
     override suspend fun getNewsFor(member: Member): List<NewsArticle> = emptyList()
-    override suspend fun upsertNews(article: NewsArticle): NewsArticle = article
+    override suspend fun upsertNews(article: NewsArticle, preserveVisibility: Boolean): NewsArticle = article
+    override suspend fun setNewsActive(newsId: String, active: Boolean): Unit =
+        throw AssertionError("Unexpected call to setNewsActive")
     override suspend fun deleteNews(newsId: String): Boolean = false
 }
 

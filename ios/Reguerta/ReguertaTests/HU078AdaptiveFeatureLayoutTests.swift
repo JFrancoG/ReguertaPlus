@@ -66,12 +66,29 @@ struct HU078AdaptiveFeatureLayoutTests {
         let newsSource = try source(
             at: productionSourceURL().appending(path: "Presentation/News/ContentView+NewsNotificationsRoutes.swift")
         )
+        let inputSource = try source(
+            at: productionSourceURL()
+                .appending(path: "DesignSystem/Components/ReguertaInputField/ReguertaInputTextEntryView.swift")
+        )
 
         #expect(productEditorSource.contains("minWidth: tokens.layout.minimumTouchTarget"))
         #expect(productEditorSource.contains("minHeight: tokens.layout.minimumTouchTarget"))
         #expect(sharedProfileSource.contains("controlSize: tokens.layout.minimumTouchTarget"))
-        #expect(sharedProfileSource.contains(".frame(minHeight: tokens.layout.minimumTouchTarget)"))
-        #expect(occurrenceCount(of: ".frame(minHeight: tokens.layout.minimumTouchTarget)", in: newsSource) >= 2)
+        #expect(
+            sharedProfileSource.range(
+                of: #"reguertaInputField\(\s*localizedKey\(AccessL10nKey\.profileSharedFamilyNamesLabel\)"#,
+                options: .regularExpression
+            ) != nil
+        )
+        for title in ["newsFieldTitle", "notificationsFieldTitle"] {
+            #expect(
+                newsSource.range(
+                    of: #"reguertaInputField\(\s*LocalizedStringKey\(AccessL10nKey\.\#(title)\)"#,
+                    options: .regularExpression
+                ) != nil
+            )
+        }
+        #expect(inputSource.contains("minHeight: tokens.layout.minimumTouchTarget"))
     }
 
     @Test func featureFloatingActionsOwnTheirBottomSafeArea() throws {
@@ -79,7 +96,8 @@ struct HU078AdaptiveFeatureLayoutTests {
         let expectedInsetCounts = [
             "Products/ContentView+ProductsRoute.swift": 1,
             "Users/ContentView+UsersRoute.swift": 1,
-            "SharedProfile/ContentView+SharedProfileRoute.swift": 2,
+            // The profile editor lays out the footer after its scroll view.
+            "SharedProfile/ContentView+SharedProfileRoute.swift": 1,
             "News/ContentView+NewsNotificationsRoutes.swift": 3
         ]
 

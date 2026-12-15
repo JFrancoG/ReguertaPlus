@@ -23,7 +23,11 @@ internal data class ShiftCoverageSnapshot(
     val notification: NotificationReference? = null,
 ) {
     @Serializable
-    data class Notification(val eventId: String, val sentAtMillis: Long)
+    data class Notification(
+        val eventId: String,
+        val sentAtMillis: Long,
+        val offerExpiresAtMillis: Long? = null,
+    )
 
     @Serializable
     data class NotificationReference(val eventId: String, val caseId: String, val caseRevision: Long)
@@ -155,7 +159,6 @@ internal sealed class ShiftCoverageFailure : Exception() {
     data object SessionChanged : ShiftCoverageFailure()
     data object LocalOnly : ShiftCoverageFailure()
     data object Disabled : ShiftCoverageFailure()
-    data object ReadAccessWithdrawn : ShiftCoverageFailure()
     data object InvalidResponse : ShiftCoverageFailure()
     data object Unavailable : ShiftCoverageFailure()
     data class Rejected(val status: Int, val code: String) : ShiftCoverageFailure()

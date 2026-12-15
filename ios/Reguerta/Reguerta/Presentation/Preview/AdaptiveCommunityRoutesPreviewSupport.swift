@@ -317,7 +317,7 @@ struct AdaptiveCommunityPreviewFixture {
             rootViewModel.productsViewModel.catalogProducts = previewProducts()
         case .productsFailure:
             rootViewModel.productsViewModel.catalogProducts = []
-            environment.feedbackCenter.show(AccessL10nKey.feedbackUnableLoadData)
+            rootViewModel.productsViewModel.catalogLoadFailureID = 1
         case .productEditor:
             seedProductEditor()
         default:
@@ -357,7 +357,7 @@ struct AdaptiveCommunityPreviewFixture {
             rootViewModel.newsNotificationsViewModel.newsFeed = previewNews()
         case .routeError:
             rootViewModel.newsNotificationsViewModel.newsFeed = []
-            environment.feedbackCenter.show(AccessL10nKey.feedbackUnableLoadData)
+            rootViewModel.newsNotificationsViewModel.pendingNewsLoadFailureID = 1
         default:
             break
         }
@@ -367,10 +367,12 @@ struct AdaptiveCommunityPreviewFixture {
         switch scenario {
         case .notificationsEmpty:
             rootViewModel.newsNotificationsViewModel.notificationsFeed = []
+            rootViewModel.newsNotificationsViewModel.notificationsInboxState = .loaded
         case .notificationsContent:
             let viewModel = rootViewModel.newsNotificationsViewModel
             viewModel.notificationsFeed = previewNotifications()
             viewModel.readNotificationIds = [previewReadNotificationID]
+            viewModel.notificationsInboxState = .loaded
         default:
             break
         }

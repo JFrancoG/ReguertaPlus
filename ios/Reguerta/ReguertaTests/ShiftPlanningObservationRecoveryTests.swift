@@ -95,6 +95,93 @@ struct ShiftPlanningObservationRecoveryTests {
         viewModel.reset()
     }
 
+    @Test(arguments: [ShiftPlanningRequestStatus.completed, .failed])
+    func acknowledgedPreviewBlocksUntilMatchingTerminal(terminalStatus: ShiftPlanningRequestStatus) async throws {
+        let admin = adminMember(id: "admin_1", displayName: "Admin")
+        let repository = PlanningObservationTestRepository(items: [], publishesSubmittedRequest: false)
+        let model = makeShiftsViewModel(
+            currentMember: admin, members: [admin], shiftPlanningRequestRepository: repository
+        )
+        defer { model.reset() }
+        model.shiftPlanningDeliverySeasonInput = "2027"
+        model.shiftPlanningMarketSeasonInput = "2027"
+        model.requestShiftPlanningPreview()
+        let id = try #require(model.pendingShiftPlanningRequest?.id)
+        await model.confirmShiftPlanningRequest()
+        await repository.waitForObservations(1)
+        await repository.finishObservations()
+        await model.shiftPlanningObservationTask?.value
+        #expect(model.shiftPlanningPreviewProgressStatus == .requested)
+        #expect(!model.canStartShiftPlanningPreview)
+
+        await repository.publish([observation(id: id, status: .processing)])
+        model.startShiftPlanningObservation()
+        await waitForCondition { model.shiftPlanningPreviewProgressStatus == .processing }
+        await repository.publish([])
+        await repository.finishObservations()
+        await model.shiftPlanningObservationTask?.value
+        #expect(model.shiftPlanningPreviewProgressStatus == .processing)
+        model.requestShiftPlanningPreview()
+        #expect(model.pendingShiftPlanningRequest == nil)
+        await model.confirmShiftPlanningRequest()
+        #expect(await repository.submittedRequests.map(\.id) == [id])
+
+        await repository.publish([observation(id: id, status: terminalStatus)])
+        model.startShiftPlanningObservation()
+        await waitForCondition { model.canStartShiftPlanningPreview }
+        #expect(model.shiftPlanningObservation?.status == terminalStatus)
+        model.requestShiftPlanningPreview()
+        let nextID = try #require(model.pendingShiftPlanningRequest?.id)
+        #expect(nextID != id)
+        await model.confirmShiftPlanningRequest()
+        #expect(await repository.submittedRequests.map(\.id) == [id, nextID])
+    }
+
+    @Test func discoveredPreviewInvalidatesTheOpenConfirmation() async throws {
+        let admin = adminMember(id: "admin_1", displayName: "Admin")
+        let repository = PlanningObservationTestRepository(items: [])
+        let model = makeShiftsViewModel(
+            currentMember: admin, members: [admin], shiftPlanningRequestRepository: repository
+        )
+        defer { model.reset() }
+        model.shiftPlanningDeliverySeasonInput = "2027"
+        model.shiftPlanningMarketSeasonInput = "2027"
+        model.handleSessionModeChange(model.sessionViewModel.mode)
+        await repository.waitForObservations(1)
+        model.requestShiftPlanningPreview()
+        _ = try #require(model.pendingShiftPlanningRequest)
+
+        await repository.publish([observation(id: "another-device", status: .requested)])
+        await waitForCondition { model.shiftPlanningPreviewProgressStatus == .requested }
+        #expect(model.pendingShiftPlanningRequest == nil)
+        await model.confirmShiftPlanningRequest()
+        #expect(await repository.submittedRequests.isEmpty)
+    }
+
+    @Test func rejectedSubmissionKeepsItsDraftAvailableToRetry() async throws {
+        let admin = adminMember(id: "admin_1", displayName: "Admin")
+        let repository = PlanningObservationTestRepository(
+            items: [], submissionFailure: .unavailable(resource: "planning.submit")
+        )
+        let model = makeShiftsViewModel(
+            currentMember: admin, members: [admin], shiftPlanningRequestRepository: repository
+        )
+        defer { model.reset() }
+        model.shiftPlanningDeliverySeasonInput = "2027"
+        model.shiftPlanningMarketSeasonInput = "2027"
+        model.requestShiftPlanningPreview()
+        let id = try #require(model.pendingShiftPlanningRequest?.id)
+
+        await model.confirmShiftPlanningRequest()
+        #expect(model.canStartShiftPlanningPreview)
+        #expect(model.pendingShiftPlanningRequest?.id == id)
+        #expect(await repository.submittedRequests.map(\.id) == [id])
+        await model.confirmShiftPlanningRequest()
+        #expect(!model.canStartShiftPlanningPreview)
+        #expect(model.pendingShiftPlanningRequest == nil)
+        #expect(await repository.submittedRequests.map(\.id) == [id, id])
+    }
+
     @Test func logoutDuringReadBackoffCannotRestartOrPublishThePreviousAdminsRequest() async {
         let admin = adminMember(id: "admin_1", displayName: "Admin")
         let repository = PlanningObservationTestRepository(items: [observation(id: "stage-a")], sourceFailures: 1)
@@ -162,20 +249,37 @@ private actor PlanningObservationTestRepository: ShiftPlanningRequestRepository 
     private var items: [ShiftPlanningRequestObservation]
     private var sourceFailures: Int
     private var candidateFailures: Int
+    private let publishesSubmittedRequest: Bool
+    private var submissionFailure: RepositoryError?
     private var waiters: [(Int, CheckedContinuation<Void, Never>)] = []
     private var observers: [
         UUID: (Scope, AsyncThrowingStream<ShiftPlanningRequestObservation?, any Error>.Continuation)
     ] = [:]
     private(set) var scopes: [Scope] = []
     private(set) var candidateReadCount = 0
+    private(set) var submittedRequests: [ShiftPlanningRequest] = []
 
-    init(items: [ShiftPlanningRequestObservation], sourceFailures: Int = 0, candidateFailures: Int = 0) {
+    init(
+        items: [ShiftPlanningRequestObservation],
+        sourceFailures: Int = 0,
+        candidateFailures: Int = 0,
+        publishesSubmittedRequest: Bool = true,
+        submissionFailure: RepositoryError? = nil
+    ) {
         self.items = items
         self.sourceFailures = sourceFailures
         self.candidateFailures = candidateFailures
+        self.publishesSubmittedRequest = publishesSubmittedRequest
+        self.submissionFailure = submissionFailure
     }
 
-    func submit(request: ShiftPlanningRequest, environment _: SessionEnvironment) -> ShiftPlanningRequest {
+    func submit(request: ShiftPlanningRequest, environment _: SessionEnvironment) throws -> ShiftPlanningRequest {
+        submittedRequests.append(request)
+        if let failure = submissionFailure {
+            submissionFailure = nil
+            throw failure
+        }
+        guard publishesSubmittedRequest else { return request }
         items.append(
             observation(
                 id: request.id,
@@ -220,6 +324,12 @@ private actor PlanningObservationTestRepository: ShiftPlanningRequestRepository 
         self.items = items
         for (scope, continuation) in observers.values {
             continuation.yield(selectedItem(scope))
+        }
+    }
+
+    func finishObservations() {
+        for (_, continuation) in observers.values {
+            continuation.finish()
         }
     }
 

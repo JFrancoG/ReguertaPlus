@@ -35,6 +35,7 @@ class NewsFeedRouteTest {
                     isAdmin = true,
                     onCreateNews = {},
                     onEditNews = {},
+                    onRequestNewsVisibilityChange = {},
                     onRequestDeleteNews = {},
                 )
             }
@@ -43,6 +44,7 @@ class NewsFeedRouteTest {
         composeRule.onNodeWithText("Published by Ana Admin").assertIsDisplayed()
         composeRule.onNodeWithText("Archived").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Edit news").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Restore article").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Delete news").assertIsDisplayed()
         composeRule.onNodeWithText("New news").assertIsDisplayed()
     }
@@ -57,12 +59,14 @@ class NewsFeedRouteTest {
                     isAdmin = false,
                     onCreateNews = {},
                     onEditNews = {},
+                    onRequestNewsVisibilityChange = {},
                     onRequestDeleteNews = {},
                 )
             }
         }
 
         composeRule.onAllNodesWithContentDescription("Edit news").assertCountEquals(0)
+        composeRule.onAllNodesWithContentDescription("Archive article").assertCountEquals(0)
         composeRule.onAllNodesWithContentDescription("Delete news").assertCountEquals(0)
         composeRule.onAllNodesWithText("New news").assertCountEquals(0)
     }
@@ -80,6 +84,7 @@ class NewsFeedRouteTest {
                     isAdmin = true,
                     onCreateNews = {},
                     onEditNews = {},
+                    onRequestNewsVisibilityChange = {},
                     onRequestDeleteNews = {},
                 )
             }
@@ -96,6 +101,7 @@ class NewsFeedRouteTest {
         composeRule.onNodeWithText(article.title).assertIsDisplayed()
         composeRule.onAllNodesWithText("Loading news…").assertCountEquals(0)
         composeRule.onNodeWithContentDescription("Edit news").assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription("Restore article").assertIsNotEnabled()
         composeRule.onNodeWithContentDescription("Delete news").assertIsNotEnabled()
         composeRule.onNodeWithText("New news").assertIsEnabled()
 

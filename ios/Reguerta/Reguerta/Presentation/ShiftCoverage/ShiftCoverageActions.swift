@@ -4,10 +4,20 @@ extension ShiftCoverageViewModel {
     func caseItem(_ id: String) -> ShiftCoverageSnapshot.Case? { snapshot?.cases.first { $0.caseId == id } }
     func memberName(_ id: String) -> String { snapshot?.members?.first { $0.memberId == id }?.displayName ?? id }
 
+    func hasExpiredOffer(_ item: ShiftCoverageSnapshot.Case) -> Bool {
+        guard item.status == .offered, let offer = item.offer else { return false }
+        return nowMillis >= offer.expiresAtMillis
+    }
+
+    func statusLabel(for item: ShiftCoverageSnapshot.Case) -> String {
+        CoverageCopy.text(hasExpiredOffer(item) ? "status_offer_expired" : "status_\(item.status.rawValue)")
+    }
+
     /// Controls are hints from the current projection; the server remains the authority for every command.
     func actions(for item: ShiftCoverageSnapshot.Case, showDisabled: Bool = false) -> [ShiftCoverageCommand.Action] {
-        guard let snapshot, !hasPendingCommand, item.writable else { return [] }
-        guard showDisabled || (!isBusy && !isDetailActionBlocked(for: item.caseId)) else { return [] }
+        let isReadOnly = isDetailActionBlocked(for: item.caseId)
+        guard let snapshot, !hasPendingCommand, item.writable,
+              isReadOnly ? showDisabled : !isBusy else { return [] }
         var actions = memberActions(item, snapshot: snapshot)
         if snapshot.isAdmin {
             actions += adminActions(item, policy: snapshot.policy)
@@ -40,7 +50,7 @@ extension ShiftCoverageViewModel {
     ) -> [ShiftCoverageCommand.Action] {
         switch item.status {
         case .open: selectionActions(item, policy: policy)
-        case .offered: nowMillis >= (item.offer?.expiresAtMillis ?? Int64.max) ? [.expire] : []
+        case .offered: hasExpiredOffer(item) ? [.expire] : []
         case .accepted: nowMillis >= item.scheduledAtMillis ? [.complete, .fail] : [.fail]
         case .cancelled: item.canResumeAdmin == true ? [.resumeAdmin] : []
         case .completed, .failed: []

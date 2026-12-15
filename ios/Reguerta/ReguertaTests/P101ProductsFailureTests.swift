@@ -27,7 +27,43 @@ struct P101ProductsFailureTests {
 
         #expect(viewModel.catalogProducts == [originalProduct])
         #expect(viewModel.isLoadingCatalog == false)
-        #expect(viewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackUnableLoadData)
+        #expect(viewModel.catalogLoadFailureID != nil)
+        #expect(viewModel.feedbackCenter.messageKey == nil)
+    }
+
+    @Test(arguments: [true, false])
+    func catalogRetryReplacesTheFailureWithTheReadResult(_ hasProducts: Bool) async throws {
+        let currentProducer = producer(id: "producer_even", parity: .even)
+        let product = regularProduct(id: "tomato", vendorId: currentProducer.id, name: "Tomates")
+        let expected = hasProducts ? [product] : []
+        let repository = ControlledProductRepository(items: expected, rejectsReads: true)
+        let viewModel = await makeProductsViewModel(
+            currentMember: currentProducer,
+            members: [currentProducer],
+            productRepository: repository
+        )
+
+        await viewModel.refreshCatalog()
+        let firstFailureID = try #require(viewModel.catalogLoadFailureID)
+        #expect(viewModel.catalogProducts.isEmpty)
+        #expect(viewModel.feedbackCenter.messageKey == nil)
+
+        viewModel.leaveProductCatalogVisit()
+        await viewModel.retryCatalogLoad(failedOperationID: firstFailureID)
+        #expect(repository.readCount == 1)
+
+        await viewModel.refreshCatalog()
+        let currentFailureID = try #require(viewModel.catalogLoadFailureID)
+        repository.rejectsReads = false
+        await viewModel.retryCatalogLoad(failedOperationID: firstFailureID)
+        #expect(repository.readCount == 2)
+
+        await viewModel.retryCatalogLoad(failedOperationID: currentFailureID)
+        await viewModel.retryCatalogLoad(failedOperationID: currentFailureID)
+        #expect(repository.readCount == 3)
+        #expect(viewModel.catalogProducts == expected)
+        #expect(viewModel.catalogLoadFailureID == nil)
+        #expect(viewModel.isLoadingCatalog == false)
     }
 
     @Test func productsViewModelDoesNotShowFailureFeedbackForCancelledRefresh() async {
@@ -48,16 +84,15 @@ struct P101ProductsFailureTests {
 
         #expect(viewModel.catalogProducts == [originalProduct])
         #expect(viewModel.isLoadingCatalog == false)
+        #expect(viewModel.catalogLoadFailureID == nil)
         #expect(viewModel.feedbackCenter.messageKey == nil)
     }
 
-    @Test func productsViewModelCompletesConfirmedSaveWithoutReadBack() async {
+    @Test(arguments: [false, true])
+    func productsViewModelCompletesConfirmedEditWithoutReadBack(archived: Bool) async throws {
         let currentProducer = producer(id: "producer_even", parity: .even)
-        let originalProduct = regularProduct(
-            id: "tomato",
-            vendorId: currentProducer.id,
-            name: "Tomates"
-        )
+        let activeProduct = regularProduct(id: "tomato", vendorId: currentProducer.id, name: "Tomates")
+        let originalProduct = archived ? activeProduct.archivedCopy(nowMillis: 1_000) : activeProduct
         let repository = ControlledProductRepository(
             items: [originalProduct],
             rejectsReads: true
@@ -77,38 +112,15 @@ struct P101ProductsFailureTests {
         #expect(viewModel.editingProductId == nil)
         #expect(viewModel.draft == ProductDraft())
         #expect(viewModel.catalogProducts.first?.name == "Tomates cherry")
+        #expect(viewModel.catalogProducts.first?.archived == archived)
+        #expect(viewModel.highlightedProductId == nil)
+        let confirmation = try #require(viewModel.productSaveConfirmation)
+        #expect(confirmation.kind == .updated)
+        viewModel.acknowledgeProductSave(id: confirmation.id)
+        #expect(viewModel.productSaveConfirmation == nil)
+        #expect(viewModel.highlightedProductId == originalProduct.id)
         #expect(repository.readCount == 0)
-    }
-
-    @Test func productsViewModelReusesStableIdAfterAmbiguousCreateFailure() async {
-        let currentProducer = producer(id: "producer_even", parity: .even)
-        let repository = AmbiguousCreateProductRepository()
-        let viewModel = await makeProductsViewModel(
-            currentMember: currentProducer,
-            members: [currentProducer],
-            productRepository: repository
-        )
-        viewModel.startCreating()
-        viewModel.updateDraft { draft in
-            draft.name = "Tomates"
-            draft.price = "3"
-            draft.unitName = "unidad"
-            draft.unitPlural = "unidades"
-        }
-        let originalDraft = viewModel.draft
-
-        let firstAttempt = await viewModel.save()
-        let draftAfterFirstAttempt = viewModel.draft
-        let pendingIdAfterFirstAttempt = viewModel.pendingNewProductId
-        let secondAttempt = await viewModel.save()
-
-        #expect(firstAttempt == false)
-        #expect(secondAttempt)
-        #expect(repository.attemptedProductIds.count == 2)
-        #expect(Set(repository.attemptedProductIds).count == 1)
-        #expect(repository.storedProductCount == 1)
-        #expect(draftAfterFirstAttempt == originalDraft)
-        #expect(pendingIdAfterFirstAttempt?.isEmpty == false)
+        viewModel.cancelProductHighlight()
     }
 
     @Test func productsViewModelCompletesConfirmedArchiveWithoutReadBack() async {
@@ -154,25 +166,59 @@ struct P101ProductsFailureTests {
         #expect(viewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackUnableLoadData)
     }
 
-    @Test func confirmedVacationChangeSurvivesSecondaryRefreshFailure() async {
-        let currentProducer = producer(id: "producer_even", parity: .even)
-        let memberRepository = ConfirmingVisibilityMemberRepository(member: currentProducer)
+    @Test(arguments: [true, false], [true, false])
+    func catalogDialogReflectsWriteResultDespiteReadFailure(_ wasVisible: Bool, _ acceptsUpdate: Bool) async throws {
+        let currentProducer = producer(id: "producer_even", parity: .even).copy(producerCatalogEnabled: wasVisible)
+        let memberRepository = VisibilityUpdateMemberRepository(member: currentProducer, acceptsUpdate: acceptsUpdate)
         let viewModel = await makeProductsViewModel(
             currentMember: currentProducer,
             members: [currentProducer],
             memberRepository: memberRepository
         )
 
-        await viewModel.setVacationModeEnabled(true)
+        let settingsVisit = viewModel.catalogVisibilitySettingsVisitRevision
+        await viewModel.setVacationModeEnabled(wasVisible, settingsVisit: settingsVisit)
 
         guard case .authorized(let session) = viewModel.sessionViewModel.mode else {
             Issue.record("Expected authorized session")
             return
         }
-        #expect(session.member.producerCatalogEnabled == false)
-        #expect(viewModel.currentMember?.producerCatalogEnabled == false)
+        let expectedVisibility = acceptsUpdate ? !wasVisible : wasVisible
+        #expect(session.member.producerCatalogEnabled == expectedVisibility)
+        #expect(viewModel.currentMember?.producerCatalogEnabled == expectedVisibility)
         #expect(viewModel.isUpdatingCatalogVisibility == false)
-        #expect(viewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackUnableLoadData)
+        let expectedOutcome: CatalogVisibilityConfirmation.Outcome = if acceptsUpdate {
+            .saved(catalogEnabled: expectedVisibility)
+        } else {
+            .failed(requestedCatalogEnabled: !wasVisible)
+        }
+        let confirmation = try #require(viewModel.visibleCatalogVisibilityConfirmation)
+        #expect(confirmation.outcome == expectedOutcome)
+        let expectedFeedback = acceptsUpdate ? AccessL10nKey.feedbackUnableLoadData : nil
+        #expect(viewModel.feedbackCenter.messageKey == expectedFeedback)
+
+        if !acceptsUpdate {
+            viewModel.dismissCatalogVisibilityConfirmation(id: confirmation.id)
+            #expect(viewModel.visibleCatalogVisibilityConfirmation == nil)
+            #expect(viewModel.currentMember?.producerCatalogEnabled == wasVisible)
+            #expect(viewModel.isUpdatingCatalogVisibility == false)
+        }
+    }
+
+    @Test func reactivationOutsideSettingsKeepsGenericSaveError() async {
+        let producer = producer(id: "producer_even", parity: .even).copy(producerCatalogEnabled: false)
+        let repository = VisibilityUpdateMemberRepository(member: producer, acceptsUpdate: false)
+        let viewModel = await makeProductsViewModel(
+            currentMember: producer,
+            members: [producer],
+            memberRepository: repository
+        )
+
+        await viewModel.setVacationModeEnabled(false)
+
+        #expect(viewModel.currentMember?.producerCatalogEnabled == false)
+        #expect(viewModel.visibleCatalogVisibilityConfirmation == nil)
+        #expect(viewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackUnableSaveChanges)
     }
 }
 

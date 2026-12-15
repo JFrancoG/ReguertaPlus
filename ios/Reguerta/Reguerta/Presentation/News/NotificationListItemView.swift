@@ -7,42 +7,32 @@ struct NotificationListItemView: View {
     let shiftDetail: ShiftNotificationDetail?
     let isLoadingShiftDetail: Bool
     let session: AuthorizedSession?
-    let onOpenShiftDetail: () -> Void
+    let onToggleShiftDetail: () -> Void
 
     var body: some View {
+        VStack(alignment: .leading, spacing: tokens.spacing.sm) {
+            notificationMetadata
+            if item.notification.isShiftDetailReference {
+                shiftDetailDisclosure
+                shiftDetailContent
+            }
+        }
+        .padding(tokens.spacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(item.isRead ? tokens.colors.surfacePrimary : tokens.colors.surfaceSecondary)
+        .overlay(
+            RoundedRectangle(cornerRadius: tokens.radius.md)
+                .stroke(tokens.colors.borderSubtle.opacity(0.55), lineWidth: 1)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: tokens.radius.md))
+    }
+
+    private var notificationMetadata: some View {
         VStack(alignment: .leading, spacing: tokens.spacing.sm) {
             Text(dateText)
                 .font(tokens.typography.label)
                 .foregroundStyle(tokens.colors.textSecondary)
 
-            HStack(spacing: tokens.spacing.xs) {
-                Image(systemName: item.isRead ? "checkmark.circle.fill" : "circle.fill")
-                    .accessibilityHidden(true)
-                Text(LocalizedStringKey(notificationStatusKey))
-            }
-            .font(tokens.typography.label.weight(.semibold))
-            .foregroundStyle(item.isRead ? tokens.colors.actionPrimary : tokens.colors.feedbackWarning)
-            .accessibilityElement(children: .combine)
-
-            notificationCard
-        }
-    }
-
-    @ViewBuilder private var notificationCard: some View {
-        if item.notification.isShiftDetailReference {
-            Button(action: onOpenShiftDetail) {
-                notificationCardContent
-            }
-            .buttonStyle(.plain)
-            .disabled(isLoadingShiftDetail)
-            .accessibilityHint(LocalizedStringKey(AccessL10nKey.notificationsShiftDetailAction))
-        } else {
-            notificationCardContent
-        }
-    }
-
-    private var notificationCardContent: some View {
-        VStack(alignment: .leading, spacing: tokens.spacing.sm) {
             HStack(alignment: .firstTextBaseline, spacing: tokens.spacing.sm) {
                 Image(systemName: item.notification.iconSystemName)
                     .foregroundStyle(tokens.colors.textPrimary)
@@ -55,20 +45,31 @@ struct NotificationListItemView: View {
             Text(item.notification.body)
                 .font(tokens.typography.bodySecondary)
                 .foregroundStyle(tokens.colors.textPrimary)
-
-            if item.notification.isShiftDetailReference {
-                shiftDetailContent
-            }
         }
-        .padding(tokens.spacing.lg)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(notificationBackgroundColor)
-        .overlay(
-            RoundedRectangle(cornerRadius: tokens.radius.md)
-                .stroke(tokens.colors.borderSubtle.opacity(0.55), lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: tokens.radius.md))
         .accessibilityElement(children: .combine)
+        .accessibilityValue(Text(LocalizedStringKey(notificationStatusKey)))
+    }
+
+    private var shiftDetailDisclosure: some View {
+        let isExpanded = isLoadingShiftDetail || shiftDetail != nil
+        let statusKey = isExpanded ? AccessL10nKey.notificationsShiftDetailExpanded
+            : AccessL10nKey.notificationsShiftDetailCollapsed
+        return Button(action: onToggleShiftDetail) {
+            HStack(spacing: tokens.spacing.sm) {
+                Text(LocalizedStringKey(AccessL10nKey.notificationsShiftDetailAction))
+                    .font(tokens.typography.label.weight(.semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: tokens.spacing.sm)
+                Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
+                    .font(.system(size: tokens.icons.standard, weight: .semibold))
+                    .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, minHeight: tokens.layout.minimumTouchTarget, alignment: .leading)
+            .contentShape(Rectangle())
+            .foregroundStyle(tokens.colors.actionPrimary)
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(Text(LocalizedStringKey(statusKey)))
     }
 
     @ViewBuilder private var shiftDetailContent: some View {
@@ -99,21 +100,12 @@ struct NotificationListItemView: View {
                     .font(tokens.typography.bodySecondary)
                     .foregroundStyle(tokens.colors.textPrimary)
             }
-        } else {
-            Text(LocalizedStringKey(AccessL10nKey.notificationsShiftDetailAction))
-                .font(tokens.typography.label.weight(.semibold))
-                .foregroundStyle(tokens.colors.actionPrimary)
         }
     }
 
     private func resolvedDisplayName(_ memberID: String) -> String {
         guard let session else { return memberID }
         return displayName(for: memberID, in: session)
-    }
-
-    private var notificationBackgroundColor: Color {
-        (item.isRead ? tokens.colors.actionPrimary : tokens.colors.feedbackWarning)
-            .opacity(0.15)
     }
 
     private var notificationStatusKey: String {

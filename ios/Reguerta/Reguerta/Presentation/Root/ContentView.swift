@@ -12,9 +12,25 @@ struct MainView: View {
         let rootViewModel = appEnvironment.accessRootViewModel
         let sessionViewModel = appEnvironment.sessionViewModel
         let feedbackCenter = appEnvironment.feedbackCenter
+        let showsBlockingAuthDialog = rootViewModel.showsRegistrationSuccessDialog
+            || rootViewModel.showsSignInVerificationDialog
+            || rootViewModel.visibleSignInFailureDialog != nil
+            || rootViewModel.showsRecoverNetworkFailureDialog
         let hidesGlobalFeedback = rootViewModel.shellState.currentRoute == .splash
             || rootViewModel.visibleShiftSwapFeedback?.feedback.hidesGlobalFeedback == true
+            || rootViewModel.visibleNotificationDetailFailureID != nil
+            || (rootViewModel.homeDestination == .shiftCoverage
+                && rootViewModel.shiftsViewModel.coverage.visibleReadFailureDialog != nil)
+            || rootViewModel.isNotificationSendConfirmationVisible
+            || rootViewModel.visibleNotificationSendFailureID != nil
+            || rootViewModel.visibleNewsFeedbackDialog != nil
+            || rootViewModel.visibleUsersFeedbackDialog != nil
+            || rootViewModel.hidesGlobalFeedbackForSharedProfileDialog
+            || rootViewModel.isSharedProfileImageSourceDialogVisible
             || rootViewModel.visibleAppliedShiftSwapFeedback != nil
+            || rootViewModel.hasSignedOutVerificationFeedback
+            || rootViewModel.hasOwnedSignInVerificationResendFeedback
+            || showsBlockingAuthDialog
         let pendingPushReference = appEnvironment.shiftNotificationPushOpenStore.pendingReference
         let pushOpenTaskID = ShiftNotificationPushOpenTaskID(
             eventID: pendingPushReference?.eventID,
@@ -31,10 +47,13 @@ struct MainView: View {
                 openURL: openURL,
                 loadNewsImageData: appEnvironment.loadNewsImageData
             )
-            .padding(rootViewModel.isHomeRoute ? 0 : tokens.spacing.lg)
+            .padding(rootViewModel.shellState.currentRoute.contentPaddingEdges, tokens.spacing.lg)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(tokens.colors.surfacePrimary.ignoresSafeArea())
             .toolbar(.hidden, for: .navigationBar)
+            .allowsHitTesting(!showsBlockingAuthDialog)
+            .disabled(showsBlockingAuthDialog)
+            .accessibilityHidden(showsBlockingAuthDialog)
         }
         .overlay(alignment: .bottom) {
             GlobalFeedbackRouteView(
@@ -91,6 +110,12 @@ struct MainView: View {
         }
         .onChange(of: feedbackCenter.messageKey) { _, feedbackKey in
             rootViewModel.handleFeedbackMessageChange(feedbackKey)
+        }
+        .onChange(of: rootViewModel.canPresentRegistrationConfirmation) {
+            rootViewModel.presentRegistrationConfirmationIfCompleted()
+        }
+        .onChange(of: rootViewModel.needsSignInVerificationFeedbackHandling) {
+            rootViewModel.handleOwnedSignInVerificationFeedback()
         }
     }
 }

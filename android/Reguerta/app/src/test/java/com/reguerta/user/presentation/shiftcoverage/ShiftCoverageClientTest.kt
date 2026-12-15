@@ -54,6 +54,25 @@ class ShiftCoverageClientTest {
         }
     }
 
+    @Test fun onlyAnOverviewReadWithoutLoadedDataUsesTheInitialLoadingState() = runTest {
+        val harness = Harness()
+        val showInitialLoading = mutableListOf<Boolean>()
+        harness.transport.whileRequestPending = {
+            assertTrue(harness.model.state.value.isBusy)
+            showInitialLoading += harness.model.state.value.isLoadingEmptyOverview
+        }
+
+        harness.model.refresh()
+        harness.model.refresh()
+        val caseId = checkNotNull(harness.model.openNotification("coverage-fixture-event"))
+        harness.model.refreshDetail(caseId)
+        harness.model.refreshOverview()
+
+        assertEquals(listOf(true, false, false, false, false), showInitialLoading)
+        assertFalse(harness.model.state.value.isLoadingEmptyOverview)
+        assertNotNull(harness.model.state.value.snapshot)
+    }
+
     @Test fun returningDuringRequestRestoresOverviewWithoutReplayingUncertainCommand() = runTest {
         for (command in listOf(false, true)) {
             val harness = Harness()
@@ -156,6 +175,7 @@ class ShiftCoverageClientTest {
             harness.model.refreshDetail(caseId)
             assertNull(harness.model.state.value.snapshot)
             assertNull(harness.model.state.value.detailRefresh)
+            assertFalse(harness.model.state.value.detailAccessWithdrawn)
             assertEquals(ShiftCoverageFailure.Rejected(status, code), harness.model.state.value.failure)
             assertEquals(status == 403, harness.model.state.value.session == null)
         }
@@ -185,6 +205,80 @@ class ShiftCoverageClientTest {
         assertEquals(ShiftCoverageSnapshot.Status.accepted, harness.model.state.value.snapshot?.cases?.first()?.status)
         assertEquals(3L, harness.model.state.value.snapshot?.cases?.first()?.revision)
         assertTrue(harness.transport.commands.isEmpty())
+    }
+
+    @Test fun openingAnOverviewNoticeRetainsTheListAndAllowsRetryAfterClosingTheError() = runTest {
+        val harness = Harness()
+        harness.transport.addNoticeToOverview()
+        harness.model.refresh()
+        val overview = checkNotNull(harness.model.state.value.snapshot)
+        harness.transport.whileRequestPending = {
+            assertTrue(harness.model.state.value.isBusy)
+            assertEquals(overview, harness.model.state.value.snapshot)
+            val requests = harness.transport.requests
+            assertNull(harness.model.openOverviewNotification("coverage-fixture-event"))
+            assertEquals(requests, harness.transport.requests)
+            throw IOException("Local notice read failed")
+        }
+
+        assertNull(harness.model.openOverviewNotification("coverage-fixture-event"))
+        assertEquals(overview, harness.model.state.value.snapshot)
+        assertTrue(harness.model.state.value.overviewNotificationOpenFailed)
+        assertNull(harness.model.state.value.failure)
+        assertFalse(harness.model.state.value.isBusy)
+        val requests = harness.transport.requests
+        assertNull(harness.model.openOverviewNotification("coverage-fixture-event"))
+        harness.model.dismissOverviewNotificationFailure()
+        assertFalse(harness.model.state.value.overviewNotificationOpenFailed)
+        assertEquals(requests, harness.transport.requests)
+
+        harness.transport.whileRequestPending = null
+        assertEquals("case-a", harness.model.openOverviewNotification("coverage-fixture-event"))
+        assertEquals(requests + 1, harness.transport.requests)
+        assertEquals("case-a", harness.model.state.value.snapshot?.notification?.caseId)
+        assertTrue(harness.transport.commands.isEmpty())
+    }
+
+    @Test fun overviewNoticeAuthorizationRejectionClearsThePrivateList() = runTest {
+        for (status in listOf(401, 403)) {
+            val harness = Harness()
+            harness.transport.addNoticeToOverview()
+            harness.model.refresh()
+            assertNotNull(harness.model.state.value.snapshot)
+            harness.transport.rejectionStatus = status
+
+            assertNull(harness.model.openOverviewNotification("coverage-fixture-event"))
+            assertNull(harness.model.state.value.session)
+            assertNull(harness.model.state.value.snapshot)
+            assertEquals(ShiftCoverageFailure.Rejected(status, "auth_invalid"), harness.model.state.value.failure)
+            assertFalse(harness.model.state.value.overviewNotificationOpenFailed)
+        }
+    }
+
+    @Test fun cancellingAnOverviewNoticeReadDoesNotPublishAnErrorOrASelection() = runTest {
+        val harness = Harness()
+        harness.transport.addNoticeToOverview()
+        harness.model.refresh()
+        val overview = checkNotNull(harness.model.state.value.snapshot)
+        var running: Job? = null
+        harness.transport.beforeResponse = { running?.cancel() }
+        running = launch { harness.model.openOverviewNotification("coverage-fixture-event") }
+        running.join()
+
+        assertEquals(overview, harness.model.state.value.snapshot)
+        assertFalse(harness.model.state.value.overviewNotificationOpenFailed)
+        assertFalse(harness.model.state.value.isBusy)
+        assertNull(harness.model.state.value.failure)
+    }
+
+    @Test fun noticeReadFromOutsideTheListKeepsItsExistingFailurePath() = runTest {
+        val harness = Harness()
+        harness.transport.whileRequestPending = { throw IOException("Local notice read failed") }
+
+        assertNull(harness.model.openNotification("coverage-fixture-event"))
+        assertEquals(ShiftCoverageFailure.Unavailable, harness.model.state.value.failure)
+        assertFalse(harness.model.state.value.overviewNotificationOpenFailed)
+        assertNull(harness.model.state.value.snapshot)
     }
 
     @Test fun mismatchedNotificationCannotEnableNavigation() = runTest {
@@ -410,6 +504,13 @@ class ShiftCoverageClientTest {
         var rejectionCode = "auth_invalid"
         var whileRequestPending: (suspend () -> Unit)? = null
         var beforeResponse: (() -> Unit)? = null
+
+        fun addNoticeToOverview() {
+            overview = overview.replace(
+                "\"members\":",
+                """"notifications":[{"eventId":"coverage-fixture-event","sentAtMillis":1799999990000}],"members":""",
+            )
+        }
 
         override suspend fun post(url: String, token: String, body: String): CoverageHttpResponse {
             requests++

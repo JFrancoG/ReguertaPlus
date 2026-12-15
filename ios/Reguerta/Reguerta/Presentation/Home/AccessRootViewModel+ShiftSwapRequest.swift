@@ -139,7 +139,8 @@ extension AccessRootViewModel {
               visibleShiftSwapFeedback == nil,
               !isHomeDrawerPresented, !showsHomeSignOutDialog,
               !showsRecoverSuccessDialog, !sessionViewModel.showSessionExpiredDialog,
-              !sessionViewModel.showUnauthorizedDialog
+              !sessionViewModel.showUnauthorizedDialog,
+              newsNotificationsViewModel.pendingNewsDeletion == nil
         else { return nil }
 
         guard let request = appliedShiftSwapFeedbackRequest else { return nil }

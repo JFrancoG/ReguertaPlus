@@ -48,6 +48,81 @@ struct ReguertaProductQuantityOptionsTests {
         #expect(input?.maxWeight == 3)
     }
 
+    @Test func fixedEditorRequiresContainerAndMeasureOptions() async {
+        let currentProducer = producer(id: "producer_even", parity: .even)
+        let viewModel = await makeProductsViewModel(currentMember: currentProducer, members: [currentProducer])
+
+        startEditorWithValidDetails(viewModel)
+        #expect(!viewModel.canSubmitEditor)
+
+        viewModel.updateDraft { $0.unitName = "Pieza" }
+        viewModel.selectContainer(.piece)
+        #expect(!viewModel.canSubmitEditor)
+        #expect(viewModel.selectedMeasureOption == nil)
+
+        viewModel.selectMeasure(.unit)
+        #expect(viewModel.canSubmitEditor)
+
+        viewModel.selectContainer(nil)
+        #expect(!viewModel.canSubmitEditor)
+    }
+
+    @Test func editorTreatsRecognizedLegacyValuesAsOptionsWithoutChangingTheDraft() async {
+        let currentProducer = producer(id: "producer_even", parity: .even)
+        let viewModel = await makeProductsViewModel(currentMember: currentProducer, members: [currentProducer])
+        startEditorWithValidDetails(viewModel)
+        viewModel.updateDraft {
+            $0.packContainerName = "  caJA "
+            $0.unitName = "  KIlO. "
+            $0.unitPlural = "kilos"
+        }
+
+        #expect(viewModel.selectedContainerOption == .box)
+        #expect(viewModel.selectedMeasureOption == .kilogram)
+        #expect(viewModel.canSubmitEditor)
+        #expect(viewModel.draft.packContainerName == "  caJA ")
+        #expect(viewModel.draft.unitName == "  KIlO. ")
+    }
+
+    @Test func bulkEditorDoesNotRequireHiddenMeasure() async {
+        let currentProducer = producer(id: "producer_even", parity: .even)
+        let viewModel = await makeProductsViewModel(currentMember: currentProducer, members: [currentProducer])
+        startEditorWithValidDetails(viewModel)
+        viewModel.selectContainer(.bulk)
+        viewModel.updateDraft { $0.unitName = "" }
+
+        #expect(viewModel.selectedContainerOption == .bulk)
+        #expect(viewModel.selectedMeasureOption == nil)
+        #expect(viewModel.canSubmitEditor)
+    }
+
+    @Test func editorCannotSubmitAnUnavailableEcobasketOption() async {
+        let currentProducer = Member(
+            id: "producer_without_parity",
+            displayName: "Producer",
+            normalizedEmail: "producer_without_parity@reguerta.app",
+            authUid: "auth_producer_without_parity",
+            roles: [.producer],
+            isActive: true,
+            producerCatalogEnabled: true
+        )
+        let viewModel = await makeProductsViewModel(currentMember: currentProducer, members: [currentProducer])
+        startEditorWithValidDetails(viewModel)
+        viewModel.updateDraft { $0.packContainerName = "Ecocesta" }
+        viewModel.selectMeasure(.unit)
+
+        #expect(viewModel.selectedContainerOption == nil)
+        #expect(!viewModel.canSubmitEditor)
+    }
+
+    private func startEditorWithValidDetails(_ viewModel: ProductsRouteViewModel) {
+        viewModel.startCreating()
+        viewModel.updateDraft {
+            $0.name = "Lechugas"
+            $0.price = "1,50"
+        }
+    }
+
     @Test func stockLevelUsesErrorWarningAndNormalThresholds() {
         #expect(productStockLevel(quantity: 0) == .error)
         #expect(productStockLevel(quantity: 1) == .warning)

@@ -51,7 +51,12 @@ class CoverageRehearsalActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             ReguertaTheme {
-                CoverageScreen(model, if (BuildConfig.COVERAGE_REMOTE_PUSH_REHEARSAL) getString(R.string.coverage_remote_note) else null)
+                CoverageScreen(
+                    model = model,
+                    rehearsalNote = if (BuildConfig.COVERAGE_REMOTE_PUSH_REHEARSAL) getString(R.string.coverage_remote_note) else null,
+                    onExit = ::finish,
+                    onReturnToRehearsalSignIn = if (BuildConfig.COVERAGE_REMOTE_PUSH_REHEARSAL) null else model::signOut,
+                )
             }
         }
     }

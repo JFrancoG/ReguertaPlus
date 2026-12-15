@@ -17,10 +17,10 @@ final class CoverageAdministrationKeyboardUITests: XCTestCase {
             hideKeyboard.tap()
             XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "Hide keyboard must end editing")
             XCTAssertEqual(reason.value as? String, "Prueba", "Ending editing must preserve the reason")
-            let back = app.navigationBars.buttons["Volver"]
-            XCTAssertTrue(back.isHittable, "Cancellation must remain reachable after ending editing")
-            back.tap()
-            XCTAssertTrue(reason.waitForNonExistence(timeout: 5), "Back must close the administrative form")
+            let close = app.buttons["coverage.admin.close"]
+            XCTAssertTrue(close.isHittable, "Cancellation must remain reachable after ending editing")
+            close.tap()
+            XCTAssertTrue(reason.waitForNonExistence(timeout: 5), "Close must dismiss the administrative form")
             XCTAssertTrue(app.buttons[action].isEnabled, "Cancellation must not leave a submitted operation pending")
         }
     }
@@ -35,10 +35,10 @@ final class CoverageAdministrationKeyboardUITests: XCTestCase {
             reason.typeText("Prueba")
             let keyboard = app.keyboards.firstMatch
             XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "Enable the Simulator software keyboard for this test")
-            let back = app.navigationBars.buttons["Volver"]
-            XCTAssertTrue(back.isHittable, "Back must be reachable while the software keyboard is visible")
-            back.tap()
-            XCTAssertTrue(reason.waitForNonExistence(timeout: 5), "Back must close the administrative form")
+            let close = app.buttons["coverage.admin.close"]
+            XCTAssertTrue(close.isHittable, "Close must be reachable while the software keyboard is visible")
+            close.tap()
+            XCTAssertTrue(reason.waitForNonExistence(timeout: 5), "Close must dismiss the administrative form")
             XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "Cancelled forms must not retain the keyboard")
             XCTAssertTrue(app.buttons[action].isEnabled, "Cancellation must not leave a submitted operation pending")
         }

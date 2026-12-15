@@ -100,6 +100,7 @@ class SessionShiftActionsFailureTest {
         runCurrent()
         assertEquals(listOf(previous), state.value.shiftsFeed)
         assertEquals(previous, state.value.nextDeliveryShift)
+        assertEquals(null, state.value.updatedShiftBoardActivationRequestId)
 
         inspection.emit(completedActivationObservation())
         runCurrent()
@@ -112,6 +113,187 @@ class SessionShiftActionsFailureTest {
         assertEquals(2, shiftRepository.readCount)
         assertEquals(completedActivationObservation(), state.value.shiftPlanningObservation)
         assertFalse(state.value.isRefreshingShiftsAfterActivation)
+        assertEquals(completedActivationObservation().id, state.value.updatedShiftBoardActivationRequestId)
+    }
+
+    @Test
+    fun `activation board confirmation requires a successful read including retry`() = runTest {
+        val inspection = ControlledPlanningInspectionRepository()
+        val refreshedBoard = listOf(shift("published"))
+        val repository = QueuedShiftRepository(
+            ArrayDeque(listOf(Result.failure(IOException("read failed")), Result.success(refreshedBoard))),
+        )
+        val state = MutableStateFlow(authorizedState())
+        actions(
+            state = state,
+            shiftRepository = repository,
+            inspectionRepository = inspection,
+            automaticLoadRetryDelayMillis = 1_000,
+            scope = backgroundScope,
+        )
+        val activation = completedActivationObservation()
+        inspection.emit(activation)
+        runCurrent()
+
+        assertEquals(activation, state.value.shiftPlanningObservation)
+        assertFalse(state.value.isRefreshingShiftsAfterActivation)
+        assertTrue(state.value.shiftsFeed.isEmpty())
+        assertEquals(null, state.value.updatedShiftBoardActivationRequestId)
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals(refreshedBoard, state.value.shiftsFeed)
+        assertEquals(activation.id, state.value.updatedShiftBoardActivationRequestId)
+        assertFalse(state.value.isRefreshingShiftsAfterActivation)
+    }
+
+    @Test
+    fun `only a publishing read for the current activation confirms its board update`() = runTest {
+        val inspection = ControlledPlanningInspectionRepository()
+        val oldRead = CompletableDeferred<List<ShiftAssignment>>()
+        val currentRead = CompletableDeferred<List<ShiftAssignment>>()
+        val reads = ArrayDeque(listOf(oldRead, currentRead))
+        val repository = object : ShiftRepository {
+            override suspend fun getAllShifts(): List<ShiftAssignment> = reads.removeFirst().await()
+        }
+        val state = MutableStateFlow(authorizedState())
+        actions(state, shiftRepository = repository, inspectionRepository = inspection, scope = backgroundScope)
+        val old = completedActivationObservation()
+        inspection.emit(old)
+        runCurrent()
+        val current = old.copy(id = "new-activation", requestedAtMillis = old.requestedAtMillis + 1)
+        inspection.emit(current)
+        runCurrent()
+        oldRead.complete(listOf(shift("superseded")))
+        runCurrent()
+
+        assertEquals(current, state.value.shiftPlanningObservation)
+        assertEquals(null, state.value.updatedShiftBoardActivationRequestId)
+        assertTrue(state.value.isRefreshingShiftsAfterActivation)
+        val refreshedBoard = listOf(shift("published-by-current-read"))
+        currentRead.complete(refreshedBoard)
+        runCurrent()
+
+        assertEquals(refreshedBoard, state.value.shiftsFeed)
+        assertEquals(current.id, state.value.updatedShiftBoardActivationRequestId)
+    }
+
+    @Test
+    fun `same completed activation can confirm its board again in a new session`() = runTest {
+        val inspection = ControlledPlanningInspectionRepository()
+        val firstBoard = listOf(shift("first-session"))
+        val secondBoard = listOf(shift("second-session"))
+        val repository = CountingShiftRepository(ArrayDeque(listOf(firstBoard, secondBoard)))
+        val state = MutableStateFlow(authorizedState())
+        actions(state, shiftRepository = repository, inspectionRepository = inspection, scope = backgroundScope)
+        val activation = completedActivationObservation()
+        inspection.emit(activation)
+        runCurrent()
+        assertEquals(firstBoard, state.value.shiftsFeed)
+        assertEquals(activation.id, state.value.updatedShiftBoardActivationRequestId)
+
+        state.value = state.value.toSignedOutSessionState(showSessionExpiredDialog = false)
+        assertEquals(null, state.value.updatedShiftBoardActivationRequestId)
+        runCurrent()
+        state.value = authorizedState().copy(sessionEpoch = state.value.sessionEpoch + 1)
+        runCurrent()
+
+        assertEquals(2, repository.readCount)
+        assertEquals(secondBoard, state.value.shiftsFeed)
+        assertEquals(activation.id, state.value.updatedShiftBoardActivationRequestId)
+    }
+
+    @Test
+    fun `the newest board refresh owns the activation guard even when the planning observation changes`() = runTest {
+        val inspection = ControlledPlanningInspectionRepository()
+        val planning = RecordingPlanningRepository()
+        val firstRead = CompletableDeferred<List<ShiftAssignment>>()
+        val latestRead = CompletableDeferred<List<ShiftAssignment>>()
+        val reads = ArrayDeque(listOf(firstRead, latestRead))
+        val repository = object : ShiftRepository {
+            override suspend fun getAllShifts(): List<ShiftAssignment> = reads.removeFirst().await()
+        }
+        val state = MutableStateFlow(authorizedState())
+        val actions = actions(
+            state = state,
+            shiftRepository = repository,
+            planningRepository = planning,
+            inspectionRepository = inspection,
+            scope = backgroundScope,
+        )
+
+        inspection.emit(completedActivationObservation())
+        runCurrent()
+        assertTrue(state.value.isRefreshingShiftsAfterActivation)
+        val latestObservation = completedPreviewObservation().copy(requestedAtMillis = 2)
+        inspection.emit(latestObservation)
+        runCurrent()
+        assertEquals(latestObservation, state.value.shiftPlanningObservation)
+        actions.submitShiftPlanningRequest(2027, 2027)
+        actions.stageLatestShiftPlanningPreview()
+        runCurrent()
+        assertTrue(planning.requests.isEmpty())
+
+        actions.refreshShifts()
+        runCurrent()
+        firstRead.complete(listOf(shift("superseded")))
+        runCurrent()
+        assertTrue(state.value.isLoadingShifts)
+        assertTrue(state.value.isRefreshingShiftsAfterActivation)
+        assertTrue(state.value.shiftsFeed.isEmpty())
+
+        val updatedBoard = listOf(shift("published"))
+        latestRead.complete(updatedBoard)
+        runCurrent()
+        assertFalse(state.value.isLoadingShifts)
+        assertFalse(state.value.isRefreshingShiftsAfterActivation)
+        assertEquals(updatedBoard, state.value.shiftsFeed)
+        assertEquals(latestObservation, state.value.shiftPlanningObservation)
+        assertEquals(null, state.value.updatedShiftBoardActivationRequestId)
+        actions.submitShiftPlanningRequest(2027, 2027)
+        runCurrent()
+        assertEquals(ShiftPlanningRequestIntent.Preview, planning.requests.single().intent)
+    }
+
+    @Test
+    fun `an activation read failure releases planning even after a missing observation`() = runTest {
+        val inspection = ControlledPlanningInspectionRepository()
+        val planning = RecordingPlanningRepository()
+        val finished = CompletableDeferred<Unit>()
+        val repository = object : ShiftRepository {
+            override suspend fun getAllShifts(): List<ShiftAssignment> {
+                finished.await()
+                throw IOException("board unavailable")
+            }
+        }
+        val messages = mutableListOf<Int>()
+        val state = MutableStateFlow(authorizedState())
+        val actions = actions(
+            state = state,
+            shiftRepository = repository,
+            planningRepository = planning,
+            inspectionRepository = inspection,
+            emitMessage = messages::add,
+            scope = backgroundScope,
+        )
+
+        inspection.emit(completedActivationObservation())
+        runCurrent()
+        inspection.emit(null)
+        runCurrent()
+        assertEquals(null, state.value.shiftPlanningObservation)
+        assertTrue(state.value.isRefreshingShiftsAfterActivation)
+        actions.submitShiftPlanningRequest(2027, 2027)
+        assertTrue(planning.requests.isEmpty())
+
+        finished.complete(Unit)
+        runCurrent()
+        assertFalse(state.value.isLoadingShifts)
+        assertFalse(state.value.isRefreshingShiftsAfterActivation)
+        assertEquals(listOf(R.string.feedback_unable_load_data), messages)
+        actions.submitShiftPlanningRequest(2027, 2027)
+        runCurrent()
+        assertEquals(ShiftPlanningRequestIntent.Preview, planning.requests.single().intent)
     }
 
     @Test
@@ -174,6 +356,138 @@ class SessionShiftActionsFailureTest {
         val staged = planning.requests.last().intent as ShiftPlanningRequestIntent.Stage
         assertEquals(request.id, staged.preview.sourceRequestId)
         assertEquals(own.completedSummary?.bundleDigest, staged.preview.bundleDigest)
+    }
+
+    @Test
+    fun `preview stays exclusive from acknowledgment through missing snapshots until the matching result`() = runTest {
+        val inspection = ControlledPlanningInspectionRepository()
+        val planning = RecordingPlanningRepository()
+        val state = MutableStateFlow(authorizedState())
+        val actions = actions(
+            state = state,
+            planningRepository = planning,
+            inspectionRepository = inspection,
+            scope = backgroundScope,
+        )
+        val previous = completedPreviewObservation()
+        inspection.emit(previous)
+        runCurrent()
+
+        actions.submitShiftPlanningRequest(2027, 2027)
+        assertTrue(state.value.isSubmittingShiftPlanningRequest)
+        actions.submitShiftPlanningRequest(2027, 2027)
+        runCurrent()
+        val request = planning.requests.single()
+        assertFalse(state.value.isSubmittingShiftPlanningRequest)
+        assertEquals(request.id, state.value.activeShiftPlanningPreviewRequestId)
+        assertEquals(previous, state.value.shiftPlanningObservation)
+
+        actions.stageLatestShiftPlanningPreview()
+        actions.submitShiftPlanningRequest(2027, 2027)
+        runCurrent()
+        assertEquals(listOf(request), planning.requests)
+
+        val processing = previous.copy(
+            id = request.id,
+            bundleId = request.bundleId,
+            requestedAtMillis = previous.requestedAtMillis + 1,
+            status = ShiftPlanningRequestStatus.PROCESSING,
+            completedSummary = null,
+        )
+        inspection.emit(processing)
+        runCurrent()
+        assertEquals(processing, state.value.shiftPlanningObservation)
+        inspection.emit(null)
+        runCurrent()
+        assertEquals(processing, state.value.shiftPlanningObservation)
+        assertEquals(request.id, state.value.activeShiftPlanningPreviewRequestId)
+        actions.submitShiftPlanningRequest(2027, 2027)
+        runCurrent()
+        assertEquals(listOf(request), planning.requests)
+
+        val failed = processing.copy(status = ShiftPlanningRequestStatus.FAILED)
+        inspection.emit(failed)
+        runCurrent()
+        assertEquals(failed, state.value.shiftPlanningObservation)
+        assertEquals(null, state.value.activeShiftPlanningPreviewRequestId)
+        actions.submitShiftPlanningRequest(2027, 2027)
+        runCurrent()
+        val retry = planning.requests.last()
+        assertEquals(2, planning.requests.size)
+        assertTrue(retry.id != request.id)
+        assertEquals(retry.id, state.value.activeShiftPlanningPreviewRequestId)
+
+        val completed = previous.copy(
+            id = retry.id,
+            bundleId = retry.bundleId,
+            requestedAtMillis = processing.requestedAtMillis + 1,
+        )
+        inspection.emit(completed)
+        runCurrent()
+        assertEquals(completed, state.value.shiftPlanningObservation)
+        assertEquals(null, state.value.activeShiftPlanningPreviewRequestId)
+        actions.stageLatestShiftPlanningPreview()
+        runCurrent()
+        val stage = planning.requests.last().intent as ShiftPlanningRequestIntent.Stage
+        assertEquals(retry.id, stage.preview.sourceRequestId)
+    }
+
+    @Test
+    fun `a stage acknowledgement cannot replace a discovered preview and changing environment clears it`() = runTest {
+        val inspection = ControlledPlanningInspectionRepository()
+        val started = CompletableDeferred<ShiftPlanningRequest>()
+        val acknowledge = CompletableDeferred<Unit>()
+        val planning = object : ShiftPlanningRequestRepository {
+            override suspend fun submitShiftPlanningRequest(request: ShiftPlanningRequest): ShiftPlanningRequest {
+                started.complete(request)
+                acknowledge.await()
+                return request
+            }
+        }
+        val state = MutableStateFlow(authorizedState().copy(sessionEnvironment = "develop"))
+        val actions = actions(
+            state = state,
+            planningRepository = planning,
+            inspectionRepository = inspection,
+            scope = backgroundScope,
+        )
+        val completed = completedPreviewObservation()
+        inspection.emit(completed)
+        runCurrent()
+        actions.stageLatestShiftPlanningPreview()
+        val staged = started.await()
+
+        val external = completed.copy(
+            id = "external-preview",
+            requestedAtMillis = completed.requestedAtMillis + 1L,
+            status = ShiftPlanningRequestStatus.REQUESTED,
+            completedSummary = null,
+        )
+        inspection.emit(external)
+        runCurrent()
+        acknowledge.complete(Unit)
+        runCurrent()
+        assertFalse(state.value.isSubmittingShiftPlanningRequest)
+        assertEquals(external.id, state.value.activeShiftPlanningPreviewRequestId)
+        assertEquals(external.id, inspection.subscriptions.last().second)
+        assertTrue(inspection.subscriptions.none { it.second == staged.id })
+
+        val admin = state.value.mode as SessionMode.Authorized
+        val transition = resolveAuthorizedSessionAccessTransition(
+            currentMode = admin,
+            currentEnvironment = state.value.sessionEnvironment,
+            principal = admin.principal,
+            member = admin.member,
+            resolvedEnvironment = "production",
+        )
+        state.value = state.value.clearCommunitySessionStateIfInvalidated(transition)
+            .reconcileAuthorizedShiftState(transition).copy(sessionEnvironment = "production")
+        assertEquals(null, state.value.activeShiftPlanningPreviewRequestId)
+        assertEquals(null, state.value.shiftPlanningObservation)
+        inspection.emit(null)
+        runCurrent()
+        assertEquals("production", inspection.environments.last())
+        assertEquals(null, inspection.subscriptions.last().second)
     }
 
     @Test
@@ -853,6 +1167,104 @@ class SessionShiftActionsFailureTest {
         assertTrue(repository.creates.isEmpty())
         assertTrue(state.value.shiftSwapSubmissions.isEmpty())
         assertFalse(state.value.isSavingShiftSwapRequest)
+    }
+
+    @Test
+    fun `settings calendar failure is handled once after the scheduled retry`() = runTest {
+        val state = MutableStateFlow(authorizedState())
+        val messages = mutableListOf<Int>()
+        val failedReadRevisions = mutableListOf<Long>()
+        val actions = actions(
+            state = state,
+            calendarRepository = ConfirmingThenRejectingReadCalendarRepository(),
+            emitMessage = messages::add,
+            automaticLoadRetryDelayMillis = 1_000,
+        )
+
+        actions.refreshDeliveryCalendar { revision ->
+            failedReadRevisions += revision
+            true
+        }
+        runCurrent()
+        assertTrue(failedReadRevisions.isEmpty())
+        assertTrue(messages.isEmpty())
+
+        advanceTimeBy(1_000)
+        runCurrent()
+
+        assertEquals(listOf(state.value.deliveryCalendarReadRevision), failedReadRevisions)
+        assertTrue(messages.isEmpty())
+        assertFalse(state.value.isLoadingDeliveryCalendar)
+    }
+
+    @Test
+    fun `calendar read keeps generic feedback when settings no longer handles the failure`() = runTest {
+        val state = MutableStateFlow(authorizedState())
+        val messages = mutableListOf<Int>()
+        val actions = actions(
+            state = state,
+            calendarRepository = ConfirmingThenRejectingReadCalendarRepository(),
+            emitMessage = messages::add,
+            automaticLoadRetryDelayMillis = 1_000,
+        )
+
+        actions.refreshDeliveryCalendar { false }
+        advanceUntilIdle()
+
+        assertEquals(listOf(R.string.feedback_unable_load_data), messages)
+        assertFalse(state.value.isLoadingDeliveryCalendar)
+    }
+
+    @Test
+    fun `newer calendar refresh supersedes a pending settings retry and its callback`() = runTest {
+        val state = MutableStateFlow(authorizedState())
+        val messages = mutableListOf<Int>()
+        val actions = actions(
+            state = state,
+            calendarRepository = ConfirmingThenRejectingReadCalendarRepository(),
+            emitMessage = messages::add,
+            automaticLoadRetryDelayMillis = 1_000,
+        )
+
+        actions.refreshDeliveryCalendar { error("Obsolete Settings read must not report") }
+        runCurrent()
+        actions.refreshDeliveryCalendar()
+        advanceUntilIdle()
+
+        assertEquals(listOf(R.string.feedback_unable_load_data), messages)
+        assertFalse(state.value.isLoadingDeliveryCalendar)
+    }
+
+    @Test
+    fun `successful calendar read supersedes a previously reported failure even with the same snapshot`() = runTest {
+        val state = MutableStateFlow(authorizedState().copy(defaultDeliveryDayOfWeek = DeliveryWeekday.WEDNESDAY))
+        var rejectRead = true
+        val actions = actions(
+            state = state,
+            calendarRepository = object : DeliveryCalendarRepository by StaticCalendarRepository {
+                override suspend fun getAllOverrides(): List<DeliveryCalendarOverride> {
+                    if (rejectRead) throw IOException("calendar read failed")
+                    return emptyList()
+                }
+            },
+        )
+        var failedRevision: Long? = null
+
+        actions.refreshDeliveryCalendar { revision ->
+            failedRevision = revision
+            true
+        }
+        runCurrent()
+        assertEquals(state.value.deliveryCalendarReadRevision, failedRevision)
+
+        rejectRead = false
+        actions.refreshDeliveryCalendar()
+        runCurrent()
+
+        assertTrue(state.value.deliveryCalendarReadRevision > requireNotNull(failedRevision))
+        assertEquals(emptyList<DeliveryCalendarOverride>(), state.value.deliveryCalendarOverrides)
+        assertEquals(DeliveryWeekday.WEDNESDAY, state.value.defaultDeliveryDayOfWeek)
+        assertFalse(state.value.isLoadingDeliveryCalendar)
     }
 
     @Test
@@ -2887,23 +3299,6 @@ class SessionShiftActionsFailureTest {
         candidateReference = null,
     )
 
-    private fun shift(
-        id: String,
-        memberId: String = "admin",
-        dateMillis: Long = 1_000L,
-        type: ShiftType = ShiftType.DELIVERY,
-    ) = ShiftAssignment(
-        id = id,
-        type = type,
-        dateMillis = dateMillis,
-        assignedUserIds = listOf(memberId),
-        helperUserId = null,
-        status = ShiftStatus.PLANNED,
-        source = "test",
-        createdAtMillis = 1L,
-        updatedAtMillis = 1L,
-    )
-
     private fun completedPreviewObservation() = ShiftPlanningRequestObservation(
         id = "preview-request",
         bundleId = "bundle-2026",
@@ -2919,6 +3314,23 @@ class SessionShiftActionsFailureTest {
         ),
         failure = null,
         candidateReference = null,
+    )
+
+    private fun shift(
+        id: String,
+        memberId: String = "admin",
+        dateMillis: Long = 1_000L,
+        type: ShiftType = ShiftType.DELIVERY,
+    ) = ShiftAssignment(
+        id = id,
+        type = type,
+        dateMillis = dateMillis,
+        assignedUserIds = listOf(memberId),
+        helperUserId = null,
+        status = ShiftStatus.PLANNED,
+        source = "test",
+        createdAtMillis = 1L,
+        updatedAtMillis = 1L,
     )
 
     private fun calendarOverride(weekKey: String, weekday: DeliveryWeekday): DeliveryCalendarOverride {

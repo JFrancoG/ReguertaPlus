@@ -1,4 +1,26 @@
 extension AccessRootViewModel {
+    var visibleNotificationDetailFailureID: UInt64? {
+        guard isHomeRoute, homeDestination == .notifications else { return nil }
+        return newsNotificationsViewModel.visibleNotificationDetailFailureID
+    }
+
+    var isNotificationSendConfirmationVisible: Bool {
+        isHomeRoute && homeDestination == .adminBroadcast &&
+            newsNotificationsViewModel.isNotificationSendConfirmationPresented
+    }
+
+    var visibleNotificationSendFailureID: UInt64? {
+        guard isHomeRoute, homeDestination == .adminBroadcast,
+              !isHomeDrawerPresented, !showsHomeSignOutDialog else { return nil }
+        return newsNotificationsViewModel.pendingNotificationSendFailureID
+    }
+
+    func closeNotificationSendDialog() {
+        guard isNotificationSendConfirmationVisible else { return }
+        newsNotificationsViewModel.closeNotificationSendConfirmation()
+        homeDestination = .notifications
+    }
+
     func openShiftNotificationPush(eventID: String) async -> Bool {
         if ShiftNotificationPushReference(eventID: eventID).isCoverage {
             guard isHomeRoute else { return false }
@@ -20,7 +42,8 @@ extension AccessRootViewModel {
             skipsNextNotificationsPreparation = true
             homeDestination = .notifications
         }
-        await newsNotificationsViewModel.prepareNotificationsRoute(openingEventID: eventID)
+        guard let visitID = newsNotificationsViewModel.notificationsInboxVisitID else { return false }
+        await newsNotificationsViewModel.prepareNotificationsRoute(inboxVisitID: visitID, openingEventID: eventID)
         return true
     }
 }

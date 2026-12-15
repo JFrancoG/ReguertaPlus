@@ -12,10 +12,17 @@ import com.reguerta.user.domain.shiftcoverage.ShiftCoverageSnapshot
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-internal enum class CoverageDetailRefresh { Loading, Failure, AwaitingRetry, AccessWithdrawn }
+internal enum class CoverageDetailRefresh { Loading, Failure, AwaitingRetry }
+internal enum class CoverageAdministrationRecovery {
+    ReadFailed,
+    MemberDetailsChanged,
+    DeliveryProposalChanged,
+    SpacingAuthorizationReadFailed,
+}
 
 internal data class ShiftCoverageState(
     val session: ShiftCoverageSession? = null,
@@ -25,11 +32,21 @@ internal data class ShiftCoverageState(
     val pendingAdministration: ShiftCoverageAdministrationCommand? = null,
     val isAdministration: Boolean = false,
     val failure: ShiftCoverageFailure? = null,
+    val failedOverviewRead: Boolean = false,
+    val administrationRecovery: CoverageAdministrationRecovery? = null,
+    val overviewNotificationOpenFailed: Boolean = false,
     val detailRefresh: CoverageDetailRefresh? = null,
+    val detailAccessWithdrawn: Boolean = false,
     val acceptanceRejectedBySession: Boolean = false,
     val isBusy: Boolean = false,
+    val isLoadingEmptyOverview: Boolean = false,
 ) {
     val hasPendingMutation: Boolean get() = pendingCommand != null || pendingAdministration != null
+    val canRetryOverviewRead: Boolean get() = failedOverviewRead && session != null && snapshot == null &&
+        !isAdministration && !isBusy && !hasPendingMutation && !acceptanceRejectedBySession
+    val availableAdministrationRecovery: CoverageAdministrationRecovery? get() = administrationRecovery.takeIf {
+        session != null && administration == null && isAdministration && !isBusy && !hasPendingMutation && !detailAccessWithdrawn
+    }
 }
 
 /** Caller owns structured coroutines. All entry points and state changes belong to the UI dispatcher. */
@@ -40,6 +57,7 @@ internal class ShiftCoverageViewModel(private val repository: ShiftCoverageRepos
     private var detailEventId: String? = null
     private var overviewRequested = false
     private var generation = 0L
+    private var visitRevision = 0L
     private var receivedAtNanos = System.nanoTime()
 
     val nowMillis: Long
@@ -54,19 +72,19 @@ internal class ShiftCoverageViewModel(private val repository: ShiftCoverageRepos
     }
 
     suspend fun refresh() {
+        if (state.value.detailAccessWithdrawn) return
         if (state.value.isAdministration) loadAdministration() else load(detailEventId)
     }
 
     suspend fun refreshDetail(caseId: String) {
         val current = state.value
-        if (current.detailRefresh == CoverageDetailRefresh.Failure ||
-            current.detailRefresh == CoverageDetailRefresh.AccessWithdrawn) return
         val hasCachedCase = current.snapshot?.cases?.any { it.caseId == caseId } == true
+        if (current.detailAccessWithdrawn || current.detailRefresh == CoverageDetailRefresh.Failure) return
         if (current.isAdministration || current.hasPendingMutation || !hasCachedCase) {
             refresh()
             return
         }
-        load(detailEventId, isDetailRefresh = true)
+        load(detailEventId, CoverageRead.DetailRefresh)
     }
 
     fun dismissDetailRefreshFailure() {
@@ -75,17 +93,35 @@ internal class ShiftCoverageViewModel(private val repository: ShiftCoverageRepos
         }
     }
 
+    fun startNewVisit() {
+        visitRevision++
+        val current = state.value
+        when {
+            current.detailAccessWithdrawn -> mutableState.value = current.copy(detailAccessWithdrawn = false, failure = null)
+            current.administrationRecovery == CoverageAdministrationRecovery.SpacingAuthorizationReadFailed ->
+                mutableState.value = current.copy(administrationRecovery = null, failure = null)
+        }
+    }
+
     suspend fun openAdministration() {
-        if (state.value.isBusy || state.value.hasPendingMutation || state.value.snapshot?.isAdmin != true) return
+        val current = state.value
+        if (current.isBusy || current.hasPendingMutation || current.overviewNotificationOpenFailed ||
+            current.snapshot?.isAdmin != true) return
         mutableState.value = state.value.copy(isAdministration = true)
         detailEventId = null
         loadAdministration()
     }
 
+    suspend fun reloadAdministration(expectedRecovery: CoverageAdministrationRecovery) {
+        if (state.value.availableAdministrationRecovery == expectedRecovery) loadAdministration()
+    }
+
     suspend fun refreshOverview() {
+        if (state.value.detailAccessWithdrawn) return
         overviewRequested = true
         if (state.value.isBusy) {
             if (state.value.detailRefresh == CoverageDetailRefresh.Loading) {
+                detailEventId = null
                 mutableState.value = state.value.copy(snapshot = null)
             }
             return
@@ -97,20 +133,39 @@ internal class ShiftCoverageViewModel(private val repository: ShiftCoverageRepos
     }
 
     suspend fun openNotification(eventId: String): String? {
-        if (state.value.hasPendingMutation || state.value.isAdministration) return null
+        if (state.value.hasPendingMutation || state.value.isAdministration || state.value.detailAccessWithdrawn) return null
         return load(eventId)
     }
 
-    private suspend fun load(eventId: String?, isDetailRefresh: Boolean = false): String? {
+    suspend fun openOverviewNotification(eventId: String): String? {
+        val current = state.value
+        val overview = current.snapshot ?: return null
+        if (current.isAdministration || current.hasPendingMutation || current.overviewNotificationOpenFailed ||
+            overview.notification != null || overview.notifications.none { it.eventId == eventId }) return null
+        return load(eventId, CoverageRead.OverviewNotification)
+    }
+
+    fun dismissOverviewNotificationFailure() {
+        mutableState.value = state.value.copy(overviewNotificationOpenFailed = false)
+    }
+
+    private enum class CoverageRead { Standard, OverviewNotification, DetailRefresh }
+
+    private suspend fun load(eventId: String?, read: CoverageRead = CoverageRead.Standard): String? {
         val current = state.value
         val session = current.session ?: return null
         if (current.isBusy) return null
         val owner = generation
         mutableState.value = current.copy(
             isBusy = true,
-            snapshot = current.snapshot.takeIf { isDetailRefresh },
+            snapshot = current.snapshot.takeUnless { read == CoverageRead.Standard },
             failure = null,
-            detailRefresh = CoverageDetailRefresh.Loading.takeIf { isDetailRefresh },
+            failedOverviewRead = false,
+            administrationRecovery = null,
+            overviewNotificationOpenFailed = false,
+            detailRefresh = CoverageDetailRefresh.Loading.takeIf { read == CoverageRead.DetailRefresh },
+            isLoadingEmptyOverview = read == CoverageRead.Standard && eventId == null &&
+                current.snapshot == null && !current.hasPendingMutation,
         )
         var selectedCaseId: String? = null
         try {
@@ -122,27 +177,43 @@ internal class ShiftCoverageViewModel(private val repository: ShiftCoverageRepos
             detailEventId = eventId
             selectedCaseId = result.notification?.caseId
         } catch (error: Exception) {
-            if (isDetailRefresh && error is CancellationException) throw error
             if (owner == generation) {
-                if (isDetailRefresh && !overviewRequested && canRetainDetailAfterReadFailure(error)) {
+                if (read != CoverageRead.Standard && canRetainSnapshotAfterReadFailure(error, read)) {
+                    if (error is CancellationException) throw error
                     currentCoroutineContext().ensureActive()
-                    mutableState.value = state.value.copy(detailRefresh = CoverageDetailRefresh.Failure)
+                    mutableState.value = state.value.copy(
+                        overviewNotificationOpenFailed = read == CoverageRead.OverviewNotification,
+                        detailRefresh = CoverageDetailRefresh.Failure.takeIf { read == CoverageRead.DetailRefresh },
+                    )
                 } else {
-                    val accessWithdrawn = isDetailRefresh &&
-                        (error == ShiftCoverageFailure.Disabled || error == ShiftCoverageFailure.ReadAccessWithdrawn)
-                    if (accessWithdrawn) detailEventId = null
+                    val accessWithdrawn = read == CoverageRead.DetailRefresh && error == ShiftCoverageFailure.Disabled
+                    if (accessWithdrawn) {
+                        // The admission decision invalidates cached data even if the detail has already closed.
+                        detailEventId = null
+                        mutableState.value = state.value.copy(snapshot = null)
+                        currentCoroutineContext().ensureActive()
+                        overviewRequested = false
+                    }
                     mutableState.value = state.value.copy(
                         snapshot = null,
-                        detailRefresh = CoverageDetailRefresh.AccessWithdrawn.takeIf { accessWithdrawn },
+                        detailRefresh = null,
+                        detailAccessWithdrawn = accessWithdrawn,
                     )
-                    record(error)
+                    record(error, duringOverviewRead = eventId == null)
                 }
             }
         } finally {
             if (owner == generation) {
                 val latest = state.value
-                val refresh = if (latest.detailRefresh == CoverageDetailRefresh.Loading) current.detailRefresh else latest.detailRefresh
-                mutableState.value = latest.copy(isBusy = false, detailRefresh = refresh)
+                mutableState.value = latest.copy(
+                    isBusy = false,
+                    isLoadingEmptyOverview = false,
+                    detailRefresh = if (latest.detailRefresh == CoverageDetailRefresh.Loading) {
+                        current.detailRefresh
+                    } else {
+                        latest.detailRefresh
+                    },
+                )
             }
         }
         if (owner != generation) return null
@@ -153,9 +224,10 @@ internal class ShiftCoverageViewModel(private val repository: ShiftCoverageRepos
         return selectedCaseId
     }
 
-    private fun canRetainDetailAfterReadFailure(error: Exception): Boolean = when (error) {
-        ShiftCoverageFailure.SessionChanged, ShiftCoverageFailure.Disabled, ShiftCoverageFailure.ReadAccessWithdrawn,
-        ShiftCoverageFailure.LocalOnly, is ShiftCoverageFailure.Rejected -> false
+    private fun canRetainSnapshotAfterReadFailure(error: Exception, read: CoverageRead): Boolean = when (error) {
+        ShiftCoverageFailure.SessionChanged, ShiftCoverageFailure.Disabled, ShiftCoverageFailure.LocalOnly -> false
+        is ShiftCoverageFailure.Rejected -> read == CoverageRead.OverviewNotification &&
+            error.status !in listOf(401, 403)
         else -> true
     }
 
@@ -205,10 +277,15 @@ internal class ShiftCoverageViewModel(private val repository: ShiftCoverageRepos
         if (owner == generation && overviewRequested) refreshOverview()
     }
     private suspend fun loadAdministration() {
-        val session = state.value.session ?: return
-        if (state.value.isBusy) return
+        val current = state.value
+        val session = current.session ?: return
+        if (current.isBusy) return
         val owner = generation
-        mutableState.value = state.value.copy(isBusy = true, administration = null, snapshot = null, failure = null)
+        val visit = visitRevision
+        val followsSpacingAuthorization = current.administrationRecovery == CoverageAdministrationRecovery.SpacingAuthorizationReadFailed
+        mutableState.value = current.copy(
+            isBusy = true, administration = null, snapshot = null, failure = null, administrationRecovery = null,
+        )
         try {
             val result = repository.readAdministration(session)
             if (owner != generation) return
@@ -216,7 +293,15 @@ internal class ShiftCoverageViewModel(private val repository: ShiftCoverageRepos
             receivedAtNanos = System.nanoTime()
             mutableState.value = state.value.copy(administration = result)
         } catch (error: Exception) {
-            if (owner == generation) record(error)
+            if (error is CancellationException) throw error
+            if (owner == generation) {
+                record(
+                    error,
+                    duringAdministrationRead = true,
+                    followsSpacingAuthorization = followsSpacingAuthorization && visit == visitRevision &&
+                        !overviewRequested && currentCoroutineContext().isActive,
+                )
+            }
         } finally {
             if (owner == generation) mutableState.value = state.value.copy(isBusy = false)
         }
@@ -247,39 +332,78 @@ internal class ShiftCoverageViewModel(private val repository: ShiftCoverageRepos
     private suspend fun executePendingAdministration(session: ShiftCoverageSession) {
         val command = state.value.pendingAdministration ?: return
         val owner = generation
-        mutableState.value = state.value.copy(isBusy = true, snapshot = null, administration = null, failure = null)
+        val visit = visitRevision
+        var canReportSpacingAuthorization = false
+        mutableState.value = state.value.copy(
+            isBusy = true, snapshot = null, administration = null, failure = null, administrationRecovery = null,
+        )
         try {
             repository.executeAdministration(command, session)
             if (owner != generation) return
             // The acknowledged write is never replayed because a subsequent read failed.
             mutableState.value = state.value.copy(pendingAdministration = null)
+            canReportSpacingAuthorization = command.action == ShiftCoverageAdministrationCommand.Action.authorizeDeliverySpacingException
             currentCoroutineContext().ensureActive()
             val overview = repository.read(null, session)
             if (owner != generation) return
             currentCoroutineContext().ensureActive()
+            canReportSpacingAuthorization = canReportSpacingAuthorization && overview.isAdmin
             val administration = repository.readAdministration(session)
             if (owner != generation) return
             currentCoroutineContext().ensureActive()
             receivedAtNanos = System.nanoTime()
             mutableState.value = state.value.copy(snapshot = overview, administration = administration)
         } catch (error: Exception) {
+            if (error is CancellationException) throw error
             if (owner != generation) return
+            // After acknowledgment, a read-back failure cannot be a rejection of the submitted change.
+            val rejectedCommand = command.takeIf { state.value.pendingAdministration == it }
             if (error is ShiftCoverageFailure.Rejected && error.status in listOf(400, 401, 403, 409)) {
                 mutableState.value = state.value.copy(pendingAdministration = null)
             }
-            record(error)
+            record(
+                error,
+                rejectedAdministrationCommand = rejectedCommand,
+                followsSpacingAuthorization = canReportSpacingAuthorization && visit == visitRevision &&
+                    !overviewRequested && currentCoroutineContext().isActive,
+            )
         } finally {
             if (owner == generation) mutableState.value = state.value.copy(isBusy = false)
         }
         if (owner == generation && overviewRequested) refreshOverview()
     }
 
-    private fun record(error: Exception, initialAcceptance: Boolean = false) {
+    private fun record(
+        error: Exception,
+        initialAcceptance: Boolean = false,
+        duringOverviewRead: Boolean = false,
+        duringAdministrationRead: Boolean = false,
+        rejectedAdministrationCommand: ShiftCoverageAdministrationCommand? = null,
+        followsSpacingAuthorization: Boolean = false,
+    ) {
         val failure = error as? ShiftCoverageFailure ?: ShiftCoverageFailure.Unavailable
         val accessRejected = failure is ShiftCoverageFailure.Rejected && failure.status in listOf(401, 403)
+        val recoverableReadFailure = failure == ShiftCoverageFailure.Unavailable || failure == ShiftCoverageFailure.InvalidResponse
+        val administrationRecovery = when {
+            followsSpacingAuthorization && recoverableReadFailure -> CoverageAdministrationRecovery.SpacingAuthorizationReadFailed
+            duringAdministrationRead && recoverableReadFailure -> CoverageAdministrationRecovery.ReadFailed
+            rejectedAdministrationCommand == null || failure !is ShiftCoverageFailure.Rejected || failure.status != 409 -> null
+            rejectedAdministrationCommand.action == ShiftCoverageAdministrationCommand.Action.reconcileMembership &&
+                rejectedAdministrationCommand.permanentDepartureReason == null &&
+                failure.code in setOf("membership_revision_conflict", "administration_context_changed") ->
+                CoverageAdministrationRecovery.MemberDetailsChanged
+            rejectedAdministrationCommand.action == ShiftCoverageAdministrationCommand.Action.authorizeDeliverySpacingException &&
+                failure.code == "coverage_administration_context_changed" -> CoverageAdministrationRecovery.DeliveryProposalChanged
+            else -> null
+        }
         if (failure == ShiftCoverageFailure.SessionChanged || accessRejected) {
             bind(null)
         }
-        mutableState.value = state.value.copy(failure = failure, acceptanceRejectedBySession = initialAcceptance && accessRejected)
+        mutableState.value = state.value.copy(
+            failure = failure,
+            failedOverviewRead = duringOverviewRead && recoverableReadFailure,
+            administrationRecovery = administrationRecovery,
+            acceptanceRejectedBySession = initialAcceptance && accessRejected,
+        )
     }
 }

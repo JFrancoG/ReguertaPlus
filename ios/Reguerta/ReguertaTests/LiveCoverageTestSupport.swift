@@ -67,12 +67,14 @@ final class LiveCoverageTransport: HTTPDataLoading {
     static let eventID = "coverage-" + String(repeating: "a", count: 64)
     let environment: SessionEnvironment
     var enabled = true
-    var deniesSnapshotRead = false
+    var includesOverviewNotice = false
     var corruptOverview: String?
     var policyRevision = "admitted-policy-v1"
     var isAdmin = false
     var commandError: (status: Int, code: String)?
+    var removesReadAccessAfterAdmission = false
     var loseFirstCommand = false
+    var overviewResponseTime: TimeInterval = 0
     private(set) var actions: [String] = []
     private(set) var environments: [String] = []
     private(set) var commandBodies: [Data] = []
@@ -112,9 +114,12 @@ final class LiveCoverageTransport: HTTPDataLoading {
             "enabled":\(enabled),"policyRevision":\(policy)}
             """
         } else if ["overview", "notification", "administration"].contains(command.action) {
-            if deniesSnapshotRead, command.action != "administration" {
+            if command.action == "overview", request.timeoutInterval < overviewResponseTime {
+                throw URLError(.timedOut)
+            }
+            if removesReadAccessAfterAdmission {
                 status = 409
-                json = #"{"error":{"code":"coverage_unavailable","message":"Unavailable"}}"#
+                json = #"{"error":{"code":"coverage_unavailable","message":"Closed"}}"#
             } else {
                 json = queryResponse(action: command.action)
             }
@@ -136,6 +141,12 @@ final class LiveCoverageTransport: HTTPDataLoading {
 
     private func queryResponse(action: String?) -> String {
         var json = action == "administration" ? administration : action == "notification" ? notification : overview
+        if action == "overview", includesOverviewNotice {
+            let notice = """
+            "notifications": [{"eventId":"\(Self.eventID)","sentAtMillis":1799999000000}], "cases":
+            """
+            json = json.replacingOccurrences(of: "\"cases\":", with: notice)
+        }
         json = json.replacingOccurrences(of: "hu084-provisional-v1", with: policyRevision)
             .replacingOccurrences(of: "\"develop\"", with: "\"\(environment.rawValue)\"")
         if isAdmin {

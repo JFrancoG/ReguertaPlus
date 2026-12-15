@@ -7,43 +7,64 @@ struct FirebaseAuthSessionProvider: AuthSessionProvider {
     var currentUserID: String? { storedAuth.currentUser?.uid }
 
     func signIn(email: String, password: String) async -> AuthSignInResult {
+        #if DEBUG
+        if let attempt = AccessDiagnosticContext.attempt {
+            DevelopAccessDiagnostic.live?.begin(attempt)
+        }
+        #endif
         let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
 
         do {
             let principal = try await awaitFirebaseAuthenticationFlow {
                 try await storedAuth.signIn(withEmail: trimmedEmail, password: password)
             } continuation: { result in
-                let authenticatedUID = result.user.uid
-                try await awaitFirebaseAuthenticationMutation {
-                    try await reloadFirebaseUser(result.user)
-                } signOut: {
-                    signOut()
-                }
-                guard let refreshedUser = storedAuth.currentUser,
-                      refreshedUser.uid == authenticatedUID else {
-                    throw FirebaseIDTokenError.noAuthenticatedUser
-                }
-                _ = try await awaitFirebaseAuthenticationMutation {
-                    try await firebaseIDToken(for: refreshedUser, forcingRefresh: true)
-                } signOut: {
-                    signOut()
-                }
-                return AuthPrincipal(
-                    uid: refreshedUser.uid,
-                    email: normalizedEmail(refreshedUser.email ?? trimmedEmail)
-                )
+                try await confirmedPrincipal(user: result.user, inputEmail: trimmedEmail)
             } signOut: {
                 signOut()
             }
+            #if DEBUG
+            DevelopAccessDiagnostic.live?.record(.authenticationSucceeded)
+            #endif
             return .success(principal)
         } catch let failure as FirebaseAuthenticationContinuationError {
+            #if DEBUG
+            DevelopAccessDiagnostic.live?.record(.authenticationFailed, error: failure.underlyingError)
+            #endif
             return .failureAfterAuthenticationMutation(
                 reason: mapFirebaseAuthError(failure.underlyingError),
                 signedOut: failure.signedOut
             )
         } catch {
+            #if DEBUG
+            DevelopAccessDiagnostic.live?.record(.authenticationFailed, error: error)
+            #endif
             return .failure(mapFirebaseAuthError(error))
         }
+    }
+
+    private func confirmedPrincipal(user: User, inputEmail: String) async throws -> AuthPrincipal {
+        let authenticatedUID = user.uid
+        #if DEBUG
+        DevelopAccessDiagnostic.live?.record(.reload)
+        #endif
+        try await awaitFirebaseAuthenticationMutation {
+            try await reloadFirebaseUser(user)
+        } signOut: {
+            signOut()
+        }
+        guard let refreshedUser = storedAuth.currentUser,
+              refreshedUser.uid == authenticatedUID else {
+            throw FirebaseIDTokenError.noAuthenticatedUser
+        }
+        #if DEBUG
+        DevelopAccessDiagnostic.live?.record(.refreshToken)
+        #endif
+        _ = try await awaitFirebaseAuthenticationMutation {
+            try await firebaseIDToken(for: refreshedUser, forcingRefresh: true)
+        } signOut: {
+            signOut()
+        }
+        return AuthPrincipal(uid: refreshedUser.uid, email: normalizedEmail(refreshedUser.email ?? inputEmail))
     }
 
     func signUp(email: String, password: String) async -> AuthSignUpResult {
@@ -141,6 +162,9 @@ struct FirebaseAuthSessionProvider: AuthSessionProvider {
         guard let user = storedAuth.currentUser else { throw IDTokenProviderError.noAuthenticatedUser }
         let authenticatedUID = user.uid
         do {
+            #if DEBUG
+            DevelopAccessDiagnostic.live?.record(.resolverReload)
+            #endif
             try await awaitFirebaseCallback {
                 try await reloadFirebaseUser(user)
             }
@@ -148,6 +172,9 @@ struct FirebaseAuthSessionProvider: AuthSessionProvider {
                   refreshedUser.uid == authenticatedUID else {
                 throw IDTokenProviderError.noAuthenticatedUser
             }
+            #if DEBUG
+            DevelopAccessDiagnostic.live?.record(.resolverToken)
+            #endif
             return try await awaitFirebaseCallback {
                 try await firebaseIDToken(for: refreshedUser, forcingRefresh: forcingRefresh)
             }
@@ -156,6 +183,9 @@ struct FirebaseAuthSessionProvider: AuthSessionProvider {
         } catch let error as IDTokenProviderError {
             throw error
         } catch {
+            #if DEBUG
+            DevelopAccessDiagnostic.live?.record(.resolutionFailed, error: error)
+            #endif
             throw IDTokenProviderError.unavailable
         }
     }
@@ -163,8 +193,14 @@ struct FirebaseAuthSessionProvider: AuthSessionProvider {
     @discardableResult func signOut() -> Bool {
         do {
             try storedAuth.signOut()
+            #if DEBUG
+            DevelopAccessDiagnostic.live?.record(.signedOut)
+            #endif
             return true
         } catch {
+            #if DEBUG
+            DevelopAccessDiagnostic.live?.record(.signOutFailed, error: error)
+            #endif
             return false
         }
     }

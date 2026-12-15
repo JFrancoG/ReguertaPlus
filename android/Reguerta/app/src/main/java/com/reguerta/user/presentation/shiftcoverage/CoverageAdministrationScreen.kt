@@ -64,7 +64,7 @@ internal fun LazyListScope.coverageAdministration(
     }
     items(snapshot.members, key = { "admin.member.${it.userId}" }) { member ->
         CoverageAdministrationCard(Modifier.testTag("coverage.admin.member.${member.userId}")) {
-            CoverageAdministrationMemberStatus(member)
+            CoverageAdministrationMemberSummary(member)
             val membershipActionsEnabled = enabled && snapshot.membershipWritable
             val disabledContainerColor = MaterialTheme.colorScheme.disabledActionContainerColor
             val actionWidth = 196.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
@@ -153,7 +153,7 @@ private fun CoverageAdministrationCard(
 }
 
 @Composable
-private fun CoverageAdministrationMemberStatus(member: ShiftCoverageAdministration.Member) {
+internal fun CoverageAdministrationMemberSummary(member: ShiftCoverageAdministration.Member) {
     Text(member.displayName, style = MaterialTheme.typography.titleMedium)
     when {
         member.permanentDeparture -> Text(stringResource(R.string.coverage_admin_departure_recorded))
@@ -204,28 +204,6 @@ private fun CoverageAdministrationCreditCount(@StringRes label: Int, count: Stri
     ) {
         Text(stringResource(label), modifier = Modifier.weight(1f).alignByBaseline(), style = style)
         Text(count, modifier = Modifier.alignByBaseline(), style = style)
-    }
-}
-
-@Composable
-internal fun CoverageAdministrationMemberSummary(member: ShiftCoverageAdministration.Member) {
-    Text(member.displayName, style = MaterialTheme.typography.titleMedium)
-    Text(stringResource(when (member.sourceActive) {
-        true -> R.string.coverage_admin_member_active
-        false -> R.string.coverage_admin_member_inactive
-        null -> R.string.coverage_admin_member_missing
-    }))
-    Text(stringResource(if (member.eligible) R.string.coverage_admin_member_eligible else R.string.coverage_admin_member_ineligible))
-    if (member.permanentDeparture) Text(stringResource(R.string.coverage_admin_departure_recorded))
-    if (member.pendingQueueTransition) Text(stringResource(R.string.coverage_admin_queue_pending))
-    member.reserves.forEach { reserve ->
-        Text(stringResource(coverageKindLabel(reserve.type)))
-        Text(stringResource(if (reserve.active) R.string.coverage_reserve_active else R.string.coverage_reserve_inactive))
-        if (reserve.active) Text(stringResource(R.string.coverage_admin_reserve_entered, coverageDate(reserve.enteredAtMillis)))
-    }
-    member.credits.forEach { credit ->
-        Text(stringResource(R.string.coverage_admin_credit_counts, stringResource(coverageKindLabel(credit.type)),
-            credit.pendingCount, credit.consumedCount, credit.cancelledCount))
     }
 }
 

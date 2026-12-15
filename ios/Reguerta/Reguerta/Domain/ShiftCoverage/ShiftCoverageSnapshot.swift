@@ -18,6 +18,7 @@ struct ShiftCoverageSnapshot: Decodable, Equatable {
     struct Notification: Decodable, Equatable, Identifiable {
         let eventId: String
         let sentAtMillis: Int64
+        let offerExpiresAtMillis: Int64?
         var id: String { eventId }
     }
 
@@ -130,13 +131,14 @@ struct ShiftCoverageSession: Equatable {
 
 enum ShiftCoverageFailure: Error, Equatable {
     case sessionChanged
+    case detailAccessRevoked
     case localOnly
     case invalidResponse
     case unavailable
     case rejected(status: Int, code: String)
 }
 
-/// A known denial of snapshot access must clear cached details, even when other read failures are recoverable.
+/// Admission explicitly denied a coverage read, independently of transport availability.
 struct ShiftCoverageReadAccessDenied: Error {}
 
 @MainActor

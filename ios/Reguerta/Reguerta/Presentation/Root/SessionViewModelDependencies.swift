@@ -17,4 +17,7 @@ struct SessionViewModelDependencies {
     let sessionOperationTimeout: Duration
     let sessionOperationSleeper: @Sendable (Duration) async throws -> Void
     let developImpersonationEnabled: Bool
+    #if DEBUG
+    var accessDiagnostic: (any AccessDiagnosticReporting)?
+    #endif
 }

@@ -65,6 +65,8 @@ final class AccessRootViewModel {
     var startupGateState: StartupGateUIState = .checking
     var didEvaluateStartupGate = false
     var areRegisterPasswordsVisible = false
+    var signInVerificationConfirmation: SignInVerificationConfirmation?
+    var registrationConfirmation: RegistrationConfirmation?
     var showsRecoverSuccessDialog = false
     var isHomeDrawerOpen = false
     var homeDrawerDragOffset: CGFloat = 0
@@ -76,10 +78,7 @@ final class AccessRootViewModel {
     }
     var myOrderCartUnits = 0
     var myOrderCartOpenRequests = 0
-    var myOrderReadOnlyMode = false
     var isImpersonationExpanded = false
-    var sharedProfileTitleOverride: String?
-    var showsSharedProfileSavedDialog = false
     var showsHomeSignOutDialog = false
     var resolvedHomeOrderStateScope: HomeOrderStateScope?
     var homeOrderLocalState: MyOrderLocalState = .empty
@@ -88,7 +87,6 @@ final class AccessRootViewModel {
     var shouldSkipSplash: Bool {
         shouldSkipSplashProvider()
     }
-
     var isHomeRoute: Bool {
         shellState.currentRoute == .home
     }
@@ -380,6 +378,7 @@ extension AccessRootViewModel {
         case .signedOut:
             dispatchShell(.signedOut)
         }
+        restoreNotificationsInboxVisitIfNeeded()
     }
 
     func handleShiftSwapAuthorizationBoundaryChange() {
@@ -406,6 +405,7 @@ extension AccessRootViewModel {
     func handleScenePhaseChange(_ newPhase: ScenePhase) {
         switch newPhase {
         case .active:
+            handleOwnedSignInVerificationFeedback()
             sessionViewModel.refreshSession(trigger: .foreground)
         case .inactive, .background:
             myOrderViewModel.persistCurrentCartSnapshotIfNeeded()
@@ -441,6 +441,19 @@ extension AccessRootViewModel {
 
     func handleAuthRouteExit(from previousRoute: AuthShellRoute, to newRoute: AuthShellRoute) {
         guard previousRoute != newRoute else { return }
+        if previousRoute == .home, homeDestination == .settings {
+            productsViewModel.leaveCatalogVisibilitySettingsVisit()
+            shiftsViewModel.leaveDeliveryCalendarSettingsVisit()
+        }
+        if previousRoute == .home {
+            leaveDestinationPresentation(from: homeDestination)
+        }
+        if previousRoute == .home, homeDestination == .profile {
+            sharedProfileViewModel.leaveProfileRoute()
+        }
+        if previousRoute == .home, homeDestination == .notifications {
+            newsNotificationsViewModel.leaveNotificationsRoute()
+        }
         if previousRoute == .home || newRoute != .home {
             isHomeDrawerOpen = false
             homeDrawerDragOffset = 0
@@ -448,9 +461,11 @@ extension AccessRootViewModel {
 
         switch previousRoute {
         case .login where newRoute != .login:
+            leaveSignInVerificationConfirmation()
             sessionViewModel.resetSignInDraft()
             feedbackCenter.clear()
         case .register where newRoute != .register:
+            registrationConfirmation = nil
             sessionViewModel.resetSignUpDraft()
             feedbackCenter.clear()
             areRegisterPasswordsVisible = false
@@ -463,33 +478,13 @@ extension AccessRootViewModel {
         }
     }
 
+    var showsRecoverNetworkFailureDialog: Bool {
+        shellState.currentRoute == .recoverPassword && sessionViewModel.showsPasswordRecoveryNetworkFailure
+    }
+
     func handleRecoverSuccessDialogDismiss() {
         showsRecoverSuccessDialog = false
         sessionViewModel.resetRecoverDraft()
         dispatchShell(.signedOut)
-    }
-    func handleHomeDestinationChange(from previousDestination: HomeDestination, to destination: HomeDestination) {
-        guard previousDestination != destination else { return }
-        invalidateHomeMyOrderEntryIntent()
-        advanceShiftSwapRoute(from: previousDestination, to: destination)
-        if previousDestination == .dashboard {
-            homeOrderStateGeneration &+= 1
-        }
-        if previousDestination == .receivedOrders {
-            receivedOrdersViewModel.leaveStatusWriteFeedbackRoute()
-        }
-        if previousDestination == .notifications {
-            Task { await newsNotificationsViewModel.markVisibleNotificationsReadOnExit() }
-        }
-        if destination != .profile {
-            sharedProfileTitleOverride = nil
-        }
-        if destination == .notifications {
-            if skipsNextNotificationsPreparation {
-                skipsNextNotificationsPreparation = false
-            } else {
-                Task { await newsNotificationsViewModel.prepareNotificationsRoute() }
-            }
-        }
     }
 }

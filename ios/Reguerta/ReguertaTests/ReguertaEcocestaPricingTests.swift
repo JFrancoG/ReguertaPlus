@@ -72,7 +72,8 @@ struct ReguertaEcocestaPricingTests {
         #expect(await repository.submissions().isEmpty)
     }
 
-    @Test func editingAnExistingEcocestaPreservesItsSavedPrice() async {
+    @Test(arguments: [false, true])
+    func editingAnExistingEcocestaPreservesItsSavedPrice(omitsDefaultPickup: Bool) async {
         let nowMillis = testMillis(year: 2026, month: 5, day: 15)
         let basket = ecoBasketProduct(id: "eco", vendorId: "producer_even", price: 13)
         let anotherBasket = ecoBasketProduct(id: "eco-other", vendorId: "producer_even", price: 13)
@@ -99,7 +100,8 @@ struct ReguertaEcocestaPricingTests {
         let storageKey = myOrderLocalStateStorageKey(memberId: "member_1", weekKey: "2026-W20", environment: .develop)
         let quantities = [basket.id: 1]
         let pickup = [basket.id: ecoBasketOptionPickup]
-        let confirmed = MyOrderCartSnapshot(selectedQuantities: quantities, selectedEcoBasketOptions: pickup)
+        let confirmedPickup = omitsDefaultPickup ? [:] : pickup
+        let confirmed = MyOrderCartSnapshot(selectedQuantities: quantities, selectedEcoBasketOptions: confirmedPickup)
         let draft = MyOrderCartSnapshot(selectedQuantities: quantities, selectedEcoBasketOptions: pickup)
         await cartStore.persistConfirmed(storageKey: storageKey, snapshot: confirmed)
         await cartStore.persistCart(storageKey: storageKey, snapshot: draft)
@@ -159,6 +161,33 @@ struct ReguertaEcocestaPricingTests {
         #expect(await productRepository.allProducts(environment: .develop).first?.price == 13)
     }
 
+    @Test(arguments: [
+        (nil as String?, nil as String?, false),
+        ("no_pickup", nil, true),
+        (nil, "no_pickup", true),
+        ("pickup", "no_pickup", false),
+        ("no_pickup", "pickup", true),
+        ("unknown", nil, false)
+    ])
+    func savedOrderLineShowsOnlyExplicitNoPickup(current: String?, legacy: String?, skipsPickup: Bool) {
+        var document: [String: Any] = ["productName": "Ecocesta", "quantity": 1, "subtotal": 13]
+        if let current { document["ecoBasketOptionAtOrder"] = current }
+        if let legacy { document["ecoBasketOption"] = legacy }
+
+        #expect(myOrderPreviousLine(from: document).skipsEcoBasketPickup == skipsPickup)
+    }
+
+    @Test func currentNullPickupOptionTakesPrecedenceOverMigratedNoPickup() {
+        let document: [String: Any] = [
+            "productName": "Ecocesta",
+            "quantity": 1,
+            "subtotal": 13,
+            "ecoBasketOptionAtOrder": NSNull(),
+            "ecoBasketOption": "no_pickup"
+        ]
+
+        #expect(!myOrderPreviousLine(from: document).skipsEcoBasketPickup)
+    }
 }
 
 struct FixedEcocestaPricingRepository: EcocestaPricingRepository {
