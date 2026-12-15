@@ -1,5 +1,11 @@
 # HU-084 provisional review
 
+## Cart cards and quantity controls
+
+**Mi carrito** centers each product image vertically beside its name, unit price and quantity. Cart images use 80 pt on iOS and 64 dp on Android. Controls keep separate 44 pt targets on iOS and 48 dp targets on Android. Android groups the two quantity actions and uses 38 dp painted backgrounds. The quantity can move above the actions when the text needs more room. The **Finalizar pedido** footer takes its measured height, so the last cart controls can scroll fully above it.
+
+Local validation. Android API 35 passed 657 unit tests, lint and 54 connected tests, with five optional skips. The focused Android route checks verified 64 dp images, adjacent 48 dp targets and checkout clearance, including a tap near each side of the shared edge and reopening the cart at standard and 200% text. iPhone 17 with iOS 26.5 passed SwiftLint, 1,032 fast-unit tests with one skip and the four standard UI smoke tests. Focused iOS checks measured the 80 pt images and 44 pt controls, verified 5.50 → 3.50 → 5.50, and reopened the same draft. At the largest Dynamic Type size, the last controls scrolled above checkout and remained operable. These scenarios used local cart fixtures and stopped before checkout.
+
 ## Preparation window notice on Android
 
 **La preparación empieza el lunes** uses the same soft primary-green tint and outline on Android as on iOS. Android uses its calendar icon and text colors from the active appearance. The notice stays below the tabs and includes the explanation of when producers can review and prepare orders.

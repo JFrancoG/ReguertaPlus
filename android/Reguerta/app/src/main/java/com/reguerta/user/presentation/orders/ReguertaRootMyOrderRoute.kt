@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -97,6 +98,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.google.android.gms.tasks.Tasks
@@ -135,7 +137,6 @@ import com.reguerta.user.ui.components.auth.ReguertaDialog
 import com.reguerta.user.ui.components.auth.ReguertaDialogAction
 import com.reguerta.user.ui.components.auth.ReguertaDialogType
 import com.reguerta.user.ui.components.auth.ReguertaButton
-import com.reguerta.user.ui.components.auth.ReguertaFloatingActionButton
 import com.reguerta.user.ui.components.auth.ReguertaListActionIconButton
 import com.reguerta.user.ui.components.auth.ReguertaListItemCard
 import com.reguerta.user.ui.theme.ReguertaThemeTokens
@@ -766,10 +767,11 @@ internal fun MyOrderRoute(
                         .offset(x = cartPanelOffsetX),
                     color = MaterialTheme.colorScheme.surface,
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Column(modifier = Modifier.fillMaxSize()) {
                         Column(
                             modifier = Modifier
-                                .fillMaxSize()
+                                .weight(1f)
+                                .fillMaxWidth()
                                 .padding(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -799,8 +801,7 @@ internal fun MyOrderRoute(
                             } else {
                                 LazyColumn(
                                     modifier = Modifier.weight(1f),
-                                    contentPadding = PaddingValues(bottom = 96.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(ReguertaThemeTokens.spacing.sm),
                                 ) {
                                     items(
                                         items = selectedProducts,
@@ -827,7 +828,7 @@ internal fun MyOrderRoute(
                         }
 
                     if (!isReadOnlyMode) {
-                        ReguertaFloatingActionButton(
+                        ReguertaButton(
                             label = finalizeActionLabel,
                             onClick = checkoutClick@{
                                 if (isSubmittingCheckout) return@checkoutClick
@@ -922,7 +923,8 @@ internal fun MyOrderRoute(
                             enabled = canSubmitOrder,
                             loading = isSubmittingCheckout,
                             modifier = Modifier
-                                .align(Alignment.BottomCenter),
+                                .navigationBarsPadding()
+                                .padding(start = 28.dp, end = 28.dp, bottom = 8.dp),
                         )
                     }
                 }
@@ -1483,11 +1485,12 @@ private fun MyOrderProductCard(
 private fun ProductImage(
     product: Product,
     modifier: Modifier = Modifier,
+    size: Dp = 72.dp,
 ) {
     val unavailableProductPainter = painterResource(R.drawable.product_no_available)
     Box(
         modifier = modifier
-            .size(72.dp)
+            .size(size)
             .clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
@@ -1521,6 +1524,7 @@ private fun QuantityControls(
     onDecrease: () -> Unit,
     isEditable: Boolean,
     modifier: Modifier = Modifier,
+    compactActions: Boolean = false,
 ) {
     if (!isEditable) {
         if (quantity > 0) {
@@ -1560,24 +1564,21 @@ private fun QuantityControls(
             )
         }
     } else {
-        Row(
-            modifier = modifier,
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val quantityText = product.quantitySelectionText(quantity)
+        val quantityLabel: @Composable () -> Unit = {
             Text(
-                text = quantityText,
+                text = product.quantitySelectionText(quantity),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
-
+        }
+        val actions: @Composable () -> Unit = {
             QuantityActionButton(
                 icon = if (quantity <= product.minimumSelectionCount) Icons.Default.Delete else Icons.Default.Remove,
                 contentDescription = stringResource(R.string.my_order_decrease_action),
                 onClick = onDecrease,
                 containerColor = MaterialTheme.colorScheme.error,
                 contentColor = MaterialTheme.colorScheme.onError,
+                compact = compactActions,
             )
             QuantityActionButton(
                 icon = Icons.Default.Add,
@@ -1586,7 +1587,28 @@ private fun QuantityControls(
                 enabled = canIncrease,
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
+                compact = compactActions,
             )
+        }
+        if (compactActions) {
+            FlowRow(
+                modifier = modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(ReguertaThemeTokens.spacing.xs),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                quantityLabel()
+                Row { actions() }
+            }
+        } else {
+            Row(
+                modifier = modifier,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                quantityLabel()
+                actions()
+            }
         }
     }
 }
@@ -1598,6 +1620,7 @@ private fun QuantityActionButton(
     onClick: () -> Unit,
     containerColor: Color,
     contentColor: Color,
+    compact: Boolean,
     enabled: Boolean = true,
 ) {
     ReguertaListActionIconButton(
@@ -1607,6 +1630,8 @@ private fun QuantityActionButton(
         contentColor = contentColor,
         enabled = enabled,
         onClick = onClick,
+        modifier = if (compact) Modifier.size(48.dp) else Modifier,
+        backgroundSize = if (compact) 38.dp else null,
     )
 }
 
@@ -1621,26 +1646,27 @@ private fun SelectedProductCard(
     onDecrease: () -> Unit,
     onEcoBasketOptionChange: (String) -> Unit,
 ) {
+    val spacing = ReguertaThemeTokens.spacing
     ReguertaListItemCard {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(spacing.xs),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                ProductImage(product = product)
+                ProductImage(product = product, size = 64.dp)
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
                 ) {
                     Text(
                         text = product.name,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
@@ -1655,22 +1681,23 @@ private fun SelectedProductCard(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    QuantityControls(
+                        product = product,
+                        quantity = quantity,
+                        canIncrease = isEditable && canIncrease(
+                            product = product,
+                            currentQuantity = quantity,
+                            commitmentLimit = commitmentLimit,
+                        ),
+                        onIncrease = onIncrease,
+                        onDecrease = onDecrease,
+                        isEditable = isEditable,
+                        modifier = Modifier.align(Alignment.End),
+                        compactActions = true,
+                    )
                 }
             }
 
-            QuantityControls(
-                product = product,
-                quantity = quantity,
-                canIncrease = isEditable && canIncrease(
-                    product = product,
-                    currentQuantity = quantity,
-                    commitmentLimit = commitmentLimit,
-                ),
-                onIncrease = onIncrease,
-                onDecrease = onDecrease,
-                isEditable = isEditable,
-                modifier = Modifier.align(Alignment.End),
-            )
             if (product.isEcoBasket && quantity > 0) {
                 EcoBasketNoPickupSwitch(
                     cannotPickUp = ecoBasketOption == EcoBasketOptionNoPickup,

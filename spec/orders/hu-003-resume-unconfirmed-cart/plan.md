@@ -28,6 +28,7 @@ Implement this story incrementally, following Clean Architecture and reusing exi
 - Unit tests for impacted business rules.
 - Integration tests for relevant repository/data paths.
 - End-to-end manual validation of acceptance criteria.
+- Verify cart card alignment, adjacent quantity actions and the footer clearance at standard and enlarged text sizes. Close and reopen the cart to check preservation of the active selection. [Cart card evidence](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#cart-cards-and-quantity-controls).
 - Verify Back from the catalogue and cart on both apps. Check an unchanged edit, a reverted edit, a changed draft and an empty draft. Compare the saved selection and amount after leaving. [Order editor evidence](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#returning-to-a-saved-order-from-editing).
 
 ## 5. Rollout and functional validation

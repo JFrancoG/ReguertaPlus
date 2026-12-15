@@ -308,8 +308,11 @@ extension MyOrderRouteView {
         }
     }
 
-    @ViewBuilder func productImage(_ product: Product) -> some View {
-        let imageSize = OrderAdaptiveLayoutMetrics.featuredProductImageSize
+    @ViewBuilder
+    func productImage(
+        _ product: Product,
+        size: CGFloat = OrderAdaptiveLayoutMetrics.featuredProductImageSize
+    ) -> some View {
         if let imageURL = product.productImageUrl, let url = URL(string: imageURL), imageURL.isNotEmpty {
             AsyncImage(url: url) { phase in
                 switch phase {
@@ -321,24 +324,30 @@ extension MyOrderRouteView {
                         .scaledToFill()
                 }
             }
-            .frame(width: imageSize, height: imageSize)
+            .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: tokens.radius.sm))
         } else {
             Image("product_no_available")
                 .resizable()
                 .scaledToFill()
-                .frame(width: imageSize, height: imageSize)
+                .frame(width: size, height: size)
                 .clipShape(RoundedRectangle(cornerRadius: tokens.radius.sm))
         }
     }
 
-    @ViewBuilder func quantityControls(product: Product, quantity: Int, isEditable: Bool) -> some View {
+    @ViewBuilder
+    func quantityControls(
+        product: Product,
+        quantity: Int,
+        isEditable: Bool,
+        stacksWhenConstrained: Bool = false
+    ) -> some View {
         if !isEditable {
             readOnlyQuantityControls(product: product, quantity: quantity)
         } else if quantity == 0 {
             addQuantityButton(product: product, quantity: quantity)
         } else {
-            editableQuantityControls(product: product, quantity: quantity)
+            editableQuantityControls(product: product, quantity: quantity, stacksWhenConstrained: stacksWhenConstrained)
         }
     }
 
@@ -371,13 +380,13 @@ extension MyOrderRouteView {
         .disabled(!canIncreaseQuantity)
     }
 
-    func editableQuantityControls(product: Product, quantity: Int) -> some View {
+    @ViewBuilder
+    func editableQuantityControls(product: Product, quantity: Int, stacksWhenConstrained: Bool) -> some View {
         let canIncreaseQuantity = viewModel.canIncrease(product: product, currentQuantity: quantity)
-        return HStack(spacing: tokens.spacing.sm) {
-            Text(quantityUnitText(product: product, quantity: quantity))
-                .font(tokens.typography.body.weight(.semibold))
-                .foregroundStyle(tokens.colors.textPrimary)
-
+        let label = Text(quantityUnitText(product: product, quantity: quantity))
+            .font(tokens.typography.body.weight(.semibold))
+            .foregroundStyle(tokens.colors.textPrimary)
+        let buttons = HStack(spacing: tokens.spacing.sm) {
             ReguertaListActionIconButton(
                 systemImageName: quantity <= product.minimumSelectionCount ? "trash" : "minus",
                 accessibilityLabel: l10n(AccessL10nKey.myOrderDecreaseAction),
@@ -394,6 +403,22 @@ extension MyOrderRouteView {
                 isEnabled: canIncreaseQuantity,
                 action: { viewModel.increase(product) }
             )
+        }
+        let row = HStack(spacing: tokens.spacing.sm) {
+            label
+            buttons
+        }
+
+        if stacksWhenConstrained {
+            ViewThatFits(in: .horizontal) {
+                row.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .trailing, spacing: tokens.spacing.sm) {
+                    label
+                    buttons
+                }
+            }
+        } else {
+            row
         }
     }
 

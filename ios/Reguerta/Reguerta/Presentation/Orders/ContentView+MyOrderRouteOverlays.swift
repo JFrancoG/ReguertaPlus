@@ -67,17 +67,12 @@ extension MyOrderRouteView {
     }
 
     var cartOverlay: some View {
-        ZStack(alignment: .bottom) {
+        VStack(spacing: tokens.spacing.sm) {
             VStack(alignment: .leading, spacing: tokens.spacing.md) {
                 cartOverlayHeader
                 cartOverlayProductsList
-
-                Spacer(minLength: 0)
             }
-            .padding(.top, 0)
-            .padding(.bottom, tokens.spacing.md)
             .padding(.horizontal, tokens.spacing.lg)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
             cartOverlayCheckoutFooter
         }
@@ -114,12 +109,7 @@ extension MyOrderRouteView {
                     selectedProductCard(product)
                 }
             }
-            .padding(
-                .bottom,
-                tokens.layout.minimumTouchTarget + tokens.spacing.xxl + tokens.spacing.xl
-            )
         }
-        .ignoresSafeArea(.container, edges: .bottom)
     }
 
     @ViewBuilder
@@ -147,45 +137,43 @@ extension MyOrderRouteView {
         let quantity = viewModel.quantity(for: product)
 
         reguertaListItemCard {
-            VStack(alignment: .leading, spacing: 0) {
-                Spacer().frame(height: tokens.spacing.lg)
-                HStack(alignment: .top, spacing: tokens.spacing.sm) {
-                    productImage(product)
-                    VStack(alignment: .leading, spacing: tokens.spacing.xs) {
-                        Text(product.name)
-                            .font(tokens.typography.body.weight(.semibold))
-                            .foregroundStyle(tokens.colors.textPrimary)
-                            .lineLimit(2)
-                        Text(
-                            l10n(
-                                AccessL10nKey.myOrderPricePerUnitFormat,
-                                product.price.euroCurrencyText(locale: presentationLocale)
-                            )
-                        )
-                            .font(tokens.typography.bodySecondary)
-                            .foregroundStyle(tokens.colors.textSecondary)
-                    }
-                    Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: tokens.spacing.md) {
+                HStack(alignment: .center, spacing: tokens.spacing.md) {
+                    productImage(product, size: OrderAdaptiveLayoutMetrics.cartProductImageSize)
+                    selectedProductDetails(product, quantity: quantity)
                 }
-                .padding(.horizontal, tokens.spacing.md)
-
-                Spacer().frame(height: tokens.spacing.md)
-
-                quantityControls(
-                    product: product,
-                    quantity: quantity,
-                    isEditable: !viewModel.isReadOnlyMode
-                )
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.horizontal, tokens.spacing.md)
-
                 if product.isEcoBasket, quantity > 0, !viewModel.isReadOnlyMode {
-                    Spacer().frame(height: tokens.spacing.md)
                     ecoBasketNoPickupToggle(for: product)
-                        .padding(.horizontal, tokens.spacing.md)
                 }
-                Spacer().frame(height: tokens.spacing.lg)
             }
+            .padding(.horizontal, tokens.spacing.md)
+            .padding(.vertical, tokens.spacing.lg)
+        }
+    }
+
+    private func selectedProductDetails(_ product: Product, quantity: Int) -> some View {
+        VStack(alignment: .leading, spacing: tokens.spacing.md) {
+            VStack(alignment: .leading, spacing: tokens.spacing.xs) {
+                Text(product.name)
+                    .font(tokens.typography.body.weight(.semibold))
+                    .foregroundStyle(tokens.colors.textPrimary)
+                    .lineLimit(2)
+                Text(
+                    l10n(
+                        AccessL10nKey.myOrderPricePerUnitFormat,
+                        product.price.euroCurrencyText(locale: presentationLocale)
+                    )
+                )
+                .font(tokens.typography.bodySecondary)
+                .foregroundStyle(tokens.colors.textSecondary)
+            }
+            quantityControls(
+                product: product,
+                quantity: quantity,
+                isEditable: !viewModel.isReadOnlyMode,
+                stacksWhenConstrained: true
+            )
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
