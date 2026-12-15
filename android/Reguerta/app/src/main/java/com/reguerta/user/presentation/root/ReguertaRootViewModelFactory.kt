@@ -31,6 +31,7 @@ import com.reguerta.user.data.notifications.AndroidPushNotificationPermissionPro
 import com.reguerta.user.data.notifications.FirestoreNotificationRepository
 import com.reguerta.user.data.notifications.FirebaseShiftNotificationDetailRepository
 import com.reguerta.user.data.profiles.FirestoreSharedProfileRepository
+import com.reguerta.user.data.products.FirebaseEcoBasketPricingRepository
 import com.reguerta.user.data.products.FirestoreProductRepository
 import com.reguerta.user.data.shiftplanning.FirestoreShiftPlanningRequestRepository
 import com.reguerta.user.data.shiftplanning.FirebaseShiftPlanningRequestContextClient
@@ -177,6 +178,9 @@ class SessionViewModelFactory(
             developImpersonationEnabled = false,
             initialNowOverrideMillis = DevelopmentTimeMachine.overrideNowMillis(),
             shiftCoverageRepository = coverageRepository,
+            ecoBasketPricingRepository = FirebaseEcoBasketPricingRepository(firestore, authenticatedFunctionsClient) {
+                auth.currentUser?.uid
+            },
         ).also { sessionOwner = it } as T
     }
 }

@@ -707,6 +707,10 @@ service cloud.firestore {
       allow delete: if isActor(env, userId) || isAdmin(env);
     }
 
+    match /{env}/plus-collections/ecocestaPricing/schedule {
+      allow get: if isSupportedEnv(env) && isActiveMember(env);
+    }
+
     match /{env}/plus-collections/products/{productId} {
       allow read: if isActiveMember(env);
       allow create: if canManageCatalog(env) &&

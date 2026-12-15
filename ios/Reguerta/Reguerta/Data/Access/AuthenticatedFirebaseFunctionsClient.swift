@@ -5,6 +5,7 @@ nonisolated enum FirebaseFunctionEndpoint: String, Sendable {
     case resolveShiftNotificationDetail
     case resolveDeliveryCalendarMutationContext
     case resolveShiftPlanningRequestContext
+    case ecocestaPriceSchedule
     case transitionDeliveryCalendarOverride
     case upsertMemberByAdmin
     case transitionShiftSwap

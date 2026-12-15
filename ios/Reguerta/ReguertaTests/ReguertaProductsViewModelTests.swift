@@ -155,11 +155,15 @@ extension ReguertaProductsViewModelTests {
             currentMember: currentProducer,
             members: [currentProducer],
             productRepository: repository,
+            ecocestaPricingRepository: FixedEcocestaPricingRepository(
+                rateSchedule: EcocestaPriceSchedule(baselinePriceCents: 1300, changes: [:])
+            ),
             nowMillis: 100
         )
 
         viewModel.startCreating()
         viewModel.selectContainer(.ecoBasket)
+        await viewModel.refreshEditorEcocestaPrice()
         viewModel.updateDraft { draft in
             draft.name = "Ecocesta"
             draft.price = "12"
@@ -172,6 +176,7 @@ extension ReguertaProductsViewModelTests {
         #expect(products.count == 1)
         #expect(products.first?.vendorId == currentProducer.id)
         #expect(products.first?.isEcoBasket == true)
+        #expect(products.first?.price == 13)
         #expect(products.first?.createdAtMillis == 100)
     }
 
@@ -365,6 +370,7 @@ func makeProductsViewModel(
     authenticatedMember: Member? = nil,
     members: [Member],
     productRepository: (any ProductRepository)? = nil,
+    ecocestaPricingRepository: any EcocestaPricingRepository = UnscheduledEcocestaPricingRepository(),
     memberRepository: (any MemberRepository)? = nil,
     seasonalCommitmentRepository: (any SeasonalCommitmentRepository)? = nil,
     imagePipelineManager: any ImagePipelineManager = MockImagePipelineManager(
@@ -397,6 +403,7 @@ func makeProductsViewModel(
     let viewModel = ProductsRouteViewModel(
         sessionViewModel: sessionViewModel,
         productRepository: productRepository,
+        ecocestaPricingRepository: ecocestaPricingRepository,
         memberRepository: memberRepository,
         seasonalCommitmentRepository: seasonalCommitmentRepository,
         imagePipelineManager: imagePipelineManager,

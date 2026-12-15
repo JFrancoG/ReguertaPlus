@@ -6,6 +6,7 @@ import com.google.firebase.auth.FirebaseAuth
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Base64
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -33,6 +34,19 @@ internal fun AuthenticatedFunctionException.functionErrorCode(): String? =
             ?.jsonPrimitive
             ?.contentOrNull
     }.getOrNull()
+
+internal fun requireFirebaseCredentialProjectAndUid(projectId: String, token: String, uid: String) {
+    require(projectId.matches(Regex("[a-z][a-z0-9-]{4,61}[a-z0-9]")) && !projectId.startsWith("demo-"))
+    val parts = token.split('.')
+    require(parts.size == 3 && parts[2].isNotEmpty())
+    fun claims(part: String) = Json.parseToJsonElement(String(Base64.getUrlDecoder().decode(part), Charsets.UTF_8)).jsonObject
+    val header = claims(parts[0])
+    val payload = claims(parts[1])
+    require(header["alg"]?.jsonPrimitive?.content == "RS256" &&
+        payload["aud"]?.jsonPrimitive?.content == projectId &&
+        payload["sub"]?.jsonPrimitive?.content == uid &&
+        payload["iss"]?.jsonPrimitive?.content == "https://securetoken.google.com/$projectId")
+}
 
 internal fun interface FirebaseIdTokenProvider {
     suspend fun currentIdToken(): String

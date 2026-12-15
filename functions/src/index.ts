@@ -59,6 +59,10 @@ import {
 } from "./shift-swap-security.js";
 import {buildNotificationInboxDocument} from "./notification-inbox.js";
 import {buildMemberDirectoryDocument} from "./member-directory.js";
+import {
+  createEcocestaPriceScheduleRepository,
+  parseEcocestaPriceScheduleCommand,
+} from "./ecocesta-pricing.js";
 import {isEligibleForShiftRotation, shiftEligibilityChanged} from
   "./shift-eligibility.js";
 import {membershipEligibilityRef} from "./shift-membership-eligibility-time.js";
@@ -674,7 +678,9 @@ const sanitizeDeliveryDayOfWeek = (value: unknown): string => {
   const otherConfig = parseBody(source.otherConfig);
   const candidates = [
     source.deliveryDayOfWeek,
+    source.deliveryDateOfWeek,
     otherConfig.deliveryDayOfWeek,
+    otherConfig.deliveryDateOfWeek,
   ];
   for (const candidate of candidates) {
     if (typeof candidate !== "string") continue;
@@ -686,6 +692,43 @@ const sanitizeDeliveryDayOfWeek = (value: unknown): string => {
   }
   return "WED";
 };
+
+const resolveEcocestaPriceSchedule = createEcocestaPriceScheduleRepository(
+  firestore,
+  sanitizeDeliveryDayOfWeek,
+);
+
+export const ecocestaPriceSchedule = onRequest(async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (req.method !== "POST") res.setHeader("Allow", "POST");
+  try {
+    requirePostMethod(req.method);
+    if (Object.keys(req.query).length !== 0) {
+      throw new HttpRequestError(400, "invalid_ecocesta_price_schedule",
+        "Ecocesta price commands do not accept query parameters");
+    }
+    const command = parseEcocestaPriceScheduleCommand(req.body);
+    const identity = await verifyRequestIdentity(req);
+    const actor = await requireAdminInEnvironment(
+      command.environment, identity,
+    );
+    const context = await resolveEcocestaPriceSchedule(command, {
+      uid: identity.uid,
+      memberId: actor.memberId,
+    });
+    if (command.action === "schedule") {
+      logger.info("Ecocesta price scheduled", {
+        environment: command.environment,
+        weekKey: command.weekKey,
+        priceCents: command.priceCents,
+        actorMemberId: actor.memberId,
+      });
+    }
+    res.status(200).json({ok: true, ...context});
+  } catch (error) {
+    sendHttpError(res, error);
+  }
+});
 
 const buildMemberConfigProjection = (
   value: unknown,

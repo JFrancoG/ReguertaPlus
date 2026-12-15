@@ -197,6 +197,10 @@ extension HomeShellView {
                 title: l10n(AccessL10nKey.myOrderCheckoutEcoPriceTitle),
                 message: l10n(AccessL10nKey.myOrderCheckoutEcoPriceMessage)
             )
+        case .ecocestaPriceChanged:
+            ecocestaPriceChangedDialog(onDismiss: rootViewModel.myOrderViewModel.dismissCheckoutAlert)
+        case .orderWindowClosed:
+            orderWindowClosedDialog(onDismiss: rootViewModel.myOrderViewModel.dismissCheckoutAlert)
         case .submitFailed:
             homeCheckoutErrorDialog(
                 title: l10n(AccessL10nKey.myOrderCheckoutSubmitErrorTitle),

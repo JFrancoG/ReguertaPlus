@@ -198,6 +198,7 @@ struct SettingsRouteView: View {
                         tokens: tokens,
                         titleKey: AccessL10nKey.settingsScopeAdmin
                     )
+                    settingsEcocestaPriceSection
                     adminDeliveryCalendarSection
                     Divider()
                         .overlay(tokens.colors.borderSubtle)

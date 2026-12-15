@@ -29,6 +29,9 @@ import com.reguerta.user.domain.notifications.NotificationRepository
 import com.reguerta.user.domain.notifications.PushNotificationPermissionProvider
 import com.reguerta.user.domain.notifications.ShiftNotificationDetailRepository
 import com.reguerta.user.domain.profiles.SharedProfileRepository
+import com.reguerta.user.domain.products.EcoBasketPricingAdminSession
+import com.reguerta.user.domain.products.EcoBasketPricingRepository
+import com.reguerta.user.domain.products.EcoBasketPricingWeek
 import com.reguerta.user.domain.products.ProductRepository
 import com.reguerta.user.domain.shifts.ShiftPlanningRequest
 import com.reguerta.user.domain.shifts.ShiftPlanningRequestRepository
@@ -110,6 +113,7 @@ class SessionViewModel internal constructor(
     private val developImpersonationEnabled: Boolean = false,
     initialNowOverrideMillis: Long? = null,
     shiftCoverageRepository: com.reguerta.user.domain.shiftcoverage.ShiftCoverageRepository? = null,
+    private val ecoBasketPricingRepository: EcoBasketPricingRepository? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
         SessionUiState(nowOverrideMillis = initialNowOverrideMillis),
@@ -153,6 +157,7 @@ class SessionViewModel internal constructor(
             imagePipelineManager = imagePipelineManager,
             nowMillisProvider = nowMillisProvider,
             emitMessage = ::emitMessage,
+            ecoBasketPricingRepository = ecoBasketPricingRepository,
         )
     }
 
@@ -406,6 +411,31 @@ class SessionViewModel internal constructor(
     fun clearProductImage() = productActions.clearProductImage()
 
     fun saveProduct(onSuccess: (String) -> Unit = {}) = productActions.saveProduct(onSuccess)
+
+    internal suspend fun loadEcoBasketPrice(): Double? = productActions.loadEcoBasketPrice()
+
+    internal suspend fun loadEcoBasketPricingWeeks(): List<EcoBasketPricingWeek> =
+        withEcoBasketPriceAdministration { repository, session -> repository.getEligibleWeeks(session) }
+
+    internal suspend fun scheduleEcoBasketPrice(weekKey: String, priceCents: Long): List<EcoBasketPricingWeek> =
+        withEcoBasketPriceAdministration { repository, session -> repository.schedule(session, weekKey, priceCents) }
+
+    private suspend fun withEcoBasketPriceAdministration(
+        operation: suspend (EcoBasketPricingRepository, EcoBasketPricingAdminSession) -> List<EcoBasketPricingWeek>,
+    ): List<EcoBasketPricingWeek> {
+        val initialState = uiState.value
+        val mode = checkNotNull(initialState.mode as? SessionMode.Authorized)
+        check(mode.member.id == mode.authenticatedMember.id && mode.authenticatedMember.isActive && mode.authenticatedMember.isAdmin)
+        val session = EcoBasketPricingAdminSession(mode.principal.uid, checkNotNull(runtimeEnvironmentProvider())) {
+            val current = uiState.value
+            val currentMode = current.mode as? SessionMode.Authorized
+            check(current.sessionEpoch == initialState.sessionEpoch &&
+                currentMode?.principal?.uid == mode.principal.uid && currentMode.member.id == mode.member.id &&
+                currentMode.authenticatedMember.id == mode.authenticatedMember.id &&
+                currentMode.authenticatedMember.isActive && currentMode.authenticatedMember.isAdmin)
+        }
+        return operation(checkNotNull(ecoBasketPricingRepository), session)
+    }
 
     fun archiveProduct(
         productId: String,

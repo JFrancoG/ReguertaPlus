@@ -7,6 +7,8 @@ extension AccessL10nKey {
     static let commonActionReload = "common.action.reload"
     static let commonActionSelect = "common.action.select"
 
+    static let productsListRetry = "products.list.retry"
+    static let productsFailureRetryMessage = "products.failure.retry"
     static let productsCatalogVisibilityAlertTitleReactivate = "products.catalog_visibility.alert.title.reactivate"
     static let productsCatalogVisibilityAlertTitlePause = "products.catalog_visibility.alert.title.pause"
     static let productsCatalogVisibilityAlertMessageReactivate = "products.catalog_visibility.alert.message.reactivate"

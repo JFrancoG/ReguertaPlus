@@ -57,7 +57,7 @@ extension MyOrderRouteViewModel {
         let validation = validateMyOrderCheckout(
             currentMember: currentMember,
             members: members,
-            products: products,
+            products: context.products,
             seasonalCommitments: seasonalCommitments,
             selectedQuantities: selectedQuantities,
             selectedEcoBasketOptions: selectedEcoBasketOptions,

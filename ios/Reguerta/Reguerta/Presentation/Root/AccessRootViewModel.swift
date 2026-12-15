@@ -246,6 +246,8 @@ private extension AccessRootViewModel {
             sessionViewModel: sessionViewModel,
             feedbackCenter: feedbackCenter,
             productRepository: dependencies.productRepository,
+            ecocestaPricingRepository: dependencies.ecocestaPricingRepository,
+            ecocestaPricingAdministration: dependencies.ecocestaPricingAdministration,
             memberRepository: dependencies.memberRepository,
             seasonalCommitmentRepository: dependencies.seasonalCommitmentRepository,
             imagePipelineManager: dependencies.imagePipelineManager,

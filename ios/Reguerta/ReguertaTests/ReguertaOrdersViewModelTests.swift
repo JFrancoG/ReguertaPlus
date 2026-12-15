@@ -231,9 +231,10 @@ extension ReguertaOrdersViewModelTests {
         let repository = InMemoryOrdersRepository()
         let cartStore = InMemoryMyOrderCartStore()
         let product = regularProduct(id: "tomato", vendorId: "producer_even", name: "Tomates")
-        let viewModel = makeMyOrderViewModel(repository: repository, cartStore: cartStore)
+        let nowMillis = testMillis(year: 2026, month: 5, day: 15)
+        let viewModel = makeMyOrderViewModel(repository: repository, cartStore: cartStore, nowMillis: nowMillis)
 
-        await viewModel.appear(context: myOrderContext(products: [product]))
+        await viewModel.appear(context: myOrderContext(products: [product], nowMillis: nowMillis))
         viewModel.increase(product)
         await viewModel.validateCheckout()
 

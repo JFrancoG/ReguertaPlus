@@ -28,12 +28,17 @@ struct ProductEditorView: View {
 
             reguertaButton(
                 LocalizedStringKey(saveActionKey),
-                isEnabled: !viewModel.isSaving && !viewModel.isUploadingImage,
+                isEnabled: canSaveProduct,
                 isLoading: viewModel.isSaving
             ) {
                 Task { await viewModel.save() }
             }
         }
+    }
+
+    private var canSaveProduct: Bool {
+        !viewModel.isSaving && !viewModel.isUploadingImage &&
+            (viewModel.selectedContainerOption != .ecoBasket || viewModel.editorEcocestaPrice.cents != nil)
     }
 
     private var saveActionKey: String {
@@ -184,6 +189,8 @@ private struct ProductEditorHeroView: View {
 }
 
 private struct ProductEditorSalesFieldsView: View {
+    @Environment(\.locale) private var locale
+
     let tokens: ReguertaDesignTokens
     @Bindable var viewModel: ProductsRouteViewModel
 
@@ -235,12 +242,19 @@ private struct ProductEditorSalesFieldsView: View {
                 }
             }
 
-            reguertaInputField(
-                localizedKey(AccessL10nKey.productsEditorFieldPriceEur),
-                text: $viewModel.draft.price,
-                showsClearAction: true,
-                keyboardType: .decimalPad
-            )
+            if viewModel.selectedContainerOption == .ecoBasket {
+                ecocestaPrice
+            } else {
+                reguertaInputField(
+                    localizedKey(AccessL10nKey.productsEditorFieldPriceEur),
+                    text: $viewModel.draft.price,
+                    showsClearAction: true,
+                    keyboardType: .decimalPad
+                )
+            }
+        }
+        .task(id: viewModel.selectedContainerOption) {
+            await viewModel.refreshEditorEcocestaPrice()
         }
     }
 
@@ -252,6 +266,36 @@ private struct ProductEditorSalesFieldsView: View {
         ProductContainerOption.allCases.filter { option in
             option != .ecoBasket || viewModel.canManageEcoBasket
         }
+    }
+
+    private var ecocestaPrice: some View {
+        VStack(alignment: .leading, spacing: tokens.spacing.xs) {
+            Text("products.editor.ecocesta_price.title")
+                .font(tokens.typography.label)
+                .foregroundStyle(tokens.colors.textSecondary)
+            if let cents = viewModel.editorEcocestaPrice.cents {
+                Text((Double(cents) / 100).euroCurrencyText(locale: locale))
+                    .font(tokens.typography.body)
+                    .foregroundStyle(tokens.colors.textPrimary)
+            } else if viewModel.editorEcocestaPrice == .loading {
+                ProgressView {
+                    Text("products.editor.ecocesta_price.loading")
+                        .font(tokens.typography.bodySecondary)
+                }
+            } else if viewModel.editorEcocestaPrice == .loadFailed {
+                Text("products.editor.ecocesta_price.load_failed")
+                    .font(tokens.typography.bodySecondary)
+                reguertaButton(LocalizedStringKey(AccessL10nKey.productsListRetry), fullWidth: false) {
+                    Task { await viewModel.refreshEditorEcocestaPrice() }
+                }
+            } else {
+                Text("products.editor.ecocesta_price.unavailable")
+                    .font(tokens.typography.bodySecondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: viewModel.editorEcocestaPrice == .loadFailed ? .contain : .combine)
+        .accessibilityIdentifier("products.editor.ecocestaPrice")
     }
 
     private func localizedKey(_ key: String) -> LocalizedStringKey { LocalizedStringKey(key) }
@@ -311,49 +355,6 @@ private struct ProductEditorWeightFieldsView: View {
             ),
             keyboardType: .decimalPad
         )
-    }
-}
-
-private struct ProductEditorPickerOption: Hashable {
-    let value: String
-    let label: String
-}
-
-private struct ProductEditorPickerField: View {
-    let titleKey: String
-    let promptKey: String
-    let selection: Binding<String>
-    let options: [ProductEditorPickerOption]
-
-    var body: some View {
-        reguertaInputField(
-            LocalizedStringKey(titleKey),
-            text: .constant(displayedValue),
-            placeholder: LocalizedStringKey(promptKey),
-            isReadOnly: true,
-            trailingIcon: Image(systemName: "chevron.down")
-        )
-        .accessibilityHidden(true)
-        .overlay {
-            Picker(LocalizedStringKey(titleKey), selection: selection) {
-                Text(LocalizedStringKey(promptKey))
-                    .tag("")
-                ForEach(options, id: \.value) { option in
-                    Text(option.label)
-                        .tag(option.value)
-                }
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .opacity(0.02)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(Rectangle())
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var displayedValue: String {
-        options.first(where: { $0.value == selection.wrappedValue })?.label ?? ""
     }
 }
 

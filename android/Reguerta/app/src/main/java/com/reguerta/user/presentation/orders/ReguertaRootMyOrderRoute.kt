@@ -87,6 +87,8 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
@@ -96,10 +98,13 @@ import com.reguerta.user.data.firestore.ReguertaFirestoreEnvironment
 import com.reguerta.user.data.firestore.ReguertaFirestorePath
 import com.reguerta.user.data.orders.readUnscopedProducerStatus
 import com.reguerta.user.data.orders.skipsEcoBasketPickupAtOrder
+import com.reguerta.user.data.products.decodeProductDocument
+import com.reguerta.user.data.products.ecoBasketPriceSchedule
 import com.reguerta.user.data.firestore.ReguertaRuntimeEnvironment
 import com.reguerta.user.domain.access.Member
 import com.reguerta.user.domain.access.isProducer
 import com.reguerta.user.domain.calendar.DeliveryCalendarOverride
+import com.reguerta.user.domain.calendar.DeliveryCalendarZoneId
 import com.reguerta.user.domain.calendar.DeliveryWeekday
 import com.reguerta.user.domain.commitments.SeasonalCommitment
 import com.reguerta.user.domain.products.Product
@@ -111,7 +116,7 @@ import com.reguerta.user.domain.products.maximumSelectionCount
 import com.reguerta.user.domain.products.minimumSelectionCount
 import com.reguerta.user.domain.products.selectedQuantity
 import com.reguerta.user.domain.orders.resolveOrderSummaryTotal
-import com.reguerta.user.domain.shifts.ShiftAssignment
+import com.reguerta.user.presentation.root.buildDeliveryCalendarOverride
 import com.reguerta.user.ui.components.auth.ReguertaDialog
 import com.reguerta.user.ui.components.auth.ReguertaDialogAction
 import com.reguerta.user.ui.components.auth.ReguertaDialogType
@@ -130,6 +135,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.max
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -183,6 +189,8 @@ private sealed interface MyOrderCheckoutDialogState {
     data class IncompatibleCommitments(val productNames: List<String>) : MyOrderCheckoutDialogState
 
     data object EcoBasketPriceMismatch : MyOrderCheckoutDialogState
+    data object EcoBasketPriceChanged : MyOrderCheckoutDialogState
+    data object OrderWindowClosed : MyOrderCheckoutDialogState
 
     data object SubmitFailed : MyOrderCheckoutDialogState
 
@@ -228,10 +236,12 @@ private data class MyOrderProducerStatusSnapshot(
 private data class MyOrderPreviousOrderLine(
     val vendorId: String,
     val companyName: String,
+    val productId: String,
     val productName: String,
     val packagingLine: String,
     val quantityLabel: String,
     val subtotal: Double,
+    val savedPrice: Double?,
     val skipsEcoBasketPickup: Boolean,
 )
 
@@ -261,6 +271,7 @@ private sealed interface MyOrderPreviousOrderState {
 internal data class MyOrderConsultaWindow(
     val isConsultaPhase: Boolean,
     val previousWeekKey: String,
+    val isOrderWindowOpen: Boolean,
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -269,9 +280,8 @@ internal fun MyOrderRoute(
     modifier: Modifier = Modifier,
     currentMember: Member?,
     members: List<Member>,
-    products: List<Product>,
+    catalogProducts: List<Product>,
     seasonalCommitments: List<SeasonalCommitment>,
-    shifts: List<ShiftAssignment>,
     defaultDeliveryDayOfWeek: DeliveryWeekday?,
     deliveryCalendarOverrides: List<DeliveryCalendarOverride>,
     nowOverrideMillis: Long?,
@@ -295,16 +305,17 @@ internal fun MyOrderRoute(
     var isSubmittingCheckout by remember { mutableStateOf(false) }
     var checkoutDialogState by remember { mutableStateOf<MyOrderCheckoutDialogState?>(null) }
     var isViewingConfirmedOrder by rememberSaveable { mutableStateOf(false) }
-    var previousOrderState by remember { mutableStateOf<MyOrderPreviousOrderState>(MyOrderPreviousOrderState.Loading) }
+    var previousOrderState by remember(currentMember?.id) {
+        mutableStateOf<MyOrderPreviousOrderState>(MyOrderPreviousOrderState.Loading)
+    }
     var confirmedProducerStatusesByVendor by remember { mutableStateOf<Map<String, MyOrderProducerStatus>>(emptyMap()) }
     var confirmedLegacyProducerStatus by remember { mutableStateOf(MyOrderProducerStatus.UNREAD) }
     val effectiveNowMillis = remember(nowOverrideMillis) { nowOverrideMillis ?: System.currentTimeMillis() }
-    val currentWeekKey = remember(effectiveNowMillis) { effectiveNowMillis.toWeekKey() }
-    val consultaWindow = remember(defaultDeliveryDayOfWeek, deliveryCalendarOverrides, shifts, effectiveNowMillis) {
+    val currentWeekKey = remember(effectiveNowMillis) { effectiveNowMillis.toWeekKey(DeliveryCalendarZoneId) }
+    val consultaWindow = remember(defaultDeliveryDayOfWeek, deliveryCalendarOverrides, effectiveNowMillis) {
         resolveMyOrderConsultaWindow(
             defaultDeliveryDayOfWeek = defaultDeliveryDayOfWeek,
             deliveryCalendarOverrides = deliveryCalendarOverrides,
-            shifts = shifts,
             now = Instant.ofEpochMilli(effectiveNowMillis),
         )
     }
@@ -320,6 +331,17 @@ internal fun MyOrderRoute(
         currentMember?.committedEcoBasketProducerId(members = members)
     }
     val commonPurchasesGroupName = stringResource(R.string.my_order_common_purchases_group_name)
+
+    val products = remember(catalogProducts, previousOrderState, currentWeekKey) {
+        val savedLines = (previousOrderState as? MyOrderPreviousOrderState.Loaded)?.snapshot
+            ?.takeIf { it.weekKey == currentWeekKey }
+            ?.groups?.flatMap { it.lines }?.groupBy(MyOrderPreviousOrderLine::productId).orEmpty()
+        catalogProducts.map { product ->
+            val savedPrice = savedLines[product.id]?.map { it.savedPrice }?.distinct()?.singleOrNull()
+                ?.takeIf { product.isEcoBasket }
+            if (savedPrice == null) product else product.copy(price = savedPrice)
+        }
+    }
 
     val groupedProducts = remember(products, normalizedQuery, committedProducerId, commonPurchasesGroupName) {
         val filteredProducts = products.filter { product ->
@@ -406,6 +428,7 @@ internal fun MyOrderRoute(
     val finalizeActionLabel = stringResource(R.string.my_order_finalize_action)
     val canSubmitOrder = !isSubmittingCheckout &&
         !isReadOnlyMode &&
+        consultaWindow.isOrderWindowOpen &&
         selectedUnits > 0 &&
         (!hasConfirmedOrder || hasPendingConfirmedEdits)
     val cartTotal = remember(selectedProducts, selectedQuantities) {
@@ -743,10 +766,19 @@ internal fun MyOrderRoute(
                         ReguertaFloatingActionButton(
                             label = finalizeActionLabel,
                             onClick = checkoutClick@{
+                                if (isSubmittingCheckout) return@checkoutClick
+                                if (!isCheckoutOpenForWeek(
+                                        currentWeekKey, defaultDeliveryDayOfWeek, deliveryCalendarOverrides,
+                                        nowOverrideMillis ?: System.currentTimeMillis(),
+                                    )
+                                ) {
+                                    checkoutDialogState = MyOrderCheckoutDialogState.OrderWindowClosed
+                                    return@checkoutClick
+                                }
                                 val validationResult = validateMyOrderCheckout(
                                     currentMember = currentMember,
                                     members = members,
-                                    products = products,
+                                    products = catalogProducts,
                                     seasonalCommitments = seasonalCommitments,
                                     selectedQuantities = selectedQuantities,
                                     selectedEcoBasketOptions = selectedEcoBasketOptions,
@@ -783,22 +815,28 @@ internal fun MyOrderRoute(
                                     return@checkoutClick
                                 }
 
-                                if (isSubmittingCheckout) return@checkoutClick
                                 val submittedOrder = MyOrderCartSnapshot(selectedQuantities, selectedEcoBasketOptions)
                                 val submittedTotal = cartTotal
                                 val submittedNoPickupUnits = noPickupEcoBasketUnits
                                 isSubmittingCheckout = true
                                 coroutineScope.launch {
-                                    val didPersist = submitCheckoutOrderToFirestore(
+                                    val result = submitCheckoutOrderToFirestore(
                                         currentMember = currentMember,
                                         weekKey = currentWeekKey,
                                         products = products,
                                         selectedQuantities = submittedOrder.selectedQuantities,
                                         selectedEcoBasketOptions = submittedOrder.selectedEcoBasketOptions,
+                                        defaultDeliveryDayOfWeek = defaultDeliveryDayOfWeek,
+                                        deliveryCalendarOverrides = deliveryCalendarOverrides,
+                                        nowMillisProvider = { nowOverrideMillis ?: System.currentTimeMillis() },
                                     )
                                     isSubmittingCheckout = false
-                                    if (!didPersist) {
-                                        checkoutDialogState = MyOrderCheckoutDialogState.SubmitFailed
+                                    if (result != MyOrderCheckoutSubmission.SAVED) {
+                                        checkoutDialogState = when (result) {
+                                            MyOrderCheckoutSubmission.PRICE_CHANGED -> MyOrderCheckoutDialogState.EcoBasketPriceChanged
+                                            MyOrderCheckoutSubmission.WINDOW_CLOSED -> MyOrderCheckoutDialogState.OrderWindowClosed
+                                            else -> MyOrderCheckoutDialogState.SubmitFailed
+                                        }
                                         return@launch
                                     }
 
@@ -915,6 +953,36 @@ internal fun MyOrderRoute(
                         onClick = { checkoutDialogState = null },
                     ),
                     onDismissRequest = { checkoutDialogState = null },
+                )
+            }
+
+            MyOrderCheckoutDialogState.EcoBasketPriceChanged -> {
+                ReguertaDialog(
+                    type = ReguertaDialogType.INFO,
+                    title = stringResource(R.string.my_order_eco_basket_price_changed_title),
+                    message = stringResource(R.string.my_order_eco_basket_price_changed_message),
+                    primaryAction = ReguertaDialogAction(
+                        label = stringResource(R.string.common_action_accept),
+                        onClick = {
+                            checkoutDialogState = null
+                            onRefresh()
+                            coroutineScope.launch {
+                                previousOrderState = loadMyOrderPreviousOrderState(currentMember, displayedOrderWeekKey)
+                            }
+                        },
+                    ),
+                )
+            }
+
+            MyOrderCheckoutDialogState.OrderWindowClosed -> {
+                ReguertaDialog(
+                    type = ReguertaDialogType.INFO,
+                    title = stringResource(R.string.my_order_window_closed_title),
+                    message = stringResource(R.string.my_order_window_closed_message),
+                    primaryAction = ReguertaDialogAction(
+                        label = stringResource(R.string.common_action_accept),
+                        onClick = { checkoutDialogState = null },
+                    ),
                 )
             }
 
@@ -1998,46 +2066,36 @@ private suspend fun loadMyOrderProducerStatuses(
     }.getOrDefault(unreadStatus)
 }
 
-private fun resolveMyOrderConsultaWindow(
+internal fun resolveMyOrderConsultaWindow(
     defaultDeliveryDayOfWeek: DeliveryWeekday?,
     deliveryCalendarOverrides: List<DeliveryCalendarOverride>,
-    shifts: List<ShiftAssignment>,
     now: Instant = Instant.now(),
-    zoneId: ZoneId = ZoneId.of("Europe/Madrid"),
 ): MyOrderConsultaWindow {
-    val today = now.atZone(zoneId).toLocalDate()
-    val currentWeekKey = today.toIsoWeekKey()
-    val weekStart = currentWeekKey.toIsoWeekStartDate() ?: today.with(DayOfWeek.MONDAY)
-    val effectiveDeliveryDate = resolveEffectiveDeliveryDate(
-        currentWeekKey = currentWeekKey,
-        defaultDeliveryDayOfWeek = defaultDeliveryDayOfWeek,
-        deliveryCalendarOverrides = deliveryCalendarOverrides,
-        shifts = shifts,
-        fallbackWeekStart = weekStart,
-        zoneId = zoneId,
-    )
-    val isConsultaPhase = !today.isBefore(weekStart) && !today.isAfter(effectiveDeliveryDate)
+    val currentWeekKey = now.atZone(DeliveryCalendarZoneId).toLocalDate().toIsoWeekKey()
+    val weekStart = checkNotNull(currentWeekKey.toIsoWeekStartDate())
+    val calendar = deliveryCalendarOverrides.firstOrNull { it.weekKey == currentWeekKey }
+        ?: checkNotNull(buildDeliveryCalendarOverride(
+            weekKey = currentWeekKey,
+            weekday = defaultDeliveryDayOfWeek ?: DeliveryWeekday.WEDNESDAY,
+            updatedByUserId = "",
+            updatedAtMillis = 0,
+        ))
     return MyOrderConsultaWindow(
-        isConsultaPhase = isConsultaPhase,
+        isConsultaPhase = now.toEpochMilli() < calendar.ordersBlockedDateMillis,
         previousWeekKey = weekStart.minusWeeks(1).toIsoWeekKey(),
+        isOrderWindowOpen = now.toEpochMilli() in calendar.ordersOpenAtMillis..calendar.ordersCloseAtMillis,
     )
 }
 
-private fun resolveEffectiveDeliveryDate(
-    currentWeekKey: String,
+private fun isCheckoutOpenForWeek(
+    weekKey: String,
     defaultDeliveryDayOfWeek: DeliveryWeekday?,
     deliveryCalendarOverrides: List<DeliveryCalendarOverride>,
-    shifts: List<ShiftAssignment>,
-    fallbackWeekStart: LocalDate,
-    zoneId: ZoneId,
-): LocalDate {
-    val override = deliveryCalendarOverrides.firstOrNull { it.weekKey == currentWeekKey }
-    if (override != null) {
-        return Instant.ofEpochMilli(override.deliveryDateMillis).atZone(zoneId).toLocalDate()
-    }
-    val weekStart = currentWeekKey.toIsoWeekStartDate() ?: fallbackWeekStart
-    return weekStart.plusDays((DayOfWeek.WEDNESDAY.value - DayOfWeek.MONDAY.value).toLong())
-}
+    nowMillis: Long,
+): Boolean = weekKey == nowMillis.toWeekKey(DeliveryCalendarZoneId) &&
+    resolveMyOrderConsultaWindow(
+        defaultDeliveryDayOfWeek, deliveryCalendarOverrides, Instant.ofEpochMilli(nowMillis),
+    ).isOrderWindowOpen
 
 private suspend fun fetchPreviousWeekOrderSnapshot(
     currentMember: Member?,
@@ -2170,6 +2228,7 @@ private fun Map<String, Any>.toMyOrderPreviousLine(): MyOrderPreviousOrderLine {
     return MyOrderPreviousOrderLine(
         vendorId = vendorId,
         companyName = companyName,
+        productId = (this["productId"] as? String)?.trim().orEmpty(),
         productName = productName,
         packagingLine = packagingLineFromOrderLinePayload(this),
         quantityLabel = quantityLabelFromOrderLinePayload(
@@ -2179,6 +2238,7 @@ private fun Map<String, Any>.toMyOrderPreviousLine(): MyOrderPreviousOrderLine {
             unitAbbreviation = (this["unitAbbreviation"] as? String)?.trim(),
         ),
         subtotal = subtotal,
+        savedPrice = savedOrderUnitPrice(),
         skipsEcoBasketPickup = skipsEcoBasketPickupAtOrder(),
     )
 }
@@ -2460,6 +2520,8 @@ internal fun resolveMyOrderCheckoutOrderId(
     }
 }
 
+internal enum class MyOrderCheckoutSubmission { SAVED, PRICE_CHANGED, WINDOW_CLOSED, FAILED }
+
 @VisibleForTesting
 internal suspend fun submitCheckoutOrderToFirestore(
     currentMember: Member?,
@@ -2469,147 +2531,203 @@ internal suspend fun submitCheckoutOrderToFirestore(
     selectedEcoBasketOptions: Map<String, String>,
     firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
     environment: ReguertaFirestoreEnvironment = ReguertaRuntimeEnvironment.currentFirestoreEnvironment(),
-    nowMillis: Long = System.currentTimeMillis(),
-): Boolean = withContext(Dispatchers.IO) {
-    runCatching {
-        val member = currentMember ?: return@runCatching false
-        val lineSnapshots = products
-            .asSequence()
-            .mapNotNull { product ->
-                val selectedUnits = selectedQuantities[product.id].orZero
-                if (selectedUnits <= 0) {
-                    return@mapNotNull null
-                }
-                val quantityAtOrder = product.selectedQuantity(selectedUnits)
-                val subtotal = quantityAtOrder * product.price
-                MyOrderCheckoutLineSnapshot(
-                    product = product,
-                    unitsSelected = selectedUnits,
-                    quantityAtOrder = quantityAtOrder,
-                    subtotal = subtotal,
-                    ecoBasketOption = ecoBasketOptionAtCheckout(product.isEcoBasket, selectedEcoBasketOptions[product.id]),
-                )
-            }
-            .toList()
-        if (lineSnapshots.isEmpty()) {
-            return@runCatching false
+    defaultDeliveryDayOfWeek: DeliveryWeekday? = null,
+    deliveryCalendarOverrides: List<DeliveryCalendarOverride> = emptyList(),
+    nowMillisProvider: () -> Long = System::currentTimeMillis,
+): MyOrderCheckoutSubmission = withContext(Dispatchers.IO) {
+    try {
+        val member = currentMember ?: return@withContext MyOrderCheckoutSubmission.FAILED
+        val lineSnapshots = products.mapNotNull { product ->
+            val units = selectedQuantities[product.id].orZero
+            if (units <= 0) return@mapNotNull null
+            val quantity = product.selectedQuantity(units)
+            MyOrderCheckoutLineSnapshot(
+                product = product,
+                unitsSelected = units,
+                quantityAtOrder = quantity,
+                subtotal = quantity * product.price,
+                ecoBasketOption = ecoBasketOptionAtCheckout(product.isEcoBasket, selectedEcoBasketOptions[product.id]),
+            )
         }
+        if (lineSnapshots.isEmpty()) return@withContext MyOrderCheckoutSubmission.FAILED
+
+        fun isStillOpen() = isCheckoutOpenForWeek(
+            weekKey, defaultDeliveryDayOfWeek, deliveryCalendarOverrides, nowMillisProvider(),
+        )
+        if (!isStillOpen()) return@withContext MyOrderCheckoutSubmission.WINDOW_CLOSED
 
         val path = ReguertaFirestorePath(environment = environment)
-        val writeTargets = listOf(
-            path.collectionPath(ReguertaFirestoreCollection.ORDERS) to
-                path.collectionPath(ReguertaFirestoreCollection.ORDER_LINES),
-        ).distinct()
+        val ordersPath = path.collectionPath(ReguertaFirestoreCollection.ORDERS)
+        val orderLinesPath = path.collectionPath(ReguertaFirestoreCollection.ORDER_LINES)
+        val productsPath = path.collectionPath(ReguertaFirestoreCollection.PRODUCTS)
         val deterministicOrderId = "${member.id}_$weekKey"
-        val nowTimestamp = Timestamp(Date(nowMillis))
-        val weekNumber = weekKey.substringAfter("-W", missingDelimiterValue = "")
-            .toIntOrNull()
-            ?: LocalDate.now(ZoneId.systemDefault()).get(WeekFields.ISO.weekOfWeekBasedYear())
+        val currentOrderDocuments = linkedMapOf<String, DocumentSnapshot>()
+        MyOrderOwnerFieldNames.forEach { ownerFieldName ->
+            Tasks.await(
+                firestore.collection(ordersPath)
+                    .whereEqualTo(ownerFieldName, member.id)
+                    .whereEqualTo("weekKey", weekKey)
+                    .get(Source.SERVER),
+            ).documents.forEach { document ->
+                currentOrderDocuments[document.id] = document
+            }
+        }
+        val effectiveOrderId = resolveMyOrderCheckoutOrderId(
+            deterministicOrderId = deterministicOrderId,
+            existingOrderIds = currentOrderDocuments.keys,
+        ) ?: return@withContext MyOrderCheckoutSubmission.FAILED
+        val currentOrder = currentOrderDocuments[effectiveOrderId]
+        val orderReference = currentOrder?.reference ?: firestore.document("$ordersPath/$effectiveOrderId")
+        val existingLineDocuments = linkedMapOf<String, DocumentSnapshot>()
+        MyOrderOwnerFieldNames.forEach { ownerFieldName ->
+            Tasks.await(
+                firestore.collection(orderLinesPath)
+                    .whereEqualTo("orderId", effectiveOrderId)
+                    .whereEqualTo(ownerFieldName, member.id)
+                    .get(Source.SERVER),
+            ).documents.forEach { document ->
+                existingLineDocuments[document.id] = document
+            }
+        }
+        if (!isStillOpen()) return@withContext MyOrderCheckoutSubmission.WINDOW_CLOSED
 
-        val total = lineSnapshots.sumOf { line -> line.subtotal }
-        val totalsByVendor = lineSnapshots
-            .groupBy { line -> line.product.vendorId }
-            .mapValues { (_, lines) -> lines.sumOf(MyOrderCheckoutLineSnapshot::subtotal) }
+        fun writeOrder(
+            previousOrder: DocumentSnapshot?,
+            previousLines: Collection<DocumentSnapshot>,
+            setDocument: (DocumentReference, Map<String, Any?>) -> Unit,
+            deleteDocument: (DocumentReference) -> Unit,
+        ) {
+            val nowTimestamp = Timestamp(Date(nowMillisProvider()))
+            val createdAtTimestamp = previousOrder?.getTimestamp("createdAt") ?: nowTimestamp
+            val deliveryDateTimestamp = previousOrder?.getTimestamp("deliveryDate") ?: nowTimestamp
+            val weekNumber = weekKey.substringAfter("-W").toInt()
+            val total = lineSnapshots.sumOf { it.subtotal }
+            val totalsByVendor = lineSnapshots.groupBy { it.product.vendorId }
+                .mapValues { (_, lines) -> lines.sumOf(MyOrderCheckoutLineSnapshot::subtotal) }
+            setDocument(
+                orderReference,
+                mapOf(
+                    "userId" to member.id,
+                    "consumerDisplayName" to member.displayName,
+                    "week" to weekNumber,
+                    "weekKey" to weekKey,
+                    "deliveryDate" to deliveryDateTimestamp,
+                    "consumerStatus" to "confirmado",
+                    "total" to total,
+                    "totalsByVendor" to totalsByVendor,
+                    "isAutoGenerated" to false,
+                    "createdAt" to createdAtTimestamp,
+                    "updatedAt" to nowTimestamp,
+                    "confirmedAt" to nowTimestamp,
+                ),
+            )
 
-        writeTargets.any { (ordersPath, orderLinesPath) ->
-            runCatching {
-                val currentOrderDocuments = linkedMapOf<String, com.google.firebase.firestore.DocumentSnapshot>()
-                MyOrderOwnerFieldNames.forEach { ownerFieldName ->
-                    Tasks.await(
-                        firestore.collection(ordersPath)
-                            .whereEqualTo(ownerFieldName, member.id)
-                            .whereEqualTo("weekKey", weekKey)
-                            .get(),
-                    ).documents.forEach { document ->
-                        currentOrderDocuments[document.id] = document
-                    }
-                }
-                val effectiveOrderId = resolveMyOrderCheckoutOrderId(
-                    deterministicOrderId = deterministicOrderId,
-                    existingOrderIds = currentOrderDocuments.keys,
-                ) ?: return@runCatching false
-                val currentOrder = currentOrderDocuments[effectiveOrderId]
-                val orderReference = currentOrder?.reference
-                    ?: firestore.document("$ordersPath/$effectiveOrderId")
-                val createdAtTimestamp = currentOrder?.getTimestamp("createdAt") ?: nowTimestamp
-                val deliveryDateTimestamp = currentOrder?.getTimestamp("deliveryDate") ?: nowTimestamp
-
-                val batch = firestore.batch()
-                batch.set(
-                    orderReference,
+            previousLines.forEach { lineDocument -> deleteDocument(lineDocument.reference) }
+            lineSnapshots.forEach { line ->
+                val documentId = "${effectiveOrderId}_${line.product.id}"
+                val orderLineReference = firestore.document("$orderLinesPath/$documentId")
+                setDocument(
+                    orderLineReference,
                     mapOf(
+                        "orderId" to effectiveOrderId,
                         "userId" to member.id,
+                        "productId" to line.product.id,
+                        "vendorId" to line.product.vendorId,
                         "consumerDisplayName" to member.displayName,
+                        "companyName" to line.product.companyName,
+                        "productName" to line.product.name,
+                        "productImageUrl" to line.product.productImageUrl,
+                        "quantity" to line.quantityAtOrder,
+                        "priceAtOrder" to line.product.price,
+                        "subtotal" to line.subtotal,
+                        "pricingModeAtOrder" to line.product.pricingMode.wireValue(),
+                        "unitName" to line.product.unitName,
+                        "unitAbbreviation" to line.product.unitAbbreviation,
+                        "unitPlural" to line.product.unitPlural,
+                        "unitQty" to line.product.unitQty,
+                        "packContainerName" to line.product.packContainerName,
+                        "packContainerAbbreviation" to line.product.packContainerAbbreviation,
+                        "packContainerPlural" to line.product.packContainerPlural,
+                        "packContainerQty" to line.product.packContainerQty,
+                        "ecoBasketOptionAtOrder" to line.ecoBasketOption,
                         "week" to weekNumber,
                         "weekKey" to weekKey,
-                        "deliveryDate" to deliveryDateTimestamp,
-                        "consumerStatus" to "confirmado",
-                        "total" to total,
-                        "totalsByVendor" to totalsByVendor,
-                        "isAutoGenerated" to false,
-                        "createdAt" to createdAtTimestamp,
+                        "createdAt" to nowTimestamp,
                         "updatedAt" to nowTimestamp,
-                        "confirmedAt" to nowTimestamp,
                     ),
-                    SetOptions.merge(),
                 )
-
-                val existingLineDocuments = linkedMapOf<String, com.google.firebase.firestore.DocumentSnapshot>()
-                MyOrderOwnerFieldNames.forEach { ownerFieldName ->
-                    Tasks.await(
-                        firestore.collection(orderLinesPath)
-                            .whereEqualTo("orderId", effectiveOrderId)
-                            .whereEqualTo(ownerFieldName, member.id)
-                            .get(),
-                    ).documents.forEach { document ->
-                        existingLineDocuments[document.id] = document
-                    }
-                }
-                existingLineDocuments.values.forEach { lineDocument ->
-                    batch.delete(lineDocument.reference)
-                }
-
-                lineSnapshots.forEach { line ->
-                    val documentId = "${effectiveOrderId}_${line.product.id}"
-                    val orderLineReference = firestore.document("$orderLinesPath/$documentId")
-                    batch.set(
-                        orderLineReference,
-                        mapOf(
-                            "orderId" to effectiveOrderId,
-                            "userId" to member.id,
-                            "productId" to line.product.id,
-                            "vendorId" to line.product.vendorId,
-                            "consumerDisplayName" to member.displayName,
-                            "companyName" to line.product.companyName,
-                            "productName" to line.product.name,
-                            "productImageUrl" to line.product.productImageUrl,
-                            "quantity" to line.quantityAtOrder,
-                            "priceAtOrder" to line.product.price,
-                            "subtotal" to line.subtotal,
-                            "pricingModeAtOrder" to line.product.pricingMode.wireValue(),
-                            "unitName" to line.product.unitName,
-                            "unitAbbreviation" to line.product.unitAbbreviation,
-                            "unitPlural" to line.product.unitPlural,
-                            "unitQty" to line.product.unitQty,
-                            "packContainerName" to line.product.packContainerName,
-                            "packContainerAbbreviation" to line.product.packContainerAbbreviation,
-                            "packContainerPlural" to line.product.packContainerPlural,
-                            "packContainerQty" to line.product.packContainerQty,
-                            "ecoBasketOptionAtOrder" to line.ecoBasketOption,
-                            "week" to weekNumber,
-                            "weekKey" to weekKey,
-                            "createdAt" to nowTimestamp,
-                            "updatedAt" to nowTimestamp,
-                        ),
-                        SetOptions.merge(),
-                    )
-                }
-
-                Tasks.await(batch.commit())
-                Tasks.await(orderReference.get(Source.SERVER)).exists()
-            }.getOrDefault(false)
+            }
         }
-    }.getOrDefault(false)
+
+        val basketLines = lineSnapshots.filter { it.product.isEcoBasket }
+        if (basketLines.isEmpty()) {
+            val batch = firestore.batch()
+            writeOrder(
+                currentOrder, existingLineDocuments.values,
+                { reference, fields -> batch.set(reference, fields, SetOptions.merge()) },
+                { reference -> batch.delete(reference) },
+            )
+            Tasks.await(batch.commit())
+        } else {
+            val scheduleReference = firestore.document(path.documentPath(ReguertaFirestoreCollection.ECO_BASKET_PRICING, "schedule"))
+            val result = Tasks.await(
+                firestore.runTransaction { transaction ->
+                    // Read only known owned orders and lines. Strict Rules may deny a get of a missing order.
+                    val confirmedOrder = currentOrder?.let { transaction.get(it.reference) }
+                    val confirmedLines = existingLineDocuments.values.map { transaction.get(it.reference) }
+                    val schedule = transaction.get(scheduleReference).ecoBasketPriceSchedule()
+                    if (!isStillOpen()) return@runTransaction MyOrderCheckoutSubmission.WINDOW_CLOSED
+                    if (confirmedOrder?.data != currentOrder?.data || confirmedLines.any { !it.exists() }) {
+                        return@runTransaction MyOrderCheckoutSubmission.FAILED
+                    }
+                    val paidPricesByProduct = confirmedLines.mapNotNull { document ->
+                        val productId = document.get("productId") as? String ?: return@mapNotNull null
+                        productId to document.data.orEmpty().savedOrderUnitPrice()
+                    }.groupBy({ it.first }, { it.second })
+                    if (basketLines.any { line ->
+                            val paidPrices = paidPricesByProduct[line.product.id].orEmpty()
+                            val legacyListingPrice = if (schedule == null && paidPrices.isEmpty()) {
+                                val listing = transaction.get(firestore.document("$productsPath/${line.product.id}"))
+                                listing.data?.let { fields ->
+                                    runCatching { decodeProductDocument(listing.id, fields) }.getOrNull()
+                                }?.takeIf { product ->
+                                    product.isEcoBasket && product.isVisibleInOrdering && product.vendorId == line.product.vendorId
+                                }?.price
+                            } else {
+                                null
+                            }
+                            !ecoBasketQuoteMatches(
+                                shownPrice = line.product.price,
+                                previousLinePrices = paidPrices,
+                                priceSchedule = schedule,
+                                weekKey = weekKey,
+                                legacyListingPrice = legacyListingPrice,
+                            )
+                        }
+                    ) {
+                        return@runTransaction MyOrderCheckoutSubmission.PRICE_CHANGED
+                    }
+                    if (!isStillOpen()) return@runTransaction MyOrderCheckoutSubmission.WINDOW_CLOSED
+                    writeOrder(
+                        confirmedOrder, confirmedLines,
+                        { reference, fields -> transaction.set(reference, fields, SetOptions.merge()) },
+                        { reference -> transaction.delete(reference) },
+                    )
+                    MyOrderCheckoutSubmission.SAVED
+                },
+            )
+            if (result != MyOrderCheckoutSubmission.SAVED) return@withContext result
+        }
+        if (Tasks.await(orderReference.get(Source.SERVER)).exists()) {
+            MyOrderCheckoutSubmission.SAVED
+        } else {
+            MyOrderCheckoutSubmission.FAILED
+        }
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (_: Exception) {
+        MyOrderCheckoutSubmission.FAILED
+    }
 }
 
 private fun ProductPricingMode.wireValue(): String =

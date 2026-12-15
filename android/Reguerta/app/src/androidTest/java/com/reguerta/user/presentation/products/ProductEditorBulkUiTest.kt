@@ -1,5 +1,16 @@
 package com.reguerta.user.presentation.products
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.performScrollTo
+import com.reguerta.user.presentation.formatting.toEuroCurrencyText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -19,6 +30,47 @@ import org.junit.runner.RunWith
 class ProductEditorBulkUiTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun selectingEcoBasketShowsOnlyTheReadOnlyAgreedPrice() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        var draft by mutableStateOf(
+            ProductDraft(
+                name = "Ecocesta de prueba",
+                price = "8",
+                packContainerName = "Caja",
+                unitName = "unidad",
+                unitPlural = "unidades",
+                unitQty = "1",
+            ),
+        )
+        var displayedPrice = ""
+        composeRule.setContent {
+            ReguertaTheme {
+                displayedPrice = 13.25.toEuroCurrencyText()
+                ProductEditorRoute(
+                    draft = draft,
+                    editingProductId = "product",
+                    canManageEcoBasket = true,
+                    canManageCommonPurchase = false,
+                    isSaving = false,
+                    isUploadingImage = false,
+                    onDraftChanged = { draft = it },
+                    onPickImage = {},
+                    onClearImage = {},
+                    onSave = {},
+                    agreedEcoBasketPrice = 13.25,
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Caja").performScrollTo().performClick()
+        composeRule.onNode(hasAnyAncestor(isPopup()) and hasText("Ecocesta")).performScrollTo().performClick()
+        composeRule.onNodeWithText(context.getString(R.string.products_field_price)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.products_eco_basket_price_label)).assertExists()
+        composeRule.onNodeWithText(displayedPrice).assert(!hasSetTextAction())
+        composeRule.onNodeWithText(context.getString(R.string.products_save_action)).assertIsEnabled()
+    }
 
     @Test
     fun bulkEditorShowsWeightLimitsWithoutEcoToggleOrQuantitySelectors() {

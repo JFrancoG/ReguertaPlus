@@ -20,16 +20,20 @@ import com.reguerta.user.domain.RepositoryErrorKind
 import com.reguerta.user.domain.RepositoryException
 import com.reguerta.user.domain.access.MemberRepository
 import com.reguerta.user.domain.access.canManageMembers
+import com.reguerta.user.domain.calendar.DeliveryCalendarZoneId
 import com.reguerta.user.domain.commitments.SeasonalCommitmentRepository
 import com.reguerta.user.domain.commitments.loadActiveCommitmentsForMember
 import com.reguerta.user.domain.freshness.CriticalDataRefreshPayload
+import com.reguerta.user.domain.products.EcoBasketPricingRepository
 import com.reguerta.user.domain.products.Product
 import com.reguerta.user.domain.products.ProductContainerOption
 import com.reguerta.user.domain.products.ProductPricingMode
 import com.reguerta.user.domain.products.ProductRepository
 import com.reguerta.user.domain.products.ProductStockMode
+import com.reguerta.user.domain.products.agreedLegacyEcoBasketPrice
 import com.reguerta.user.presentation.orders.currentIsoWeekProducerParity
 import com.reguerta.user.presentation.orders.matchesCurrentProducerWeek
+import com.reguerta.user.presentation.shifts.toWeekKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +54,7 @@ internal class SessionProductActions(
     private val imagePipelineManager: ImagePipelineManager,
     private val nowMillisProvider: () -> Long,
     private val emitMessage: (Int) -> Unit,
+    private val ecoBasketPricingRepository: EcoBasketPricingRepository? = null,
 ) {
     private var nextProductMutationToken = 0L
     private var activeProductMutation: ActiveProductMutation? = null
@@ -197,7 +202,8 @@ internal class SessionProductActions(
             }
             val membersById = refreshedMembers.associateBy { it.id }
             val refreshedCurrentMember = payloadSelectedMember ?: membersById[mode.member.id] ?: mode.member
-            val currentWeekParity = currentIsoWeekProducerParity(nowMillis = nowMillisProvider())
+            val nowMillis = nowMillisProvider()
+            val currentWeekParity = currentIsoWeekProducerParity(nowMillis = nowMillis)
             val seasonalCommitments = linkedMapOf<String, com.reguerta.user.domain.commitments.SeasonalCommitment>()
             if (prefetchedPayload != null) {
                 requireNotNull(prefetchedPayload.seasonalCommitments).forEach { commitment ->
@@ -211,7 +217,7 @@ internal class SessionProductActions(
                 }
             }
             val allProducts = prefetchedPayload?.products ?: productRepository.getAllProducts()
-            val visibleProducts = allProducts
+            val eligibleProducts = allProducts
                 .filter { product ->
                     product.isVisibleInOrdering &&
                         membersById[product.vendorId].isVisibleForOrdering() &&
@@ -224,6 +230,16 @@ internal class SessionProductActions(
                     compareBy<Product> { it.companyName.lowercase() }
                         .thenBy { it.name.lowercase() },
                 )
+            val schedule = if (eligibleProducts.any(Product::isEcoBasket)) ecoBasketPricingRepository?.getSchedule() else null
+            val visibleProducts = if (schedule == null) {
+                eligibleProducts
+            } else {
+                // Treat a missing quote as a failed refresh so a required basket is never dropped from checkout.
+                val agreedPrice = checkNotNull(schedule.priceFor(nowMillis.toWeekKey(DeliveryCalendarZoneId)))
+                eligibleProducts.map { product ->
+                    if (product.isEcoBasket) product.copy(price = agreedPrice) else product
+                }
+            }
             return updateMyOrderWithReceiptIfCurrent(
                 context = context,
                 refreshGeneration = refreshGeneration,
@@ -259,6 +275,23 @@ internal class SessionProductActions(
         }
     }
 
+    suspend fun loadEcoBasketPrice(): Double? {
+        val state = uiState.value
+        val mode = state.mode as? SessionMode.Authorized ?: return null
+        val context = ProductSessionContext.from(state, mode)
+        if (!mode.member.isSessionProducer || mode.member.producerParity == null) return null
+        return resolveEcoBasketPrice(nowMillisProvider()).takeIf { isCurrent(context) }
+    }
+
+    private suspend fun resolveEcoBasketPrice(nowMillis: Long): Double? {
+        val schedule = ecoBasketPricingRepository?.getSchedule()
+        return if (schedule != null) {
+            schedule.priceFor(nowMillis.toWeekKey(DeliveryCalendarZoneId))
+        } else {
+            agreedLegacyEcoBasketPrice(productRepository.getAllProducts())
+        }
+    }
+
     fun saveProduct(onSuccess: (String) -> Unit = {}) {
         val initialState = uiState.value
         val mode = initialState.mode as? SessionMode.Authorized ?: return
@@ -271,8 +304,10 @@ internal class SessionProductActions(
         val draft = uiState.value.productDraft.normalized()
         val nowMillis = nowMillisProvider()
         val existing = uiState.value.productsFeed.firstOrNull { it.id == uiState.value.editingProductId }
-        val price = draft.price.toPositiveDoubleOrNull()
+        val editablePrice = draft.price.toPositiveDoubleOrNull()
         val container = ProductContainerOption.matching(draft.packContainerName)
+        val isEcoBasket = mode.member.isSessionProducer && mode.member.producerParity != null &&
+            container == ProductContainerOption.ECO_BASKET
         val isBulk = container == ProductContainerOption.BULK
         val weightStep = if (isBulk) draft.weightStep.toPositiveDoubleOrNull() else null
         val minWeight = if (isBulk) draft.minWeight.toPositiveDoubleOrNull() else null
@@ -284,7 +319,9 @@ internal class SessionProductActions(
         } else {
             null
         }
-        if (draft.name.isBlank() || price == null || unitQty == null || (!isBulk && (draft.unitName.isBlank() || draft.unitPlural.isBlank()))) {
+        if (draft.name.isBlank() || (!isEcoBasket && editablePrice == null) || unitQty == null ||
+            (!isBulk && (draft.unitName.isBlank() || draft.unitPlural.isBlank()))
+        ) {
             emitMessage(R.string.feedback_product_required_fields)
             return
         }
@@ -324,27 +361,13 @@ internal class SessionProductActions(
         val mutationToken = beginProductMutation(context) ?: return
         scope.launch {
             try {
-                val canManageEcoBasket = mode.member.isSessionProducer && mode.member.producerParity != null
                 val canManageCommonPurchase = mode.member.isCommonPurchaseManager && !mode.member.isSessionProducer
-                if (canManageEcoBasket && draft.isEcoBasket) {
-                    val activeEcoBasketPrice = try {
-                        productRepository.getAllProducts().firstOrNull { product ->
-                            product.isEcoBasket && !product.archived && product.id != existing?.id
-                        }?.price
-                    } catch (cancellation: CancellationException) {
-                        throw cancellation
-                    } catch (_: Exception) {
-                        if (isCurrentEditor(context, editorProductId, editorPendingProductId, editorRevision)) {
-                            emitMessage(R.string.feedback_unable_load_data)
-                        }
-                        return@launch
+                val price = if (isEcoBasket) resolveEcoBasketPrice(nowMillisProvider()) else editablePrice
+                if (price == null) {
+                    if (isCurrentEditor(context, editorProductId, editorPendingProductId, editorRevision)) {
+                        emitMessage(R.string.feedback_product_eco_basket_price_mismatch)
                     }
-                    if (activeEcoBasketPrice != null && activeEcoBasketPrice != price) {
-                        if (isCurrentEditor(context, editorProductId, editorPendingProductId, editorRevision)) {
-                            emitMessage(R.string.feedback_product_eco_basket_price_mismatch)
-                        }
-                        return@launch
-                    }
+                    return@launch
                 }
                 if (!isCurrentEditor(context, editorProductId, editorPendingProductId, editorRevision)) return@launch
                 val saved = productRepository.upsertProduct(
@@ -368,7 +391,7 @@ internal class SessionProductActions(
                         isAvailable = draft.isAvailable,
                         stockMode = draft.stockMode,
                         stockQty = stockQty,
-                        isEcoBasket = canManageEcoBasket && container == ProductContainerOption.ECO_BASKET,
+                        isEcoBasket = isEcoBasket,
                         isCommonPurchase = if (canManageCommonPurchase) draft.isCommonPurchase else false,
                         commonPurchaseType = if (canManageCommonPurchase && draft.isCommonPurchase) draft.commonPurchaseType else null,
                         archived = existing?.archived ?: false,

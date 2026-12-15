@@ -236,8 +236,8 @@ service cloud.firestore {
           get(/databases/$(database)/documents/develop/plus-collections/users/$(memberId)).data.roles.hasAny(["admin"])));
     }
 
-    match /develop/plus-collections/authLinks/{uid} {
-      allow get: if isSignedIn() && request.auth.uid == uid;
+    match /{env}/plus-collections/authLinks/{uid} {
+      allow get: if isSupportedEnv(env) && isSignedIn() && request.auth.uid == uid;
     }
 
     match /develop/plus-collections/config/{configId} {
@@ -297,7 +297,7 @@ service cloud.firestore {
       return env == "develop" ?
         ["isActive", "roles", "isCommonPurchaseManager", "authUid", "isAdmin", "isProducer",
           "normalizedEmail", "emailNormalized", "email"] :
-        ["isActive", "roles", "isCommonPurchaseManager"];
+        ["isActive", "roles", "isCommonPurchaseManager", "authUid"];
     }
 
     match /{env}/plus-collections/users/{userId} {
@@ -323,17 +323,49 @@ service cloud.firestore {
       }
     }
 
-    match /{env}/{dataset}/{collectionId}/{document=**} {
-      allow read, write: if isSignedIn() &&
+    match /{env}/plus-collections/ecocestaPricing/schedule {
+      allow get: if isSupportedEnv(env) && isSignedIn();
+    }
+
+    function orderWindowDefaults(config) {
+      let nested = config.get("otherConfig", {});
+      let legacy = nested is map ? nested : {};
+      return [config.get("deliveryDayOfWeek", null), config.get("deliveryDateOfWeek", null),
+        legacy.get("deliveryDayOfWeek", null), legacy.get("deliveryDateOfWeek", null)];
+    }
+
+    // Keep the cutoff used by price scheduling under backend control.
+    match /production/plus-collections/config/{configId} {
+      allow create: if isSignedIn() && (configId != "global" ||
+        orderWindowDefaults(request.resource.data) == orderWindowDefaults({}));
+      allow update: if isSignedIn() && (configId != "global" ||
+        orderWindowDefaults(request.resource.data) == orderWindowDefaults(resource.data));
+      allow delete: if isSignedIn() && (configId != "global" ||
+        orderWindowDefaults(resource.data) == orderWindowDefaults({}));
+
+      match /{subcollection}/{document=**} {
+        allow write: if isSignedIn();
+      }
+    }
+
+    function hasCompatibilityAccess(env, dataset, collectionId) {
+      return isSignedIn() &&
         isSupportedEnv(env) &&
         isSupportedDataset(dataset) &&
-        (env != "develop" || !(collectionId in ["authLinks", "config", "notificationEvents"])) &&
+        !(collectionId in ["authLinks", "ecocestaPricing"]) &&
+        (env != "develop" || !(collectionId in ["config", "notificationEvents"])) &&
         collectionId != "users" &&
         collectionId != "orders" &&
         collectionId != "deliveryCalendar" &&
         collectionId != "shifts" &&
         collectionId != "shiftSwapRequests" &&
         !isPrivateShiftPlanningCollection(collectionId);
+    }
+
+    match /{env}/{dataset}/{collectionId}/{document=**} {
+      allow read: if hasCompatibilityAccess(env, dataset, collectionId);
+      allow write: if hasCompatibilityAccess(env, dataset, collectionId) &&
+        collectionId != "config";
     }
   }
 }

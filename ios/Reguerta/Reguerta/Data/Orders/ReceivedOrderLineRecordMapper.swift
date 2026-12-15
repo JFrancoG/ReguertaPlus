@@ -114,7 +114,7 @@ private func receivedOrderString(from value: Any?) -> String? {
     return trimmed.isEmpty ? nil : trimmed
 }
 
-private func receivedOrderDouble(from value: Any?) -> Double? {
+func receivedOrderDouble(from value: Any?) -> Double? {
     if let number = value as? NSNumber {
         guard CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
         let parsed = number.doubleValue

@@ -62,7 +62,14 @@ extension ProductsRouteViewModel {
         adjustFiniteStock(by: -1)
     }
 
+    var selectedContainerOption: ProductContainerOption? {
+        ProductContainerOption.matching(name: draft.packContainerName)
+    }
+
     func selectContainer(_ option: ProductContainerOption?) {
+        if option != selectedContainerOption {
+            invalidateEditorEcocestaPrice()
+        }
         updateDraft { draft in
             let wasBulk = ProductContainerOption.matching(name: draft.packContainerName) == .bulk
             draft.packContainerName = option?.singular ?? ""

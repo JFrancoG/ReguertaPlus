@@ -53,6 +53,7 @@ import com.reguerta.user.domain.products.CommonPurchaseType
 import com.reguerta.user.domain.products.ProductContainerOption
 import com.reguerta.user.domain.products.ProductMeasureOption
 import com.reguerta.user.domain.products.ProductStockMode
+import com.reguerta.user.presentation.formatting.toEuroCurrencyText
 import com.reguerta.user.presentation.root.ProductDraft
 import com.reguerta.user.presentation.root.ReguertaImagePickerField
 import com.reguerta.user.ui.components.auth.ReguertaButton
@@ -144,8 +145,13 @@ internal fun ProductEditorRoute(
     onPickImage: (Uri) -> Unit,
     onClearImage: () -> Unit,
     onSave: () -> Unit,
+    agreedEcoBasketPrice: Double? = null,
+    isLoadingEcoBasketPrice: Boolean = false,
+    onRetryEcoBasketPrice: () -> Unit = {},
 ) {
     val focusManager = LocalFocusManager.current
+    val isEcoBasketSelected = canManageEcoBasket &&
+        ProductContainerOption.matching(draft.packContainerName) == ProductContainerOption.ECO_BASKET
     var commonPurchaseExpanded by rememberSaveable { mutableStateOf(false) }
 
     Column(
@@ -179,7 +185,11 @@ internal fun ProductEditorRoute(
         ProductEditorSalesFields(
             draft = draft,
             canSelectEcoBasket = canManageEcoBasket,
+            isEcoBasketSelected = isEcoBasketSelected,
             onDraftChanged = onDraftChanged,
+            agreedEcoBasketPrice = agreedEcoBasketPrice,
+            isLoadingEcoBasketPrice = isLoadingEcoBasketPrice,
+            onRetryEcoBasketPrice = onRetryEcoBasketPrice,
         )
 
         if (canManageCommonPurchase) {
@@ -258,7 +268,7 @@ internal fun ProductEditorRoute(
             ),
             variant = ReguertaButtonVariant.PRIMARY,
             loading = isSaving,
-            enabled = !isSaving && !isUploadingImage,
+            enabled = !isSaving && !isUploadingImage && (!isEcoBasketSelected || agreedEcoBasketPrice != null),
             onClick = {
                 focusManager.clearFocus(force = true)
                 onSave()
@@ -444,7 +454,11 @@ private fun ProductStockStepButton(
 private fun ProductEditorSalesFields(
     draft: ProductDraft,
     canSelectEcoBasket: Boolean,
+    isEcoBasketSelected: Boolean,
     onDraftChanged: (ProductDraft) -> Unit,
+    agreedEcoBasketPrice: Double?,
+    isLoadingEcoBasketPrice: Boolean,
+    onRetryEcoBasketPrice: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (draft.isBulkProduct) {
@@ -505,12 +519,45 @@ private fun ProductEditorSalesFields(
                 },
             )
         }
-        ReguertaInputField(
-            label = stringResource(R.string.products_field_price),
-            value = draft.price,
-            onValueChange = { onDraftChanged(draft.copy(price = it)) },
-            keyboardType = KeyboardType.Decimal,
-            showClearAction = true,
+        if (isEcoBasketSelected) {
+            EcoBasketProductPrice(agreedEcoBasketPrice, isLoadingEcoBasketPrice, onRetryEcoBasketPrice)
+        } else {
+            ReguertaInputField(
+                label = stringResource(R.string.products_field_price),
+                value = draft.price,
+                onValueChange = { onDraftChanged(draft.copy(price = it)) },
+                keyboardType = KeyboardType.Decimal,
+                showClearAction = true,
+            )
+        }
+    }
+}
+
+@Composable
+private fun EcoBasketProductPrice(agreedPrice: Double?, isLoading: Boolean, onRetry: () -> Unit) {
+    val value = when {
+        agreedPrice != null -> agreedPrice.toEuroCurrencyText()
+        isLoading -> stringResource(R.string.products_eco_basket_price_loading)
+        else -> stringResource(R.string.products_eco_basket_price_unavailable)
+    }
+    ReguertaInputField(
+        label = stringResource(R.string.products_eco_basket_price_label),
+        value = value,
+        onValueChange = {},
+        readOnly = true,
+        uppercaseLabel = false,
+        helperMessage = if (agreedPrice == null && !isLoading) {
+            stringResource(R.string.products_eco_basket_price_admin_help)
+        } else {
+            null
+        },
+    )
+    if (agreedPrice == null && !isLoading) {
+        ReguertaButton(
+            label = stringResource(R.string.products_retry),
+            variant = ReguertaButtonVariant.SECONDARY,
+            fullWidth = false,
+            onClick = onRetry,
         )
     }
 }

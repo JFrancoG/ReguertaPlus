@@ -7,7 +7,7 @@ struct Product: Identifiable, Equatable {
     let name: String
     let description: String
     let productImageUrl: String?
-    let price: Double
+    private(set) var price: Double
     let pricingMode: ProductPricingMode
     let unitName: String
     let unitAbbreviation: String?
@@ -36,6 +36,13 @@ struct Product: Identifiable, Equatable {
 }
 
 extension Product {
+    func withEcocestaPrice(_ price: Double) -> Product {
+        guard isEcoBasket else { return self }
+        var product = self
+        product.price = price
+        return product
+    }
+
     var effectiveWeightStep: Double {
         if let weightStep, weightStep.isFinite, weightStep > 0 { return weightStep }
         return unitQty.isFinite && unitQty > 0 ? unitQty : 1

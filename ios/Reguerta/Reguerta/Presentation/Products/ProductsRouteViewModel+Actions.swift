@@ -50,7 +50,9 @@ extension ProductsRouteViewModel {
             }
             return
         }
-        guard isCurrentCatalogRefresh(context, generation: refreshGeneration) else { return }
+        let price = await loadCatalogEcocestaPrice(products, environment: session.environment)
+        guard !Task.isCancelled, isCurrentCatalogRefresh(context, generation: refreshGeneration) else { return }
+        catalogEcocestaPrice = price
         catalogProducts = products
     }
 
@@ -59,6 +61,7 @@ extension ProductsRouteViewModel {
             showUnableSaveFeedback()
             return
         }
+        invalidateEditorEcocestaPrice()
         cancelProductImageUpload()
         draft = ProductDraft()
         editingProductId = ""
@@ -72,8 +75,12 @@ extension ProductsRouteViewModel {
             return
         }
         guard let product = catalogProducts.first(where: { $0.id == productId }) else { return }
+        invalidateEditorEcocestaPrice()
         cancelProductImageUpload()
         draft = product.toDraft()
+        if product.isEcoBasket, selectedContainerOption == nil {
+            selectContainer(.ecoBasket)
+        }
         editingProductId = product.id
         pendingNewProductId = nil
         isUploadingImage = false
@@ -88,6 +95,7 @@ extension ProductsRouteViewModel {
     }
 
     func clearEditor() {
+        invalidateEditorEcocestaPrice()
         cancelProductImageUpload()
         draft = ProductDraft()
         editingProductId = nil
@@ -302,8 +310,16 @@ private extension ProductsRouteViewModel {
         }
         guard activeSaveOperationId == nil, !isSaving, !isUploadingImage else { return nil }
         let existing = catalogProducts.first { $0.id == editingProductId }
+        var saveDraft = draft
+        if selectedContainerOption == .ecoBasket {
+            guard canManageEcoBasket, let cents = editorEcocestaPrice.cents else {
+                showUnableSaveFeedback()
+                return nil
+            }
+            saveDraft.price = (Double(cents) / 100).productUIDecimal
+        }
         guard let input = resolveProductSaveInput(
-            draft: draft,
+            draft: saveDraft,
             existing: existing,
             nowMillis: nowMillisProvider()
         ) else {
@@ -322,19 +338,16 @@ private extension ProductsRouteViewModel {
     }
 
     func validateSaveRequest(_ request: ProductSaveRequest) async -> Bool {
+        guard ProductContainerOption.matching(name: request.input.draft.packContainerName) == .ecoBasket else {
+            return true
+        }
         do {
-            let canSave = try await canSaveEcoBasketProduct(
-                sessionMember: request.context.session.member,
-                draft: request.input.draft,
-                price: request.input.price,
-                existingProduct: request.input.existing,
-                environment: request.context.session.environment
-            )
+            let cents = try await loadEditorEcocestaPrice(context: request.context, nowMillis: nowMillisProvider())
             try Task.checkCancellation()
-            guard canSave else {
-                if isCurrentEditor(request) {
-                    showUnableSaveFeedback()
-                }
+            guard isCurrentEditor(request) else { return false }
+            guard let cents, Double(cents) / 100 == request.input.price else {
+                editorEcocestaPrice = cents.map(EditorEcocestaPrice.available) ?? .unavailable
+                showUnableSaveFeedback()
                 return false
             }
             return true
@@ -342,6 +355,7 @@ private extension ProductsRouteViewModel {
             return false
         } catch {
             if isCurrentEditor(request) {
+                editorEcocestaPrice = .loadFailed
                 showUnableLoadFeedback()
             }
             return false
@@ -465,18 +479,4 @@ private extension ProductsRouteViewModel {
         return productId
     }
 
-    func canSaveEcoBasketProduct(
-        sessionMember: Member,
-        draft: ProductDraft,
-        price: Double,
-        existingProduct: Product?,
-        environment: SessionEnvironment
-    ) async throws -> Bool {
-        guard sessionMember.isProducer, draft.isEcoBasket else { return true }
-        let allProducts = try await productRepository.allProducts(environment: environment)
-        let activeEcoBasketPrice = allProducts
-            .first(where: { $0.isEcoBasket && !$0.archived && $0.id != existingProduct?.id })?
-            .price
-        return activeEcoBasketPrice == nil || activeEcoBasketPrice == price
-    }
 }

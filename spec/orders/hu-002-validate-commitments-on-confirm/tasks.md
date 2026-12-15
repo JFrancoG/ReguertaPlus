@@ -25,6 +25,7 @@
 - [x] Execute required integration tests.
 - [x] Perform full manual acceptance validation.
 - [x] Verify the saved Ecocesta pickup choice and paid amounts. [Pickup review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#paid-ecocesta-pickup-choice).
+- [x] Validate the shared price, administrative scheduling and saved order snapshots. [Price review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#agreed-ecocesta-price).
 
 ## 6. Documentation
 - [x] Update technical notes in the linked issue.

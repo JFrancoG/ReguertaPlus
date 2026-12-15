@@ -156,7 +156,7 @@ class FirestoreSecurityBoundarySourceTest {
             .substringBefore("private fun ProductPricingMode.wireValue()")
         val producerStatusLookup = route
             .substringAfter("private suspend fun loadMyOrderProducerStatuses(")
-            .substringBefore("private fun resolveMyOrderConsultaWindow(")
+            .substringBefore("internal fun resolveMyOrderConsultaWindow(")
         val globalOrdersByWeek = Regex("collection\\(ordersPath\\)\\s*\\.whereEqualTo\\(\"weekKey\"")
         val globalLinesByWeek = Regex("collection\\(orderLinesPath\\)\\s*\\.whereEqualTo\\(\"weekKey\"")
 

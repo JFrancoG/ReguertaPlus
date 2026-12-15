@@ -33,6 +33,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.reguerta.user.R
 import com.reguerta.user.domain.access.Member
+import com.reguerta.user.domain.products.EcoBasketPricingWeek
 import com.reguerta.user.domain.access.isProducer
 import com.reguerta.user.domain.calendar.DeliveryCalendarOverride
 import com.reguerta.user.domain.calendar.DeliveryWeekday
@@ -52,7 +53,7 @@ import com.reguerta.user.ui.theme.AppAppearance
 import java.util.Locale
 
 @Composable
-fun SettingsRoute(
+internal fun SettingsRoute(
     appAppearance: AppAppearance,
     currentMember: Member?,
     authenticatedMember: Member?,
@@ -79,8 +80,12 @@ fun SettingsRoute(
     onSaveDeliveryCalendarOverride: (String, DeliveryWeekday, String, onSuccess: () -> Unit) -> Unit,
     onSubmitShiftPlanningRequest: (Int, Int, onSuccess: () -> Unit) -> Unit,
     onStageShiftPlanningPreview: (onSuccess: () -> Unit) -> Unit,
+    sessionEpoch: Long = 0L,
+    onLoadEcoBasketPricingWeeks: (suspend () -> List<EcoBasketPricingWeek>)? = null,
+    onScheduleEcoBasketPrice: (suspend (String, Long) -> List<EcoBasketPricingWeek>)? = null,
 ) {
     var isImpersonationExpanded by rememberSaveable { mutableStateOf(false) }
+    var isEcoBasketPriceSheetVisible by rememberSaveable(currentMember?.id, sessionEpoch) { mutableStateOf(false) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -108,6 +113,21 @@ fun SettingsRoute(
         if (currentMember?.isAdmin == true) {
             HorizontalDivider()
             SettingsSectionTitle(stringResource(R.string.settings_scope_admin))
+            if (
+                authenticatedMember?.id == currentMember.id && authenticatedMember.isActive && authenticatedMember.isAdmin &&
+                onLoadEcoBasketPricingWeeks != null && onScheduleEcoBasketPrice != null
+            ) {
+                androidx.compose.runtime.key(sessionEpoch) {
+                    AdminEcoBasketPriceSection(
+                        isSheetVisible = isEcoBasketPriceSheetVisible,
+                        onOpenSheet = { isEcoBasketPriceSheetVisible = true },
+                        onDismissSheet = { isEcoBasketPriceSheetVisible = false },
+                        onLoadWeeks = onLoadEcoBasketPricingWeeks,
+                        onSchedule = onScheduleEcoBasketPrice,
+                    )
+                }
+                HorizontalDivider()
+            }
             AdminDeliveryCalendarSection(
                 currentMember = currentMember,
                 shifts = shifts,

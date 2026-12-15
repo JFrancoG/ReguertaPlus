@@ -47,6 +47,8 @@ const genericPaths = [
   ...plusPaths.map((tail) => `plus-collections/${tail}`),
   ...legacyCollections.map((name) => `collections/${name}/legacy`),
 ];
+const productionCompatibilityPaths = genericPaths.filter((relative) =>
+  !relative.startsWith("plus-collections/deliveryCalendar/"));
 const published = {type: "delivery", date: "2027-01-13", assignedUserIds: ["member-a", "member-b"], deliveryHelperUserId: "member-c"};
 const rotationState = {writeEpoch: 7, activeRevision: "synthetic-before-controls", maintenanceStatus: "open"};
 const vendorStatuses = {producerA: "unread", producerB: "unread", inactive: "unread"};
@@ -138,7 +140,7 @@ test("the candidate denies create, update and delete throughout develop without 
 test("production generic create, update, delete and read outcomes remain identical to the baseline", async () => {
   for (const environment of [baselineEnv, candidateEnv]) {
     const db = authenticated(environment);
-    for (const relative of genericPaths) {
+    for (const relative of productionCompatibilityPaths) {
       const existing = target(db, "production", relative), created = target(db, "production", `${relative}-new`);
       await assertSucceeds(setDoc(created, published));
       await assertSucceeds(updateDoc(existing, {controlProbe: "production-still-admitted"}));
@@ -146,8 +148,25 @@ test("production generic create, update, delete and read outcomes remain identic
       await assertSucceeds(deleteDoc(created));
     }
   }
-  assert.deepEqual(await privilegedRead(candidateEnv, genericPaths.map((p) => `production/${p}`)),
-    await privilegedRead(baselineEnv, genericPaths.map((p) => `production/${p}`)));
+  assert.deepEqual(await privilegedRead(candidateEnv, productionCompatibilityPaths.map((p) => `production/${p}`)),
+    await privilegedRead(baselineEnv, productionCompatibilityPaths.map((p) => `production/${p}`)));
+});
+
+test("the production calendar and Ecocesta price authorities stay backend-owned", async () => {
+  const db = authenticated(candidateEnv);
+  const calendar = target(db, "production", "plus-collections/deliveryCalendar/2027-W02");
+  const config = target(db, "production", "plus-collections/config/global");
+  const price = target(db, "production", "plus-collections/ecocestaPricing/schedule");
+  const admin = target(db, "production", "plus-collections/users/administrator");
+  const link = target(db, "production", "plus-collections/authLinks/member-uid");
+  await assertSucceeds(getDoc(calendar));
+  await assertFails(updateDoc(calendar, {ordersOpenAt: new Date()}));
+  await assertFails(deleteDoc(calendar));
+  await assertSucceeds(updateDoc(config, {cacheExpirationMinutes: 10}));
+  await assertFails(updateDoc(config, {"otherConfig.deliveryDateOfWeek": "FRI"}));
+  await assertFails(setDoc(price, {schemaVersion: 1, changes: {}}));
+  await assertFails(updateDoc(admin, {authUid: "member-uid"}));
+  await assertFails(setDoc(link, {memberId: "administrator"}));
 });
 
 test("authenticated reads and queries remain open, while anonymous access retains the public-config exception only", async () => {

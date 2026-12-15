@@ -211,6 +211,10 @@ extension MyOrderRouteView {
                 title: l10n(AccessL10nKey.myOrderCheckoutEcoPriceTitle),
                 message: l10n(AccessL10nKey.myOrderCheckoutEcoPriceMessage)
             )
+        case .ecocestaPriceChanged:
+            ecocestaPriceChangedDialog(onDismiss: viewModel.dismissCheckoutAlert)
+        case .orderWindowClosed:
+            orderWindowClosedDialog(onDismiss: viewModel.dismissCheckoutAlert)
         case .submitFailed:
             checkoutErrorDialog(
                 title: l10n(AccessL10nKey.myOrderCheckoutSubmitErrorTitle),
@@ -292,4 +296,26 @@ extension MyOrderRouteView {
         .accessibilityIdentifier("myOrder.ecoBasket.noPickup.\(product.id)")
     }
 
+}
+
+@MainActor
+func orderWindowClosedDialog(onDismiss: @escaping () -> Void) -> some View {
+    reguertaDialog(
+        type: .info,
+        title: l10n("my_order.checkout.order_window_closed"),
+        message: l10n("my_order.checkout.order_window_closed_message"),
+        primaryAction: ReguertaDialogAction(title: l10n(AccessL10nKey.commonAccept), action: onDismiss),
+        onDismiss: onDismiss
+    )
+}
+
+@MainActor
+func ecocestaPriceChangedDialog(onDismiss: @escaping () -> Void) -> some View {
+    reguertaDialog(
+        type: .info,
+        title: l10n("my_order.checkout.ecocesta_price_changed"),
+        message: l10n("my_order.checkout.ecocesta_price_changed_message"),
+        primaryAction: ReguertaDialogAction(title: l10n(AccessL10nKey.commonAccept), action: onDismiss),
+        onDismiss: onDismiss
+    )
 }

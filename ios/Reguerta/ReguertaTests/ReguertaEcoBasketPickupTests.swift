@@ -100,8 +100,9 @@ struct ReguertaEcoBasketPickupTests {
     @MainActor @Test func confirmedChoiceStaysVisibleWhileEditingUntilSavedAgain() async throws {
         let basket = ecoBasketProduct(id: "basket", vendorId: "producer_even", price: 13)
         let repository = InMemoryOrdersRepository()
-        let viewModel = makeMyOrderViewModel(repository: repository)
-        await viewModel.appear(context: myOrderContext(products: [basket]))
+        let nowMillis = testMillis(year: 2026, month: 5, day: 15)
+        let viewModel = makeMyOrderViewModel(repository: repository, nowMillis: nowMillis)
+        await viewModel.appear(context: myOrderContext(products: [basket], nowMillis: nowMillis))
         viewModel.increase(basket)
         viewModel.selectEcoBasketOption(productId: basket.id, option: ecoBasketOptionNoPickup)
         await viewModel.validateCheckout()

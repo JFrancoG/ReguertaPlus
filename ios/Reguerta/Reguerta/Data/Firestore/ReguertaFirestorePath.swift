@@ -12,6 +12,7 @@ enum ReguertaFirestoreCollection: String, Sendable {
     case seasonalCommitments
     case config
     case deliveryCalendar
+    case ecocestaPricing
     case sharedProfiles
     case shifts
     case shiftPlanningRequests

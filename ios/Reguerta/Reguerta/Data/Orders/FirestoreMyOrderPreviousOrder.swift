@@ -187,6 +187,24 @@ func buildMyOrderPreviousGroups(from lines: [MyOrderPreviousOrderLine]) -> [MyOr
     }
 }
 
+/// Uses the charged amount before the catalog price projected by legacy imports.
+func myOrderSavedEcocestaPrice(from data: [String: Any]) -> Double? {
+    let unitPrice: Double?
+    if data["subtotal"] != nil {
+        guard let subtotal = receivedOrderDouble(from: data["subtotal"]), subtotal > 0,
+              let quantity = receivedOrderDouble(from: data["quantity"]), quantity > 0 else { return nil }
+        unitPrice = subtotal / quantity
+    } else {
+        unitPrice = receivedOrderDouble(from: data["priceAtOrder"])
+    }
+    guard let unitPrice, unitPrice > 0, unitPrice.isFinite else { return nil }
+    let scaled = unitPrice * 100
+    let rounded = scaled.rounded()
+    guard abs(scaled - rounded) < 0.000_1, let cents = Int(exactly: rounded),
+          EcocestaPriceSchedule.validPriceCents.contains(cents) else { return nil }
+    return Double(cents) / 100
+}
+
 func myOrderPreviousLine(from data: [String: Any]) -> MyOrderPreviousOrderLine {
     let vendorId = ((data["vendorId"] as? String)?
         .trimmingCharacters(in: .whitespacesAndNewlines))
@@ -197,9 +215,9 @@ func myOrderPreviousLine(from data: [String: Any]) -> MyOrderPreviousOrderLine {
     let productName = ((data["productName"] as? String)?
         .trimmingCharacters(in: .whitespacesAndNewlines))
         .flatMap { $0.isEmpty ? nil : $0 } ?? "Producto"
-    let quantity = (data["quantity"] as? NSNumber)?.doubleValue ?? 0
-    let subtotal = (data["subtotal"] as? NSNumber)?.doubleValue
-        ?? quantity * ((data["priceAtOrder"] as? NSNumber)?.doubleValue ?? 0)
+    let quantity = receivedOrderDouble(from: data["quantity"]) ?? 0
+    let subtotal = receivedOrderDouble(from: data["subtotal"])
+        ?? quantity * (receivedOrderDouble(from: data["priceAtOrder"]) ?? 0)
     let unitName = ((data["unitName"] as? String)?
         .trimmingCharacters(in: .whitespacesAndNewlines))
         .flatMap { $0.isEmpty ? nil : $0 } ?? "ud."
@@ -218,6 +236,8 @@ func myOrderPreviousLine(from data: [String: Any]) -> MyOrderPreviousOrderLine {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         ),
         subtotal: subtotal,
+        productID: data["productId"] as? String,
+        priceAtOrder: myOrderSavedEcocestaPrice(from: data),
         skipsEcoBasketPickup: orderLineSkipsEcoBasketPickup(from: data)
     )
 }

@@ -16,6 +16,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,8 +32,10 @@ import com.reguerta.user.R
 import com.reguerta.user.domain.access.Member
 import com.reguerta.user.domain.access.isProducer
 import com.reguerta.user.domain.products.Product
+import com.reguerta.user.domain.products.ProductContainerOption
 import com.reguerta.user.presentation.root.ProductDraft
 import com.reguerta.user.ui.components.auth.ReguertaFloatingActionButton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 
 @Composable
@@ -52,6 +56,8 @@ fun ProductsRoute(
     onCancelEditor: () -> Unit,
     onSaveProduct: (onSuccess: (String) -> Unit) -> Unit,
     onArchiveProduct: (String, onSuccess: () -> Unit) -> Unit,
+    sessionEpoch: Long = 0L,
+    onLoadEcoBasketPrice: (suspend () -> Double?)? = null,
 ) {
     val activeProducts = remember(products) { products.filterNot { it.archived } }
     val archivedProducts = remember(products) { products.filter { it.archived } }
@@ -60,6 +66,29 @@ fun ProductsRoute(
     val canManageCommonPurchase = currentMember?.let { member ->
         member.isCommonPurchaseManager && !member.isProducer
     } == true
+    val memberId = currentMember?.id
+    val needsEcoBasketPrice = canManageEcoBasket && if (isEditing) {
+        ProductContainerOption.matching(draft.packContainerName) == ProductContainerOption.ECO_BASKET
+    } else {
+        activeProducts.any(Product::isEcoBasket)
+    }
+    var agreedEcoBasketPrice by remember(memberId, sessionEpoch, editingProductId) { mutableStateOf<Double?>(null) }
+    var isLoadingEcoBasketPrice by remember(memberId, sessionEpoch, editingProductId) { mutableStateOf(false) }
+    var ecoBasketPriceRead by remember(memberId, sessionEpoch, editingProductId) { mutableIntStateOf(0) }
+    val loadEcoBasketPrice by rememberUpdatedState(onLoadEcoBasketPrice)
+    LaunchedEffect(needsEcoBasketPrice, memberId, sessionEpoch, editingProductId, ecoBasketPriceRead) {
+        if (!needsEcoBasketPrice) return@LaunchedEffect
+        isLoadingEcoBasketPrice = true
+        agreedEcoBasketPrice = try {
+            loadEcoBasketPrice?.invoke()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            null
+        } finally {
+            isLoadingEcoBasketPrice = false
+        }
+    }
     var highlightedProductId by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(highlightedProductId) {
@@ -87,6 +116,9 @@ fun ProductsRoute(
                     onCancelEditor()
                 }
             },
+            agreedEcoBasketPrice = agreedEcoBasketPrice,
+            isLoadingEcoBasketPrice = isLoadingEcoBasketPrice,
+            onRetryEcoBasketPrice = { ecoBasketPriceRead += 1 },
         )
         return
     }
@@ -118,7 +150,11 @@ fun ProductsRoute(
                 } else {
                     activeProducts.forEach { product ->
                         ProductListItem(
-                            product = product,
+                            product = if (product.isEcoBasket && agreedEcoBasketPrice != null) {
+                                product.copy(price = requireNotNull(agreedEcoBasketPrice))
+                            } else {
+                                product
+                            },
                             isHighlighted = highlightedProductId == product.id,
                             onEdit = { onEditProduct(product.id) },
                             onArchive = {

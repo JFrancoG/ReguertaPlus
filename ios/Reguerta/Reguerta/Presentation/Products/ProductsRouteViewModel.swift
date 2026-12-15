@@ -7,6 +7,9 @@ final class ProductsRouteViewModel {
     @ObservationIgnored let sessionViewModel: SessionViewModel
     @ObservationIgnored let feedbackCenter: GlobalFeedbackCenter
     @ObservationIgnored let productRepository: any ProductRepository
+    @ObservationIgnored let ecocestaPricingRepository: any EcocestaPricingRepository
+    @ObservationIgnored let ecocestaPricingAdministration: (any EcocestaPricingAdministrationRepository)?
+    @ObservationIgnored var editorPriceGeneration: UInt64 = 0
     @ObservationIgnored let memberRepository: any MemberRepository
     @ObservationIgnored let seasonalCommitmentRepository: any SeasonalCommitmentRepository
     @ObservationIgnored let imagePipelineManager: any ImagePipelineManager
@@ -22,6 +25,9 @@ final class ProductsRouteViewModel {
     var myOrderSeasonalCommitments: [SeasonalCommitment] = []
     var draft = ProductDraft() { didSet { editorRevision &+= 1 } }
     var editingProductId: String?
+    var editorEcocestaPrice: EditorEcocestaPrice = .loading
+    var catalogEcocestaPrice: CatalogEcocestaPrice = .uninitialized
+    var ecocestaPriceSettings = EcocestaPriceSettingsState()
     var isLoadingCatalog = false
     var isLoadingOrderingProducts = false
     var hasLoadedOrderingProducts = false
@@ -68,6 +74,8 @@ final class ProductsRouteViewModel {
         sessionViewModel: SessionViewModel,
         feedbackCenter: GlobalFeedbackCenter = GlobalFeedbackCenter(),
         productRepository: any ProductRepository,
+        ecocestaPricingRepository: any EcocestaPricingRepository = UnscheduledEcocestaPricingRepository(),
+        ecocestaPricingAdministration: (any EcocestaPricingAdministrationRepository)? = nil,
         memberRepository: any MemberRepository,
         seasonalCommitmentRepository: any SeasonalCommitmentRepository,
         imagePipelineManager: any ImagePipelineManager,
@@ -80,6 +88,8 @@ final class ProductsRouteViewModel {
         self.sessionViewModel = sessionViewModel
         self.feedbackCenter = feedbackCenter
         self.productRepository = productRepository
+        self.ecocestaPricingRepository = ecocestaPricingRepository
+        self.ecocestaPricingAdministration = ecocestaPricingAdministration
         self.memberRepository = memberRepository
         self.seasonalCommitmentRepository = seasonalCommitmentRepository
         self.imagePipelineManager = imagePipelineManager
@@ -97,6 +107,7 @@ extension ProductsRouteViewModel {
     func invalidateProductsSessionOwner() {
         sessionIdentityEpoch &+= 1
         invalidateOperationsForIdentityChange()
+        ecocestaPriceSettings = EcocestaPriceSettingsState()
         clearEditor()
     }
 
@@ -259,6 +270,9 @@ private extension ProductsRouteViewModel {
         hasLoadedOrderingProducts = false
         draft = ProductDraft()
         editingProductId = nil
+        invalidateEditorEcocestaPrice()
+        catalogEcocestaPrice = .uninitialized
+        ecocestaPriceSettings = EcocestaPriceSettingsState()
         isLoadingCatalog = false
         isLoadingOrderingProducts = false
         isSaving = false
@@ -285,6 +299,7 @@ private extension ProductsRouteViewModel {
         isLoadingCatalog = false
         isLoadingOrderingProducts = false
         catalogProducts = []
+        catalogEcocestaPrice = .uninitialized
         highlightedProductId = nil
     }
 
@@ -325,7 +340,8 @@ private extension ProductsRouteViewModel {
         let membersById = Dictionary(uniqueKeysWithValues: effectiveMembers.map { ($0.id, $0) })
         let refreshedCurrentMember = prefetchedPayload.selectedMember ??
             membersById[session.member.id] ?? session.member
-        let currentWeekParity = producerParityForISOWeek(nowMillis: nowMillisProvider())
+        let nowMillis = nowMillisProvider()
+        let currentWeekParity = producerParityForISOWeek(nowMillis: nowMillis)
 
         async let commitments = if let commitments = prefetchedPayload.seasonalCommitments {
             commitments
@@ -348,9 +364,14 @@ private extension ProductsRouteViewModel {
             }
             .sorted(by: sortProductsForOrdering)
         let resolvedCommitments = try await commitments
+        let pricedProducts = try await applyEcocestaOrderingPrices(
+            visibleProducts,
+            weekKey: nowMillis.isoWeekKey,
+            environment: environment
+        )
         return try applyOrderingState(ProductsOrderingStateApplication(
             members: effectiveMembers,
-            products: visibleProducts,
+            products: pricedProducts,
             commitments: resolvedCommitments,
             sessionContext: context,
             refreshGeneration: refreshGeneration,

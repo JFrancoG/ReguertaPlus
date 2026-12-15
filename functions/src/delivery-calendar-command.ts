@@ -117,7 +117,7 @@ const requireDocumentId = (value: unknown, name: string): string => {
   return value;
 };
 
-const isoWeekStartUtc = (weekKey: string): Date | null => {
+export const isoWeekStartUtc = (weekKey: string): Date | null => {
   const match = /^(\d{4})-W(\d{2})$/.exec(weekKey);
   if (!match) return null;
   const year = Number(match[1]);
@@ -280,7 +280,7 @@ const madridWallClockMillis = (
 const localDateAfter = (weekStart: Date, dayOffset: number): Date =>
   new Date(weekStart.getTime() + dayOffset * 86_400_000);
 
-const startOfMadridDay = (date: Date): number => madridWallClockMillis(
+export const startOfMadridDay = (date: Date): number => madridWallClockMillis(
   date.getUTCFullYear(),
   date.getUTCMonth() + 1,
   date.getUTCDate(),

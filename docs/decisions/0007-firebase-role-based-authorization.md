@@ -187,6 +187,10 @@ until users can be verified, identity-linked/backfilled, and updated apps are
 adopted. This temporary broad access is scoped only to the eight enumerated live
 prefixes and never broadens the Reguerta+ rules.
 
+## Ecocesta price schedule
+
+The authenticated `ecocestaPriceSchedule` command checks the reciprocal identity link and active administrator role again inside its write transaction. Clients have read access to the published price document. Deploy Rules that reserve the document, the auth link, the fields that confer administrative authority and the order-window calendar to the backend before enabling the command. The first price change requires compatible checkout versions on both platforms. [Price schedule contract](../../docs-es/requirements/firestore-collections-campos-v1.md#412e-ecocestapricingschedule).
+
 ## Deployment State (2026-07-26)
 
 - Firestore Phase 1 is deployed and was read back from `reguerta-9f27f`.

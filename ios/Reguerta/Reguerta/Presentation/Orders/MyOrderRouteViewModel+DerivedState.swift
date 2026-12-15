@@ -6,7 +6,11 @@ extension MyOrderRouteViewModel {
     }
 
     var products: [Product] {
-        context.products
+        guard !confirmedEcocestaPrices.isEmpty else { return context.products }
+        return context.products.map { product in
+            guard let savedPrice = confirmedEcocestaPrices[product.id] else { return product }
+            return product.withEcocestaPrice(savedPrice)
+        }
     }
 
     var seasonalCommitments: [SeasonalCommitment] {
@@ -53,7 +57,17 @@ extension MyOrderRouteViewModel {
     }
 
     var shouldShowDatabaseOrderSummary: Bool {
-        isConsultaPhase || (!hasConfirmedOrder && previousOrderState.isLoaded)
+        isConsultaPhase || requiresConfirmedEcocestaPrices || (!hasConfirmedOrder && previousOrderState.isLoaded)
+    }
+
+    var requiredConfirmedEcocestaIDs: [String] {
+        context.products.compactMap { product in
+            product.isEcoBasket && confirmedQuantities[product.id, default: 0] > 0 ? product.id : nil
+        }
+    }
+
+    var requiresConfirmedEcocestaPrices: Bool {
+        requiredConfirmedEcocestaIDs.contains { confirmedEcocestaPrices[$0] == nil }
     }
 
     var consultaWindow: MyOrderConsultaWindow {
@@ -86,6 +100,7 @@ extension MyOrderRouteViewModel {
     var canSubmitCheckout: Bool {
         !isSubmittingCheckout &&
             !isReadOnlyMode &&
+            context.isOrderWindowOpen(at: context.nowMillis) &&
             selectedUnits > 0 &&
             (!hasConfirmedOrder || hasPendingConfirmedEdits)
     }

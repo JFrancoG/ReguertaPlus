@@ -210,15 +210,57 @@ service cloud.firestore {
       allow delete: if env != "develop" && isSignedIn() && isSupportedEnv(env) && isSupportedDataset(dataset);
     }
 
+    // Keep administrator identity fields server-owned in the shared project.
+    function productionMemberIdentityFields() {
+      return ["authUid", "isActive", "roles"];
+    }
+
+    match /production/plus-collections/users/{userId} {
+      allow create: if isSignedIn() &&
+        !request.resource.data.keys().hasAny(productionMemberIdentityFields());
+      allow update: if isSignedIn() &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(productionMemberIdentityFields());
+      allow delete: if isSignedIn() &&
+        !resource.data.keys().hasAny(productionMemberIdentityFields());
+
+      match /{subcollection}/{document=**} {
+        allow write: if isSignedIn();
+      }
+    }
+
+    function orderWindowDefaults(config) {
+      let nested = config.get("otherConfig", {});
+      let legacy = nested is map ? nested : {};
+      return [config.get("deliveryDayOfWeek", null), config.get("deliveryDateOfWeek", null),
+        legacy.get("deliveryDayOfWeek", null), legacy.get("deliveryDateOfWeek", null)];
+    }
+
+    match /production/plus-collections/config/{configId} {
+      allow create: if isSignedIn() && (configId != "global" ||
+        orderWindowDefaults(request.resource.data) == orderWindowDefaults({}));
+      allow update: if isSignedIn() && (configId != "global" ||
+        orderWindowDefaults(request.resource.data) == orderWindowDefaults(resource.data));
+      allow delete: if isSignedIn() && (configId != "global" ||
+        orderWindowDefaults(resource.data) == orderWindowDefaults({}));
+
+      match /{subcollection}/{document=**} {
+        allow write: if isSignedIn();
+      }
+    }
+
+    match /{env}/plus-collections/ecocestaPricing/schedule {
+      allow get: if isSupportedEnv(env) && isSignedIn();
+    }
+
     match /{env}/{dataset}/{collectionId}/{document=**} {
       allow read: if isSignedIn() &&
         isSupportedEnv(env) &&
         isSupportedDataset(dataset) &&
-        collectionId != "orders";
+        !(collectionId in ["orders", "ecocestaPricing"]);
       allow write: if env != "develop" && isSignedIn() &&
         isSupportedEnv(env) &&
         isSupportedDataset(dataset) &&
-        collectionId != "orders";
+        !(collectionId in ["orders", "ecocestaPricing", "authLinks", "users", "config", "deliveryCalendar"]);
     }
   }
 }

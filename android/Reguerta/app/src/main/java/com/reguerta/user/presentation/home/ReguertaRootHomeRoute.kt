@@ -116,6 +116,7 @@ import com.reguerta.user.domain.calendar.DeliveryWeekday
 import com.reguerta.user.domain.commitments.SeasonalCommitment
 import com.reguerta.user.domain.news.NewsArticle
 import com.reguerta.user.domain.profiles.SharedProfile
+import com.reguerta.user.domain.products.EcoBasketPricingWeek
 import com.reguerta.user.domain.products.Product
 import com.reguerta.user.domain.shiftcoverage.ShiftCoverageSession
 import com.reguerta.user.presentation.shiftcoverage.CoverageRouteViewModel
@@ -308,6 +309,9 @@ internal fun HomeRoute(
     coverageSession: ShiftCoverageSession? = null,
     bylawsAnswerNotice: BylawsAnswerNotice? = null,
     onDismissBylawsAnswerNotice: (BylawsAnswerNotice) -> Unit = {},
+    onLoadEcoBasketPrice: (suspend () -> Double?)? = null,
+    onLoadEcoBasketPricingWeeks: (suspend () -> List<EcoBasketPricingWeek>)? = null,
+    onScheduleEcoBasketPrice: (suspend (String, Long) -> List<EcoBasketPricingWeek>)? = null,
 ) {
     val context = LocalContext.current
     val locale = LocalConfiguration.current.locales[0]
@@ -875,15 +879,16 @@ internal fun HomeRoute(
                     onCancelEditor = onClearProductEditor,
                     onSaveProduct = onSaveProduct,
                     onArchiveProduct = onArchiveProduct,
+                    sessionEpoch = sessionEpoch,
+                    onLoadEcoBasketPrice = onLoadEcoBasketPrice,
                     )
 
                     HomeDestination.MY_ORDER -> MyOrderRoute(
                     modifier = Modifier.fillMaxSize(),
                     currentMember = member,
                     members = (mode as? SessionMode.Authorized)?.members.orEmpty(),
-                    products = myOrderProductsFeed,
+                    catalogProducts = myOrderProductsFeed,
                     seasonalCommitments = myOrderSeasonalCommitmentsFeed,
-                    shifts = shiftsFeed,
                     defaultDeliveryDayOfWeek = defaultDeliveryDayOfWeek,
                     deliveryCalendarOverrides = deliveryCalendarOverrides,
                     nowOverrideMillis = nowOverrideMillis,
@@ -1105,6 +1110,9 @@ internal fun HomeRoute(
                     onSaveDeliveryCalendarOverride = onSaveDeliveryCalendarOverride,
                     onSubmitShiftPlanningRequest = onSubmitShiftPlanningRequest,
                     onStageShiftPlanningPreview = onStageShiftPlanningPreview,
+                    sessionEpoch = sessionEpoch,
+                    onLoadEcoBasketPricingWeeks = onLoadEcoBasketPricingWeeks,
+                    onScheduleEcoBasketPrice = onScheduleEcoBasketPrice,
                     )
 
                     HomeDestination.USERS -> UsersRoute(

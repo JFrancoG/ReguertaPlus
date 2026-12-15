@@ -1179,6 +1179,20 @@ y `create`/`update`/`delete` por rol/owner; create/update solo JPEG <= 2 MiB y
 `list` denegado. Las URLs tokenizadas ya emitidas no se reevaluan con Rules y
 exigen inventario y rotacion/revocacion aparte.
 
+## 4.12.e `ecocestaPricing/schedule`
+
+Cada entorno de Regüerta+ guarda el precio acordado en `plus-collections/ecocestaPricing/schedule`.
+
+| Campo | Tipo | Uso |
+| --- | --- | --- |
+| `schemaVersion` | integer | `1`. |
+| `baselinePriceCents` | integer opcional | Precio anterior al primer cambio. El backend lo toma de las ecocestas activas si todas coinciden. Se omite si todavía no hay ecocestas activas. |
+| `changes` | map de integer | Una entrada por cambio programado, con la semana ISO `YYYY-Www` de Europa/Madrid en que entra en vigor y el importe en céntimos de euro. Cada importe sigue vigente hasta el siguiente cambio. Antes del primero, se usa el precio inicial. |
+
+Los clientes leen el documento. Solo el backend puede escribirlo. `ecocestaPriceSchedule` es un POST autenticado con dos acciones. `context` informa de las semanas seleccionables. `schedule` recibe `weekKey` y `priceCents`. Ambas acciones requieren `environment` y un administrador activo enlazado en ese entorno. La escritura comprueba el rol y la apertura en una transacción. Respeta el día excepcional de reparto y, en una semana ordinaria, las 00:00 del segundo día posterior al reparto. El cambio se admite si todas las semanas afectadas todavía no han abierto el plazo de pedidos y carecen de pedidos guardados.
+
+Antes de crear el documento, el editor puede mostrar el precio anterior si las ecocestas activas coinciden. Cuando existe el documento, ambas apps usan su importe de la semana para catálogo y pedido. La programación conserva los importes de `products`, los pedidos y sus líneas. Al editar una ecocesta ya pagada, se recupera el precio unitario del subtotal guardado. Las versiones compatibles de iOS y Android deben estar disponibles y la versión mínima debe excluir los clientes cuyo checkout usa solo `products.price` antes de activar el primer cambio.
+
 ## 4.13 Dataset legacy vivo de compatibilidad (`collections`)
 
 Las apps actualmente publicadas siguen leyendo y escribiendo rutas no-plus bajo

@@ -13,6 +13,7 @@ enum class ReguertaFirestoreCollection(val pathComponent: String) {
     USERS("plus-collections/users"),
     MEMBER_DIRECTORY("plus-collections/memberDirectory"),
     PRODUCTS("plus-collections/products"),
+    ECO_BASKET_PRICING("plus-collections/ecocestaPricing"),
     ORDERS("plus-collections/orders"),
     ORDER_LINES("plus-collections/orderlines"),
     SEASONAL_COMMITMENTS("plus-collections/seasonalCommitments"),

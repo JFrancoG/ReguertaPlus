@@ -1,5 +1,9 @@
 package com.reguerta.user.domain.calendar
 
+import java.time.ZoneId
+
+internal val DeliveryCalendarZoneId: ZoneId = ZoneId.of("Europe/Madrid")
+
 enum class DeliveryWeekday(val wireValue: String) {
     MONDAY("MON"),
     TUESDAY("TUE"),

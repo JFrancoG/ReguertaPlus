@@ -5964,6 +5964,40 @@
         }
       }
     },
+    "my_order.checkout.ecocesta_price_changed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ecocesta price updated"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precio de la ecocesta actualizado"
+          }
+        }
+      }
+    },
+    "my_order.checkout.ecocesta_price_changed_message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Return to the catalogue and check the price before confirming your order."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Vuelve al catálogo y revisa el precio antes de confirmar el pedido."
+          }
+        }
+      }
+    },
     "my_order.checkout.exceeded.message" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6062,6 +6096,40 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Faltan productos de compromiso"
+          }
+        }
+      }
+    },
+    "my_order.checkout.order_window_closed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orders are closed"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Pedidos cerrados"
+          }
+        }
+      }
+    },
+    "my_order.checkout.order_window_closed_message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The order window for this week is closed."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El plazo de pedidos de esta semana está cerrado."
           }
         }
       }
@@ -8143,6 +8211,23 @@
         }
       }
     },
+    "products.card.ecocesta_price_unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Price unavailable"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precio no disponible"
+          }
+        }
+      }
+    },
     "products.card.status.archived" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8309,6 +8394,74 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Guardando…"
+          }
+        }
+      }
+    },
+    "products.editor.ecocesta_price.load_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The agreed price could not be loaded."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo cargar el precio acordado."
+          }
+        }
+      }
+    },
+    "products.editor.ecocesta_price.loading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading the agreed price…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cargando el precio acordado…"
+          }
+        }
+      }
+    },
+    "products.editor.ecocesta_price.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Agreed eco-basket price"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precio acordado de la ecocesta"
+          }
+        }
+      }
+    },
+    "products.editor.ecocesta_price.unavailable" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Price unavailable. Contact an administrator."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precio no disponible. Consulta con administración."
           }
         }
       }
@@ -8772,6 +8925,23 @@
         }
       }
     },
+    "products.failure.retry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Inténtalo de nuevo."
+          }
+        }
+      }
+    },
     "products.list.action.add" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -8887,6 +9057,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cargando productos…"
+          }
+        }
+      }
+    },
+    "products.list.retry" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Retry"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reintentar"
           }
         }
       }
@@ -10655,6 +10842,312 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Reloj de pruebas (develop)"
+          }
+        }
+      }
+    },
+    "settings.ecocesta_price.amount" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "New price (€)"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nuevo precio (€)"
+          }
+        }
+      }
+    },
+    "settings.ecocesta_price.choose_week" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose week"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige semana"
+          }
+        }
+      }
+    },
+    "settings.ecocesta_price.conflicting_prices" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Active Ecocestas have different prices. Review the catalogue before scheduling a new price."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Las ecocestas activas tienen precios distintos. Revisa el catálogo antes de programar un precio nuevo."
+          }
+        }
+      }
+    },
+    "settings.ecocesta_price.inherited" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Price for this week: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precio para esta semana: %@"
+          }
+        }
+      }
+    },
+    "settings.ecocesta_price.instructions" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The price applies from the selected week until the next change."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El precio se aplica desde la semana elegida hasta el próximo cambio."
+          }
+        }
+      }
+    },
+    "settings.ecocesta_price.load_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Available weeks could not be loaded."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudieron cargar las semanas disponibles."
+          }
+        }
+      }
+    },
+    "settings.ecocesta_price.loading" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Loading available weeks…"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cargando semanas disponibles…"
+          }
+        }
+      }
+    },
+    "settings.ecocesta_price.no_weeks" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "There are no weeks available to change the price."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay semanas disponibles para cambiar el precio."
+          }
+        }
+      }
+    },
+    "settings.ecocesta_price.opens_at" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Orders open on %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Los pedidos se abren el %@."
+          }
+        }
+      }
+    },
+    "settings.ecocesta_price.save_failed" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The price could not be scheduled"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No se pudo programar el precio"
+          }
+        }
+      }
+    },
+    "settings.ecocesta_price.saved" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Price scheduled"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precio programado"
+          }
+        }
+      }
+    },
+    "settings.ecocesta_price.saved_message" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The shared price will be %1$@ from %2$@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "El precio común será %1$@ a partir de %2$@."
+          }
+        }
+      }
+    },
+    "settings.ecocesta_price.schedule" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Schedule price"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Programar precio"
+          }
+        }
+      }
+    },
+    "settings.ecocesta_price.scheduled_for_week" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scheduled price: %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precio programado: %@"
+          }
+        }
+      }
+    },
+    "settings.ecocesta_price.title" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ecocesta price"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Precio de la ecocesta"
+          }
+        }
+      }
+    },
+    "settings.ecocesta_price.week" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Apply from"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Aplicar desde"
+          }
+        }
+      }
+    },
+    "settings.ecocesta_price.week_label" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Week %1$ld of %2$@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Semana %1$ld de %2$@"
+          }
+        }
+      }
+    },
+    "settings.ecocesta_price.week_open" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This week is no longer available. Choose another week."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Esta semana ya no está disponible. Elige otra semana."
           }
         }
       }

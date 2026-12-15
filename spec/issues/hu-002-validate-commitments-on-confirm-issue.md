@@ -16,6 +16,8 @@ As a member with commitments I want the system to validate my obligations before
 - Eco-basket commitment accepts either `pickup` or `no_pickup` option, and both remain paid.
 - The cart defaults to pickup and restores the saved choice when editing. The saved order and personal history show **No recoges la ecocesta** below the paid line when pickup is off.
 - Eco-basket price is identical across `pickup`/`no_pickup` and parity producers.
+- Both apps quote Ecocesta at the agreed rate for the order's ISO week in Europe/Madrid. At checkout they check the rate on the server and stop a submission with a stale quote.
+- Administrative changes apply to weeks with unopened ordering and zero existing orders in the affected period. Editing an existing Ecocesta line uses its saved paid unit price.
 
 ## Scope
 ### In Scope

@@ -93,6 +93,7 @@ private struct ProductsListRouteView: View {
                             tokens: tokens,
                             product: product,
                             archived: false,
+                            priceOverride: viewModel.displayPrice(for: product),
                             isHighlighted: viewModel.highlightedProductId == product.id,
                             onEdit: { viewModel.startEditing(productId: product.id) },
                             onArchive: { Task { await viewModel.archive(productId: product.id) } }
@@ -110,6 +111,7 @@ private struct ProductsListRouteView: View {
                             tokens: tokens,
                             product: product,
                             archived: true,
+                            priceOverride: nil,
                             isHighlighted: viewModel.highlightedProductId == product.id,
                             onEdit: { viewModel.startEditing(productId: product.id) },
                             onArchive: {}
@@ -134,6 +136,7 @@ private struct ProductCardRowView: View {
     let tokens: ReguertaDesignTokens
     let product: Product
     let archived: Bool
+    let priceOverride: String?
     let isHighlighted: Bool
     let onEdit: () -> Void
     let onArchive: () -> Void
@@ -147,7 +150,7 @@ private struct ProductCardRowView: View {
     private func decimalText(_ value: Double) -> String { value.productUIDecimal }
 
     private var priceText: String {
-        product.price.euroCurrencyText()
+        priceOverride ?? product.price.euroCurrencyText()
     }
 
     private var stockText: String {

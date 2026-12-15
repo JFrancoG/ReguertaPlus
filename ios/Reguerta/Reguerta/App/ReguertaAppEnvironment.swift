@@ -325,6 +325,7 @@ private func makeLiveRootAssembly(
         products: ProductsFeatureDependencies.live(
             configuration: configuration,
             db: dependencies.db,
+            functionsClient: dependencies.functionsClient,
             imagePipelineManager: dependencies.imagePipelineManager,
             nowMillisProvider: nowMillisProvider
         ),

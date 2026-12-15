@@ -48,6 +48,7 @@ final class MyOrderRouteViewModel {
     var selectedQuantities: [String: Int] = [:]
     var selectedEcoBasketOptions: [String: String] = [:]
     var confirmedQuantities: [String: Int] = [:]
+    var confirmedEcocestaPrices: [String: Double] = [:]
     var confirmedEcoBasketOptions: [String: String] = [:]
     var isCartVisible = false
     var isSubmittingCheckout = false
@@ -93,6 +94,9 @@ final class MyOrderRouteViewModel {
         let sessionChanged = contextSessionStateRevision != nextSessionStateRevision
         if context.cartStorageKey != newContext.cartStorageKey || sessionChanged {
             invalidateCartPersistenceForContextChange()
+            confirmedEcocestaPrices = [:]
+            loadedConsultaTaskID = nil
+            consultaLoadOwnerGeneration = nil
         }
         contextGeneration &+= 1
         previousOrderOperationGeneration &+= 1

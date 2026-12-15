@@ -1,5 +1,15 @@
 # HU-084 provisional review
 
+## Agreed Ecocesta price
+
+Choosing **Ecocesta** in the product editor fills the agreed price and shows it as read-only. An administrator uses **Ajustes → Precio de la ecocesta → Programar precio** and selects **Aplicar desde**. Both apps show the earliest available ISO week first and keep the sheet open until the save finishes.
+
+The shared schedule applies a rate from its effective week in Europe/Madrid through the week before the next change. The backend checks the administrator, calendar and existing orders inside the save transaction. The first schedule uses the current common price as its baseline. If active listings have conflicting prices, Settings asks the administrator to review the catalogue.
+
+Checkout validates the displayed rate against the server and uses the paid unit price when editing an existing Ecocesta line. A new rate leaves the saved order and its paid snapshots intact. Activation requires the protected Rules and compatible checkout clients on both platforms. [Schedule contract](../../../docs-es/requirements/firestore-collections-campos-v1.md#412e-ecocestapricingschedule).
+
+Local validation. Node 22 lint and build passed. Local Firebase passed 131 pricing and Rules checks across the four profiles. The HTTP probe verified administrator scheduling, persistence across weeks and rejection of anonymous and producer requests. Android API 35 passed lint, 651 unit tests and 46 connected tests, with five optional skips. iPhone 17 with iOS 26.5 passed SwiftLint and 1,023 unit tests, with one optional skip. The two targeted iOS UI probes passed on the final candidate and verified the read-only editor, first eligible week, price saved dialog and reopening the sheet. The four standard UI smoke checks also passed on the preceding build.
+
 ## Paid Ecocesta pickup choice
 
 The cart switch **No puedo recoger mi ecocesta** is off by default. Editing a saved order starts with the saved choice. After saving, the personal order summary and weekly history show **No recoges la ecocesta** below the line when pickup is off.

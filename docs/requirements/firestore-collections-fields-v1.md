@@ -1048,6 +1048,13 @@ Firestore trees. One Rules file must implement both matrices explicitly:
    Storage strict separately through `firebase.strict.json`.
 4. Publish and measure client adoption, then migrate and retire legacy access.
 
+### 4.12.e `ecocestaPricing/schedule`
+
+Each `plus-collections` environment has one price schedule. Its `schemaVersion` is `1`. The optional `baselinePriceCents` comes from existing active Ecocesta listings that agree on a price. The `changes` map records prices in cents keyed by the effective ISO week in Europe/Madrid. A rate applies through the week before the next change.
+
+Clients can read the schedule. The authenticated `ecocestaPriceSchedule` backend command supplies eligible weeks and saves rates for active administrators. The save transaction checks the calendar and saved orders across the affected period. Editing a paid line uses its saved unit price. Activate after the protected Rules and compatible versions of both apps are in place. [Firestore price schedule contract](../../docs-es/requirements/firestore-collections-campos-v1.md#412e-ecocestapricingschedule).
+
+
 Live Storage still allows global authenticated read/write, including list and
 delete. The undeployed strict candidate changes legacy `products/**` to
 authenticated `get`/`create`/`update` with `list`/`delete` denied. Reguerta+
