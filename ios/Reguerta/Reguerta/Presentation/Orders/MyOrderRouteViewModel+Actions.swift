@@ -45,6 +45,19 @@ extension MyOrderRouteViewModel {
         isViewingConfirmedOrder = false
     }
 
+    /// Closes an unchanged edit and its cart overlay so the shell can show the saved order.
+    func returnToConfirmedOrderIfUnchanged() -> Bool {
+        guard hasConfirmedOrder,
+              !hasPendingConfirmedEdits,
+              !isReadOnlyMode,
+              !context.isLoading,
+              !isSubmittingCheckout,
+              checkoutAlert == nil else { return false }
+        isViewingConfirmedOrder = true
+        isCartVisible = false
+        return true
+    }
+
     func retryPreviousOrder() async {
         let operation = captureContextOperation()
         let targetWeekKey = operation.context.consultaWindow.isConsultaPhase

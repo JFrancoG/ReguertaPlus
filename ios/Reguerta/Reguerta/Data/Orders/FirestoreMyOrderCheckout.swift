@@ -490,6 +490,10 @@ func myOrderCheckoutLinePayload(
 }
 
 func myOrderSnapshotsMatch(_ lhs: MyOrderCartSnapshot, _ rhs: MyOrderCartSnapshot) -> Bool {
-    lhs.selectedQuantities == rhs.selectedQuantities &&
-        lhs.selectedEcoBasketOptions == rhs.selectedEcoBasketOptions
+    guard lhs.selectedQuantities == rhs.selectedQuantities else { return false }
+    // Older confirmed orders can omit the default pickup choice.
+    return lhs.selectedQuantities.keys.allSatisfy { productID in
+        (lhs.selectedEcoBasketOptions[productID] ?? ecoBasketOptionPickup) ==
+            (rhs.selectedEcoBasketOptions[productID] ?? ecoBasketOptionPickup)
+    }
 }

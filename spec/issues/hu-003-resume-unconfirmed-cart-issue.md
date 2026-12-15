@@ -12,6 +12,8 @@ As a member I want to resume an incomplete cart so that I do not lose my selecte
 ## Acceptance criteria
 
 - If user exits without confirming, returning to the flow restores cart lines and quantities.
+- Back from an unchanged confirmed-order edit opens the saved summary from the catalogue or cart. Reverting quantities and pickup choices counts as unchanged.
+- Leaving a changed edit retains the local draft, including an explicitly emptied cart. A later checkout saves changes to the confirmed order.
 
 ## Scope
 ### In Scope

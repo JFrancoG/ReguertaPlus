@@ -76,6 +76,35 @@ struct ReguertaMyOrderRestorationTests {
         #expect(viewModel.selectedUnits == 2)
     }
 
+    @Test(arguments: [false, true])
+    func reopeningDistinguishesAnAbsentDraftFromRemovingTheLastItem(removesLastItem: Bool) async throws {
+        let suiteName = "ReguertaMyOrderRestorationTests.draft.\(UUID().uuidString)"
+        let userDefaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { userDefaults.removePersistentDomain(forName: suiteName) }
+
+        let cartStore = UserDefaultsMyOrderCartStore(userDefaults: userDefaults)
+        let product = regularProduct(id: "tomato", vendorId: "producer_even", name: "Tomates")
+        let context = myOrderContext(products: [product])
+        let confirmed = MyOrderCartSnapshot(selectedQuantities: [product.id: 1], selectedEcoBasketOptions: [:])
+        await cartStore.persistConfirmed(storageKey: context.cartStorageKey, snapshot: confirmed)
+
+        let viewModel = makeMyOrderViewModel(cartStore: cartStore)
+        await viewModel.appear(context: context)
+        try #require(viewModel.isReadOnlyConfirmedView)
+        if removesLastItem {
+            viewModel.editConfirmedOrder()
+            viewModel.decrease(product)
+        }
+
+        let restored = makeMyOrderViewModel(cartStore: cartStore)
+        await restored.appear(context: context)
+
+        #expect(restored.selectedUnits == (removesLastItem ? 0 : 1))
+        #expect(restored.hasPendingConfirmedEdits == removesLastItem)
+        #expect(restored.isReadOnlyConfirmedView != removesLastItem)
+        #expect(await cartStore.readConfirmed(storageKey: context.cartStorageKey) == confirmed)
+    }
+
     @Test func environmentQualifiedStorageDoesNotRestoreDevelopOrderStateInProduction() async {
         let suiteName = "ReguertaMyOrderRestorationTests.environment.\(UUID().uuidString)"
         guard let userDefaults = UserDefaults(suiteName: suiteName) else {

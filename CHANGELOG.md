@@ -52,6 +52,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- 2026-12-15 | 🐛 fix(orders): return to saved order after unchanged edit
+
 - 2026-12-15 | 🐛 fix(orders): honor saved eco-basket pickup choices
 
 - 2026-12-15 | 🐛 fix(orders): align producer quantities and units

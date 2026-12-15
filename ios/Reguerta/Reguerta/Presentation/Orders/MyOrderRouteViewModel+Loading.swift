@@ -4,16 +4,14 @@ extension MyOrderRouteViewModel {
     func restoreCartState(storageKey: String, contextOperation: ContextOperation) async {
         guard isCurrent(contextOperation) else { return }
         let cartStore = cartStore
-        let cartSnapshot = await cartStore.readCart(storageKey: storageKey)
+        let cartSnapshot = await cartStore.readCartIfPresent(storageKey: storageKey)
         guard !Task.isCancelled, isCurrent(contextOperation) else { return }
         let confirmedSnapshot = await cartStore.readConfirmed(storageKey: storageKey)
         guard !Task.isCancelled, isCurrent(contextOperation) else { return }
 
         confirmedQuantities = confirmedSnapshot.selectedQuantities
         confirmedEcoBasketOptions = confirmedSnapshot.selectedEcoBasketOptions
-        let initialSelectionSnapshot: MyOrderCartSnapshot = cartSnapshot.selectedQuantities.isEmpty
-            ? confirmedSnapshot
-            : cartSnapshot
+        let initialSelectionSnapshot = cartSnapshot ?? confirmedSnapshot
         let isSelectionEqualToConfirmed = myOrderSnapshotsMatch(
             initialSelectionSnapshot,
             confirmedSnapshot

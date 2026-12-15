@@ -57,9 +57,20 @@ protocol OrdersRepository: Sendable {
 
 protocol MyOrderCartStore {
     func readCart(storageKey: String) async -> MyOrderCartSnapshot
+
+    /// Returns nil for an absent draft and an empty snapshot when the user removed every item.
+    func readCartIfPresent(storageKey: String) async -> MyOrderCartSnapshot?
+
     func persistCart(storageKey: String, snapshot: MyOrderCartSnapshot) async
     func readConfirmed(storageKey: String) async -> MyOrderCartSnapshot
     func persistConfirmed(storageKey: String, snapshot: MyOrderCartSnapshot) async
+}
+
+extension MyOrderCartStore {
+    func readCartIfPresent(storageKey: String) async -> MyOrderCartSnapshot? {
+        let snapshot = await readCart(storageKey: storageKey)
+        return snapshot.selectedQuantities.isEmpty ? nil : snapshot
+    }
 }
 
 protocol ImmediateMyOrderCartStore: MyOrderCartStore {

@@ -7,6 +7,7 @@ import com.reguerta.user.presentation.root.normalized
 import com.reguerta.user.presentation.root.toIsoWeekStartDate
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.core.animateDpAsState
@@ -61,11 +62,14 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -288,10 +292,12 @@ internal fun MyOrderRoute(
     isLoading: Boolean,
     cartOpenRequests: Int,
     routeEntryRequests: Int,
+    sessionEpoch: Long,
     onRefresh: () -> Unit,
     onCartUnitsChange: (Int) -> Unit,
     onReadOnlyModeChange: (Boolean) -> Unit = {},
     onCartVisibilityChange: (Boolean) -> Unit = {},
+    onReturnToConfirmedOrderActionChange: ((() -> Boolean)?) -> Unit = {},
     onCheckoutSuccessAcknowledge: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -386,15 +392,12 @@ internal fun MyOrderRoute(
     val hasConfirmedOrder = remember(confirmedQuantities) {
         confirmedQuantities.isNotEmpty()
     }
-    val hasPendingConfirmedEdits = remember(
-        hasConfirmedOrder,
-        selectedQuantities,
-        selectedEcoBasketOptions,
-        confirmedQuantities,
-        confirmedEcoBasketOptions,
-    ) {
-        hasConfirmedOrder && !MyOrderCartSnapshot(selectedQuantities, selectedEcoBasketOptions)
-            .hasSameSelectionAs(MyOrderCartSnapshot(confirmedQuantities, confirmedEcoBasketOptions))
+    val hasPendingConfirmedEdits by remember {
+        derivedStateOf {
+            confirmedQuantities.isNotEmpty() &&
+                !MyOrderCartSnapshot(selectedQuantities, selectedEcoBasketOptions)
+                    .hasSameSelectionAs(MyOrderCartSnapshot(confirmedQuantities, confirmedEcoBasketOptions))
+        }
     }
     val isReadOnlyConfirmedView = remember(
         hasConfirmedOrder,
@@ -411,6 +414,47 @@ internal fun MyOrderRoute(
     val shouldShowDatabaseOrderSummary = isConsultaPhase ||
         (!hasConfirmedOrder && previousOrderState is MyOrderPreviousOrderState.Loaded)
     val isReadOnlyMode = isReadOnlyConfirmedView || shouldShowDatabaseOrderSummary
+    val navigationContext = cartStorageKey to sessionEpoch
+    val currentNavigationContext by rememberUpdatedState(navigationContext)
+    val isOrderConsultation by rememberUpdatedState(isConsultaPhase)
+    val isOrderLoading by rememberUpdatedState(isLoading)
+    val publishReturnAction by rememberUpdatedState(onReturnToConfirmedOrderActionChange)
+
+    fun persistLocalDraft() {
+        persistMyOrderCartSnapshot(
+            context = context,
+            storageKey = cartStorageKey,
+            selectedQuantities = selectedQuantities,
+            selectedEcoBasketOptions = selectedEcoBasketOptions,
+            keepEmptyDraft = confirmedQuantities.isNotEmpty(),
+        )
+    }
+
+    fun isEditingConfirmedOrder(): Boolean =
+        navigationContext == currentNavigationContext && hasRestoredCartState &&
+            !isOrderConsultation && !isOrderLoading && !isViewingConfirmedOrder &&
+            !isSubmittingCheckout && checkoutDialogState == null && confirmedQuantities.isNotEmpty()
+
+    fun returnToConfirmedOrder(): Boolean {
+        if (!isEditingConfirmedOrder()) return false
+        if (hasPendingConfirmedEdits) {
+            // Leaving immediately after an edit can cancel its route-scoped persistence effect.
+            persistLocalDraft()
+            return false
+        }
+        isCartVisible = false
+        isViewingConfirmedOrder = true
+        return true
+    }
+
+    DisposableEffect(navigationContext) {
+        publishReturnAction(::returnToConfirmedOrder)
+        onDispose { publishReturnAction(null) }
+    }
+    BackHandler(enabled = isEditingConfirmedOrder() && !hasPendingConfirmedEdits) {
+        returnToConfirmedOrder()
+    }
+
     LaunchedEffect(isReadOnlyMode) {
         onReadOnlyModeChange(isReadOnlyMode)
     }
@@ -454,11 +498,7 @@ internal fun MyOrderRoute(
         )
         confirmedQuantities = confirmedSnapshot.selectedQuantities
         confirmedEcoBasketOptions = confirmedSnapshot.selectedEcoBasketOptions
-        val initialSelectionSnapshot = if (cartSnapshot.selectedQuantities.isNotEmpty()) {
-            cartSnapshot
-        } else {
-            confirmedSnapshot
-        }
+        val initialSelectionSnapshot = cartSnapshot ?: confirmedSnapshot
         val isSelectionEqualToConfirmed = initialSelectionSnapshot.hasSameSelectionAs(confirmedSnapshot)
         isViewingConfirmedOrder = confirmedSnapshot.selectedQuantities.isNotEmpty() && isSelectionEqualToConfirmed
         selectedQuantities = initialSelectionSnapshot.selectedQuantities
@@ -493,14 +533,9 @@ internal fun MyOrderRoute(
         hasRestoredCartState,
         selectedQuantities,
         selectedEcoBasketOptions,
+        hasConfirmedOrder,
     ) {
-        if (!hasRestoredCartState) return@LaunchedEffect
-        persistMyOrderCartSnapshot(
-            context = context,
-            storageKey = cartStorageKey,
-            selectedQuantities = selectedQuantities,
-            selectedEcoBasketOptions = selectedEcoBasketOptions,
-        )
+        if (hasRestoredCartState) persistLocalDraft()
     }
     LaunchedEffect(displayedOrderWeekKey, currentMember?.id) {
         previousOrderState = MyOrderPreviousOrderState.Loading
@@ -2304,29 +2339,18 @@ private fun LocalDate.toIsoWeekKey(): String {
 private fun readMyOrderCartSnapshot(
     context: Context,
     storageKey: String,
-): MyOrderCartSnapshot {
+): MyOrderCartSnapshot? {
     val preferences = context.getSharedPreferences(MyOrderCartPrefsName, Context.MODE_PRIVATE)
     val quantitiesKey = "$storageKey$MyOrderCartQuantitiesSuffix"
     val optionsKey = "$storageKey$MyOrderCartOptionsSuffix"
 
+    val quantityPayload = runCatching { preferences.getString(quantitiesKey, null) }.getOrNull() ?: return null
     val restoredQuantities = runCatching {
-        val raw = preferences.getString(quantitiesKey, null).orEmpty()
-        if (raw.isBlank()) {
-            emptyMap()
-        } else {
-            val objectPayload = JSONObject(raw)
-            objectPayload.keys().asSequence()
-                .mapNotNull { productId ->
-                    val quantity = objectPayload.optInt(productId, 0)
-                    if (quantity > 0) {
-                        productId to quantity
-                    } else {
-                        null
-                    }
-                }
-                .toMap()
-        }
-    }.getOrDefault(emptyMap())
+        val quantities = JSONObject(quantityPayload)
+        quantities.keys().asSequence().mapNotNull { productId ->
+            quantities.optInt(productId).takeIf { it > 0 }?.let { productId to it }
+        }.toMap()
+    }.getOrNull() ?: return null
 
     val restoredOptions = runCatching {
         val raw = preferences.getString(optionsKey, null).orEmpty()
@@ -2358,6 +2382,7 @@ private fun persistMyOrderCartSnapshot(
     storageKey: String,
     selectedQuantities: Map<String, Int>,
     selectedEcoBasketOptions: Map<String, String>,
+    keepEmptyDraft: Boolean,
 ) {
     val preferences = context.getSharedPreferences(MyOrderCartPrefsName, Context.MODE_PRIVATE)
     val quantitiesKey = "$storageKey$MyOrderCartQuantitiesSuffix"
@@ -2370,7 +2395,8 @@ private fun persistMyOrderCartSnapshot(
         .filterValues { option -> option == EcoBasketOptionPickup || option == EcoBasketOptionNoPickup }
 
     preferences.edit().apply {
-        if (normalizedQuantities.isEmpty()) {
+        // An explicitly emptied order draft differs from an absent draft.
+        if (normalizedQuantities.isEmpty() && !keepEmptyDraft) {
             remove(quantitiesKey)
         } else {
             val quantitiesPayload = JSONObject().apply {

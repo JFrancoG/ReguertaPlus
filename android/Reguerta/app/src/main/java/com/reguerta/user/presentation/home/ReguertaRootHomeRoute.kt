@@ -336,6 +336,7 @@ internal fun HomeRoute(
     var pendingMyOrderEntryGeneration by remember { mutableStateOf<Long?>(null) }
     var isMyOrderReadOnlyMode by rememberSaveable { mutableStateOf(false) }
     var isMyOrderCartVisible by rememberSaveable { mutableStateOf(false) }
+    var returnToConfirmedMyOrder by remember(sessionEpoch) { mutableStateOf<(() -> Boolean)?>(null) }
     var sharedProfileTitleOverride by rememberSaveable { mutableStateOf<String?>(null) }
     var isUsersEditorOpen by rememberSaveable { mutableStateOf(false) }
     var editingMemberId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -691,7 +692,9 @@ internal fun HomeRoute(
                         showsCartAction = showsMyOrderCartAction,
                         cartUnits = myOrderCartUnits,
                         onBack = {
-                            if (currentDestination == HomeDestination.PRODUCTS && isProductEditorOpen(editingProductId)) {
+                            if (currentDestination == HomeDestination.MY_ORDER && returnToConfirmedMyOrder?.invoke() == true) {
+                                isMyOrderCartVisible = false
+                            } else if (currentDestination == HomeDestination.PRODUCTS && isProductEditorOpen(editingProductId)) {
                                 onClearProductEditor()
                             } else if (currentDestination == HomeDestination.USERS && isUsersEditorOpen) {
                                 isUsersEditorOpen = false
@@ -895,10 +898,12 @@ internal fun HomeRoute(
                     isLoading = isLoadingMyOrderProducts,
                     cartOpenRequests = myOrderCartOpenRequests,
                     routeEntryRequests = myOrderRouteEntryRequests,
+                    sessionEpoch = sessionEpoch,
                     onRefresh = onRefreshMyOrderProducts,
                     onCartUnitsChange = { units -> myOrderCartUnits = units },
                     onReadOnlyModeChange = { isReadOnly -> isMyOrderReadOnlyMode = isReadOnly },
                     onCartVisibilityChange = { isVisible -> isMyOrderCartVisible = isVisible },
+                    onReturnToConfirmedOrderActionChange = { returnToConfirmedMyOrder = it },
                     onCheckoutSuccessAcknowledge = {
                         navigateHome(HomeDestination.DASHBOARD)
                         isMyOrderCartVisible = false

@@ -1,5 +1,13 @@
 # HU-084 provisional review
 
+## Returning to a saved order from editing
+
+On iOS and Android the back arrow in the catalogue or cart opens the saved **Mi pedido** summary when quantities and Ecocesta pickup choices match the saved selection. The same applies after reverting changes. Older saved orders that omit the pickup choice use normal pickup. The arrow from the summary returns to **Inicio**.
+
+Leaving with pending changes preserves a local draft, including a draft with all items removed. The saved quantity, pickup choice and paid amount remain available. Checkout is the action that saves edits to the order.
+
+Local validation. Android API 35 passed lint, 651 unit tests and 48 connected tests, with five optional skips. The focused connected tests exercised the toolbar and system Back and removed the last item in the same dispatch as leaving. iPhone 17 with iOS 26.5 passed SwiftLint, 1,026 unit tests with one optional skip, four standard UI smoke checks and two focused UI journeys. The dedicated iOS journeys verified Back from the catalogue and cart, restoration of the edited €7.50 draft and a saved total of €5.00 after reverting it. The final Swift lint includes the formatting-only change to the toolbar condition after the unit run.
+
 ## Agreed Ecocesta price
 
 Choosing **Ecocesta** in the product editor fills the agreed price and shows it as read-only. An administrator uses **Ajustes → Precio de la ecocesta → Programar precio** and selects **Aplicar desde**. Both apps show the earliest available ISO week first and keep the sheet open until the save finishes.

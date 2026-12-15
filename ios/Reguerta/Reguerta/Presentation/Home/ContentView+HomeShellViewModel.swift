@@ -119,6 +119,9 @@ extension AccessRootViewModel {
         case .products, .users:
             handleEditorPrimaryAction()
         case .myOrder:
+            if myOrderViewModel.returnToConfirmedOrderIfUnchanged() {
+                return
+            }
             myOrderViewModel.resetCartOverlayForRouteEntry()
             homeDestination = .dashboard
         default:

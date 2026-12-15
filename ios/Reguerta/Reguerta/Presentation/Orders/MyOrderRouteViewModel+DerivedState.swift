@@ -46,10 +46,16 @@ extension MyOrderRouteViewModel {
     }
 
     var hasPendingConfirmedEdits: Bool {
-        hasConfirmedOrder && (
-            selectedQuantities != confirmedQuantities ||
-                selectedEcoBasketOptions != confirmedEcoBasketOptions
+        guard hasConfirmedOrder else { return false }
+        let selected = MyOrderCartSnapshot(
+            selectedQuantities: selectedQuantities,
+            selectedEcoBasketOptions: selectedEcoBasketOptions
         )
+        let confirmed = MyOrderCartSnapshot(
+            selectedQuantities: confirmedQuantities,
+            selectedEcoBasketOptions: confirmedEcoBasketOptions
+        )
+        return !myOrderSnapshotsMatch(selected, confirmed)
     }
 
     var isReadOnlyConfirmedView: Bool {
