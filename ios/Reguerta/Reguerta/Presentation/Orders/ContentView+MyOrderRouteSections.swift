@@ -54,29 +54,19 @@ extension MyOrderRouteView {
                 }
 
             case .empty:
-                Text(LocalizedStringKey(AccessL10nKey.myOrderPreviousEmpty))
-                    .font(tokens.typography.body)
-                    .foregroundStyle(tokens.colors.feedbackError)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.horizontal, tokens.spacing.lg)
-                    .padding(.vertical, tokens.spacing.xl)
+                reguertaCard {
+                    Text(LocalizedStringKey(AccessL10nKey.myOrderPreviousEmpty))
+                        .font(tokens.typography.bodySecondary)
+                        .foregroundStyle(tokens.colors.textSecondary)
+                }
 
             case .error:
-                reguertaCard {
-                    VStack(alignment: .leading, spacing: tokens.spacing.sm) {
-                        Text(LocalizedStringKey(AccessL10nKey.myOrderPreviousError))
-                            .font(tokens.typography.bodySecondary)
-                            .foregroundStyle(tokens.colors.textSecondary)
-                        reguertaButton(
-                            LocalizedStringKey(AccessL10nKey.myOrderPreviousRetry),
-                            variant: .text,
-                            fullWidth: false
-                        ) {
-                            Task {
-                                await viewModel.retryPreviousOrder()
-                            }
-                        }
+                OrderLoadFailureCard(
+                    message: LocalizedStringKey(AccessL10nKey.myOrderPreviousError),
+                    retryTitle: LocalizedStringKey(AccessL10nKey.myOrderPreviousRetry)
+                ) {
+                    Task {
+                        await viewModel.retryPreviousOrder()
                     }
                 }
 

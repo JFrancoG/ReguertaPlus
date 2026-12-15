@@ -24,6 +24,7 @@
 - [x] Execute unit tests for impacted areas.
 - [x] Execute required integration tests.
 - [ ] Perform full manual acceptance validation.
+- [x] Verify the previous-order empty notice and error retry on iOS and Android. [Previous order evidence](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#empty-and-error-notices-in-the-previous-order).
 
 ## 6. Documentation
 - [ ] Update technical notes in the linked issue.

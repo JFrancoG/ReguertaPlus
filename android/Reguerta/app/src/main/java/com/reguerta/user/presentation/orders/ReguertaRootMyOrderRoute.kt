@@ -1238,35 +1238,14 @@ private fun MyOrderPreviousOrderSummary(
                 }
 
                 MyOrderPreviousOrderState.Empty -> {
-                    Text(
-                        text = stringResource(R.string.my_order_previous_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 24.dp),
-                    )
+                    MyOrderNotice(message = stringResource(R.string.my_order_previous_empty))
                 }
 
                 MyOrderPreviousOrderState.Error -> {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.my_order_previous_error),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            TextButton(onClick = onRefresh) {
-                                Text(text = stringResource(R.string.my_order_previous_retry))
-                            }
-                        }
-                    }
+                    MyOrderRetryNotice(
+                        message = stringResource(R.string.my_order_previous_error),
+                        onRetry = onRefresh,
+                    )
                 }
 
                 is MyOrderPreviousOrderState.Loaded -> {
