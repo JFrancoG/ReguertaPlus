@@ -40,7 +40,7 @@ struct AuthShellView: View {
         tokens: .light,
         openURL: EnvironmentValues().openURL
     )
-    .reguertaAuthRoutePreviewSurface(tokens: .light, scrollsContent: false)
+    .reguertaAuthRoutePreviewSurface(tokens: .light, scrollsContent: false, route: .register)
     .environment(\.dynamicTypeSize, .accessibility5)
 }
 

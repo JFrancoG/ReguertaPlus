@@ -7,6 +7,8 @@ import com.reguerta.user.presentation.root.normalized
 import com.reguerta.user.presentation.root.toIsoWeekStartDate
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.annotation.VisibleForTesting
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -19,26 +21,36 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Remove
@@ -52,16 +64,21 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -72,17 +89,21 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.google.android.gms.tasks.Tasks
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
@@ -90,10 +111,14 @@ import com.reguerta.user.R
 import com.reguerta.user.data.firestore.ReguertaFirestoreCollection
 import com.reguerta.user.data.firestore.ReguertaFirestoreEnvironment
 import com.reguerta.user.data.firestore.ReguertaFirestorePath
+import com.reguerta.user.data.orders.skipsEcoBasketPickupAtOrder
+import com.reguerta.user.data.products.decodeProductDocument
+import com.reguerta.user.data.products.ecoBasketPriceSchedule
 import com.reguerta.user.data.firestore.ReguertaRuntimeEnvironment
 import com.reguerta.user.domain.access.Member
 import com.reguerta.user.domain.access.isProducer
 import com.reguerta.user.domain.calendar.DeliveryCalendarOverride
+import com.reguerta.user.domain.calendar.DeliveryCalendarZoneId
 import com.reguerta.user.domain.calendar.DeliveryWeekday
 import com.reguerta.user.domain.commitments.SeasonalCommitment
 import com.reguerta.user.domain.products.Product
@@ -105,15 +130,15 @@ import com.reguerta.user.domain.products.maximumSelectionCount
 import com.reguerta.user.domain.products.minimumSelectionCount
 import com.reguerta.user.domain.products.selectedQuantity
 import com.reguerta.user.domain.orders.resolveOrderSummaryTotal
-import com.reguerta.user.domain.shifts.ShiftAssignment
+import com.reguerta.user.presentation.root.buildDeliveryCalendarOverride
 import com.reguerta.user.ui.components.auth.ReguertaDialog
 import com.reguerta.user.ui.components.auth.ReguertaDialogAction
 import com.reguerta.user.ui.components.auth.ReguertaDialogType
 import com.reguerta.user.ui.components.auth.ReguertaButton
-import com.reguerta.user.ui.components.auth.ReguertaFloatingActionButton
 import com.reguerta.user.ui.components.auth.ReguertaListActionIconButton
 import com.reguerta.user.ui.components.auth.ReguertaListItemCard
 import com.reguerta.user.ui.theme.ReguertaThemeTokens
+import com.reguerta.user.ui.theme.disabledActionContainerColor
 import java.text.Normalizer
 import java.time.DayOfWeek
 import java.time.Instant
@@ -124,6 +149,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.max
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -136,23 +162,9 @@ private const val MyOrderCartQuantitiesSuffix = ".quantities"
 private const val MyOrderCartOptionsSuffix = ".eco_options"
 private const val MyOrderConfirmedQuantitiesSuffix = ".confirmed_quantities"
 private const val MyOrderConfirmedOptionsSuffix = ".confirmed_eco_options"
+private val CatalogWhitespaceRegex = "[\\p{Z}\\s]+".toRegex()
 private val DiacriticMarksRegex = "\\p{Mn}+".toRegex()
 private val MyOrderOwnerFieldNames = listOf("userId", "memberId")
-
-private enum class MyOrderProducerStatus(val wireValue: String) {
-    UNREAD("unread"),
-    READ("read"),
-    PREPARED("prepared"),
-    DELIVERED("delivered"),
-    ;
-
-    companion object {
-        fun fromWireValue(rawValue: String?): MyOrderProducerStatus {
-            val normalized = rawValue?.trim()?.lowercase(Locale.ROOT)
-            return entries.firstOrNull { status -> status.wireValue == normalized } ?: UNREAD
-        }
-    }
-}
 
 private data class MyOrderProducerGroup(
     val vendorId: String,
@@ -177,6 +189,8 @@ private sealed interface MyOrderCheckoutDialogState {
     data class IncompatibleCommitments(val productNames: List<String>) : MyOrderCheckoutDialogState
 
     data object EcoBasketPriceMismatch : MyOrderCheckoutDialogState
+    data object EcoBasketPriceChanged : MyOrderCheckoutDialogState
+    data object OrderWindowClosed : MyOrderCheckoutDialogState
 
     data object SubmitFailed : MyOrderCheckoutDialogState
 
@@ -189,35 +203,40 @@ private sealed interface MyOrderCheckoutDialogState {
 internal data class MyOrderCartSnapshot(
     val selectedQuantities: Map<String, Int>,
     val selectedEcoBasketOptions: Map<String, String>,
-)
+) {
+    fun hasSameSelectionAs(other: MyOrderCartSnapshot): Boolean =
+        selectedQuantities == other.selectedQuantities && selectedQuantities.keys.all { productId ->
+            val option = selectedEcoBasketOptions[productId] ?: EcoBasketOptionPickup
+            val otherOption = other.selectedEcoBasketOptions[productId] ?: EcoBasketOptionPickup
+            option == otherOption
+        }
+}
 
 private data class MyOrderConfirmedLine(
     val product: Product,
     val unitsSelected: Int,
     val quantityAtOrder: Double,
     val subtotal: Double,
+    val skipsEcoBasketPickup: Boolean,
 )
 
 private data class MyOrderConfirmedGroup(
     val vendorId: String,
     val companyName: String,
-    val producerStatus: MyOrderProducerStatus,
     val lines: List<MyOrderConfirmedLine>,
     val subtotal: Double,
-)
-
-private data class MyOrderProducerStatusSnapshot(
-    val byVendor: Map<String, MyOrderProducerStatus>,
-    val legacyStatus: MyOrderProducerStatus,
 )
 
 private data class MyOrderPreviousOrderLine(
     val vendorId: String,
     val companyName: String,
+    val productId: String,
     val productName: String,
     val packagingLine: String,
     val quantityLabel: String,
     val subtotal: Double,
+    val savedPrice: Double?,
+    val skipsEcoBasketPickup: Boolean,
 )
 
 private data class MyOrderPreviousOrderGroup(
@@ -246,6 +265,7 @@ private sealed interface MyOrderPreviousOrderState {
 internal data class MyOrderConsultaWindow(
     val isConsultaPhase: Boolean,
     val previousWeekKey: String,
+    val isOrderWindowOpen: Boolean,
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -254,19 +274,21 @@ internal fun MyOrderRoute(
     modifier: Modifier = Modifier,
     currentMember: Member?,
     members: List<Member>,
-    products: List<Product>,
+    catalogProducts: List<Product>,
     seasonalCommitments: List<SeasonalCommitment>,
-    shifts: List<ShiftAssignment>,
     defaultDeliveryDayOfWeek: DeliveryWeekday?,
     deliveryCalendarOverrides: List<DeliveryCalendarOverride>,
     nowOverrideMillis: Long?,
     isLoading: Boolean,
     cartOpenRequests: Int,
     routeEntryRequests: Int,
+    sessionEpoch: Long,
     onRefresh: () -> Unit,
     onCartUnitsChange: (Int) -> Unit,
     onReadOnlyModeChange: (Boolean) -> Unit = {},
     onCartVisibilityChange: (Boolean) -> Unit = {},
+    onEditConfirmedOrderActionChange: ((() -> Unit)?) -> Unit = {},
+    onReturnToConfirmedOrderActionChange: ((() -> Boolean)?) -> Unit = {},
     onCheckoutSuccessAcknowledge: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -280,16 +302,15 @@ internal fun MyOrderRoute(
     var isSubmittingCheckout by remember { mutableStateOf(false) }
     var checkoutDialogState by remember { mutableStateOf<MyOrderCheckoutDialogState?>(null) }
     var isViewingConfirmedOrder by rememberSaveable { mutableStateOf(false) }
-    var previousOrderState by remember { mutableStateOf<MyOrderPreviousOrderState>(MyOrderPreviousOrderState.Loading) }
-    var confirmedProducerStatusesByVendor by remember { mutableStateOf<Map<String, MyOrderProducerStatus>>(emptyMap()) }
-    var confirmedLegacyProducerStatus by remember { mutableStateOf(MyOrderProducerStatus.UNREAD) }
+    var previousOrderState by remember(currentMember?.id) {
+        mutableStateOf<MyOrderPreviousOrderState>(MyOrderPreviousOrderState.Loading)
+    }
     val effectiveNowMillis = remember(nowOverrideMillis) { nowOverrideMillis ?: System.currentTimeMillis() }
-    val currentWeekKey = remember(effectiveNowMillis) { effectiveNowMillis.toWeekKey() }
-    val consultaWindow = remember(defaultDeliveryDayOfWeek, deliveryCalendarOverrides, shifts, effectiveNowMillis) {
+    val currentWeekKey = remember(effectiveNowMillis) { effectiveNowMillis.toWeekKey(DeliveryCalendarZoneId) }
+    val consultaWindow = remember(defaultDeliveryDayOfWeek, deliveryCalendarOverrides, effectiveNowMillis) {
         resolveMyOrderConsultaWindow(
             defaultDeliveryDayOfWeek = defaultDeliveryDayOfWeek,
             deliveryCalendarOverrides = deliveryCalendarOverrides,
-            shifts = shifts,
             now = Instant.ofEpochMilli(effectiveNowMillis),
         )
     }
@@ -305,6 +326,17 @@ internal fun MyOrderRoute(
         currentMember?.committedEcoBasketProducerId(members = members)
     }
     val commonPurchasesGroupName = stringResource(R.string.my_order_common_purchases_group_name)
+
+    val products = remember(catalogProducts, previousOrderState, currentWeekKey) {
+        val savedLines = (previousOrderState as? MyOrderPreviousOrderState.Loaded)?.snapshot
+            ?.takeIf { it.weekKey == currentWeekKey }
+            ?.groups?.flatMap { it.lines }?.groupBy(MyOrderPreviousOrderLine::productId).orEmpty()
+        catalogProducts.map { product ->
+            val savedPrice = savedLines[product.id]?.map { it.savedPrice }?.distinct()?.singleOrNull()
+                ?.takeIf { product.isEcoBasket }
+            if (savedPrice == null) product else product.copy(price = savedPrice)
+        }
+    }
 
     val groupedProducts = remember(products, normalizedQuery, committedProducerId, commonPurchasesGroupName) {
         val filteredProducts = products.filter { product ->
@@ -325,17 +357,11 @@ internal fun MyOrderRoute(
     val selectedProducts = remember(products, selectedQuantities) {
         products.filter { product -> selectedQuantities[product.id].orZero > 0 }
     }
-    val confirmedOrderGroups = remember(
-        selectedProducts,
-        selectedQuantities,
-        confirmedProducerStatusesByVendor,
-        confirmedLegacyProducerStatus,
-    ) {
+    val confirmedOrderGroups = remember(selectedProducts, selectedQuantities, confirmedEcoBasketOptions) {
         buildMyOrderConfirmedGroups(
             selectedProducts = selectedProducts,
             selectedQuantities = selectedQuantities,
-            producerStatusesByVendor = confirmedProducerStatusesByVendor,
-            fallbackStatus = confirmedLegacyProducerStatus,
+            confirmedEcoBasketOptions = confirmedEcoBasketOptions,
         )
     }
     val selectedUnits = remember(selectedQuantities) {
@@ -347,17 +373,12 @@ internal fun MyOrderRoute(
     val hasConfirmedOrder = remember(confirmedQuantities) {
         confirmedQuantities.isNotEmpty()
     }
-    val hasPendingConfirmedEdits = remember(
-        hasConfirmedOrder,
-        selectedQuantities,
-        selectedEcoBasketOptions,
-        confirmedQuantities,
-        confirmedEcoBasketOptions,
-    ) {
-        hasConfirmedOrder && (
-            selectedQuantities != confirmedQuantities ||
-                selectedEcoBasketOptions != confirmedEcoBasketOptions
-            )
+    val hasPendingConfirmedEdits by remember {
+        derivedStateOf {
+            confirmedQuantities.isNotEmpty() &&
+                !MyOrderCartSnapshot(selectedQuantities, selectedEcoBasketOptions)
+                    .hasSameSelectionAs(MyOrderCartSnapshot(confirmedQuantities, confirmedEcoBasketOptions))
+        }
     }
     val isReadOnlyConfirmedView = remember(
         hasConfirmedOrder,
@@ -374,6 +395,59 @@ internal fun MyOrderRoute(
     val shouldShowDatabaseOrderSummary = isConsultaPhase ||
         (!hasConfirmedOrder && previousOrderState is MyOrderPreviousOrderState.Loaded)
     val isReadOnlyMode = isReadOnlyConfirmedView || shouldShowDatabaseOrderSummary
+    val canEditConfirmedOrder = isReadOnlyConfirmedView && !shouldShowDatabaseOrderSummary
+    val editConfirmedOrderIsCurrent by rememberUpdatedState(canEditConfirmedOrder)
+    val publishEditConfirmedOrderAction by rememberUpdatedState(onEditConfirmedOrderActionChange)
+    DisposableEffect(canEditConfirmedOrder, cartStorageKey, sessionEpoch) {
+        val editAction: (() -> Unit)? = if (canEditConfirmedOrder) {
+            { if (editConfirmedOrderIsCurrent) isViewingConfirmedOrder = false }
+        } else {
+            null
+        }
+        publishEditConfirmedOrderAction(editAction)
+        onDispose { publishEditConfirmedOrderAction(null) }
+    }
+    val navigationContext = cartStorageKey to sessionEpoch
+    val currentNavigationContext by rememberUpdatedState(navigationContext)
+    val isOrderConsultation by rememberUpdatedState(isConsultaPhase)
+    val isOrderLoading by rememberUpdatedState(isLoading)
+    val publishReturnAction by rememberUpdatedState(onReturnToConfirmedOrderActionChange)
+
+    fun persistLocalDraft() {
+        persistMyOrderCartSnapshot(
+            context = context,
+            storageKey = cartStorageKey,
+            selectedQuantities = selectedQuantities,
+            selectedEcoBasketOptions = selectedEcoBasketOptions,
+            keepEmptyDraft = confirmedQuantities.isNotEmpty(),
+        )
+    }
+
+    fun isEditingConfirmedOrder(): Boolean =
+        navigationContext == currentNavigationContext && hasRestoredCartState &&
+            !isOrderConsultation && !isOrderLoading && !isViewingConfirmedOrder &&
+            !isSubmittingCheckout && checkoutDialogState == null && confirmedQuantities.isNotEmpty()
+
+    fun returnToConfirmedOrder(): Boolean {
+        if (!isEditingConfirmedOrder()) return false
+        if (hasPendingConfirmedEdits) {
+            // Leaving immediately after an edit can cancel its route-scoped persistence effect.
+            persistLocalDraft()
+            return false
+        }
+        isCartVisible = false
+        isViewingConfirmedOrder = true
+        return true
+    }
+
+    DisposableEffect(navigationContext) {
+        publishReturnAction(::returnToConfirmedOrder)
+        onDispose { publishReturnAction(null) }
+    }
+    BackHandler(enabled = isEditingConfirmedOrder() && !hasPendingConfirmedEdits) {
+        returnToConfirmedOrder()
+    }
+
     LaunchedEffect(isReadOnlyMode) {
         onReadOnlyModeChange(isReadOnlyMode)
     }
@@ -391,6 +465,7 @@ internal fun MyOrderRoute(
     val finalizeActionLabel = stringResource(R.string.my_order_finalize_action)
     val canSubmitOrder = !isSubmittingCheckout &&
         !isReadOnlyMode &&
+        consultaWindow.isOrderWindowOpen &&
         selectedUnits > 0 &&
         (!hasConfirmedOrder || hasPendingConfirmedEdits)
     val cartTotal = remember(selectedProducts, selectedQuantities) {
@@ -416,14 +491,8 @@ internal fun MyOrderRoute(
         )
         confirmedQuantities = confirmedSnapshot.selectedQuantities
         confirmedEcoBasketOptions = confirmedSnapshot.selectedEcoBasketOptions
-        val initialSelectionSnapshot = if (cartSnapshot.selectedQuantities.isNotEmpty()) {
-            cartSnapshot
-        } else {
-            confirmedSnapshot
-        }
-        val isSelectionEqualToConfirmed =
-            initialSelectionSnapshot.selectedQuantities == confirmedSnapshot.selectedQuantities &&
-                initialSelectionSnapshot.selectedEcoBasketOptions == confirmedSnapshot.selectedEcoBasketOptions
+        val initialSelectionSnapshot = cartSnapshot ?: confirmedSnapshot
+        val isSelectionEqualToConfirmed = initialSelectionSnapshot.hasSameSelectionAs(confirmedSnapshot)
         isViewingConfirmedOrder = confirmedSnapshot.selectedQuantities.isNotEmpty() && isSelectionEqualToConfirmed
         selectedQuantities = initialSelectionSnapshot.selectedQuantities
         selectedEcoBasketOptions = initialSelectionSnapshot.selectedEcoBasketOptions
@@ -432,39 +501,16 @@ internal fun MyOrderRoute(
         } else if (isViewingConfirmedOrder) {
             isCartVisible = false
         }
-        if (confirmedSnapshot.selectedQuantities.isEmpty()) {
-            confirmedProducerStatusesByVendor = emptyMap()
-            confirmedLegacyProducerStatus = MyOrderProducerStatus.UNREAD
-        }
         hasRestoredCartState = true
-    }
-    LaunchedEffect(currentMember?.id, currentWeekKey, hasConfirmedOrder, isConsultaPhase) {
-        val memberId = currentMember?.id?.takeIf(String::isNotBlank)
-        if (isConsultaPhase || !hasConfirmedOrder || memberId == null) {
-            confirmedProducerStatusesByVendor = emptyMap()
-            confirmedLegacyProducerStatus = MyOrderProducerStatus.UNREAD
-            return@LaunchedEffect
-        }
-        val statusSnapshot = loadMyOrderProducerStatuses(
-            memberId = memberId,
-            weekKey = currentWeekKey,
-        )
-        confirmedProducerStatusesByVendor = statusSnapshot.byVendor
-        confirmedLegacyProducerStatus = statusSnapshot.legacyStatus
     }
     LaunchedEffect(
         cartStorageKey,
         hasRestoredCartState,
         selectedQuantities,
         selectedEcoBasketOptions,
+        hasConfirmedOrder,
     ) {
-        if (!hasRestoredCartState) return@LaunchedEffect
-        persistMyOrderCartSnapshot(
-            context = context,
-            storageKey = cartStorageKey,
-            selectedQuantities = selectedQuantities,
-            selectedEcoBasketOptions = selectedEcoBasketOptions,
-        )
+        if (hasRestoredCartState) persistLocalDraft()
     }
     LaunchedEffect(displayedOrderWeekKey, currentMember?.id) {
         previousOrderState = MyOrderPreviousOrderState.Loading
@@ -478,8 +524,9 @@ internal fun MyOrderRoute(
         seasonalCommitmentLimitsByProductId,
         hasRestoredCartState,
         isViewingConfirmedOrder,
+        isSubmittingCheckout,
     ) {
-        if (!hasRestoredCartState || isViewingConfirmedOrder) return@LaunchedEffect
+        if (!hasRestoredCartState || isViewingConfirmedOrder || isSubmittingCheckout) return@LaunchedEffect
         val sanitizedSelection = sanitizeMyOrderSelection(
             products = products,
             selectedQuantities = selectedQuantities,
@@ -499,7 +546,7 @@ internal fun MyOrderRoute(
     }
 
     val decreaseProduct: (Product) -> Unit = { product ->
-        if (!isReadOnlyMode) {
+        if (!isReadOnlyMode && !isSubmittingCheckout) {
             val currentQty = selectedQuantities[product.id].orZero
             if (currentQty > 0) {
                 val updatedQuantities = if (currentQty <= product.minimumSelectionCount) {
@@ -519,7 +566,7 @@ internal fun MyOrderRoute(
     }
 
     val increaseProduct: (Product) -> Unit = { product ->
-        if (!isReadOnlyMode) {
+        if (!isReadOnlyMode && !isSubmittingCheckout) {
             val currentQty = selectedQuantities[product.id].orZero
             if (
                 canIncrease(
@@ -544,7 +591,6 @@ internal fun MyOrderRoute(
             animationSpec = tween(durationMillis = MyOrderCartAnimationMillis),
             label = "my_order_cart_offset",
         )
-        val producerHeaderEdgeInset = ReguertaThemeTokens.spacing.lg
 
         Box(modifier = Modifier.fillMaxSize()) {
             if (isReadOnlyMode) {
@@ -565,7 +611,6 @@ internal fun MyOrderRoute(
                     MyOrderConfirmedSummary(
                         groups = confirmedOrderGroups,
                         total = cartTotal,
-                        onEdit = { isViewingConfirmedOrder = false },
                     )
                 }
             } else if (isLoading) {
@@ -580,72 +625,83 @@ internal fun MyOrderRoute(
                     )
                 }
             } else {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
+                Column(modifier = Modifier.fillMaxSize()) {
                     MyOrderHeader()
 
-                    if (groupedProducts.isEmpty()) {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.my_order_products_empty),
-                                    style = MaterialTheme.typography.bodyMedium,
+                    @OptIn(ExperimentalLayoutApi::class)
+                    val searchOverlaysCatalog = !WindowInsets.isImeVisible && groupedProducts.isNotEmpty()
+                    val spacing = ReguertaThemeTokens.spacing
+                    // The home shell already leaves 16 dp below the route.
+                    val searchNavigationInset = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
+                        .exclude(WindowInsets(bottom = 16.dp))
+                    Scaffold(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        containerColor = Color.Transparent,
+                        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                        bottomBar = {
+                            if (!isCartVisible) {
+                                MyOrderSearchBar(
+                                    searchQuery = searchQuery,
+                                    onSearchQueryChange = { searchQuery = it },
+                                    overlaysCatalog = searchOverlaysCatalog,
+                                    modifier = Modifier.windowInsetsPadding(searchNavigationInset).padding(
+                                        top = if (searchOverlaysCatalog) 0.dp else spacing.sm,
+                                        bottom = spacing.sm,
+                                    ),
                                 )
-                                TextButton(onClick = onRefresh) {
-                                    Text(text = stringResource(R.string.products_refresh_action))
-                                }
                             }
-                        }
-                    } else {
+                        },
+                    ) { footerPadding ->
+                        val footerHeight = footerPadding.calculateBottomPadding()
                         LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(top = 4.dp, bottom = 144.dp),
+                            modifier = Modifier.fillMaxSize().padding(
+                                top = 12.dp,
+                                bottom = if (searchOverlaysCatalog) 0.dp else footerHeight,
+                            ),
+                            contentPadding = PaddingValues(
+                                top = 4.dp,
+                                bottom = 12.dp + if (searchOverlaysCatalog) footerHeight else 0.dp,
+                            ),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            groupedProducts.forEach { group ->
-                                stickyHeader(key = "header_${group.vendorId}") {
-                                    ProducerGroupHeader(
-                                        group = group,
-                                        modifier = Modifier
-                                            .requiredWidth(
-                                                cartPanelWidth + producerHeaderEdgeInset + producerHeaderEdgeInset,
-                                            )
-                                            .offset(x = -producerHeaderEdgeInset),
-                                    )
+                            if (groupedProducts.isEmpty()) {
+                                item {
+                                    val noSearchMatches = normalizedQuery.isNotBlank() && products.isNotEmpty()
+                                    MyOrderNotice(
+                                        message = stringResource(
+                                            if (noSearchMatches) R.string.my_order_products_no_search_matches
+                                            else R.string.my_order_products_empty,
+                                        ),
+                                    ) {
+                                        if (!noSearchMatches) {
+                                            TextButton(onClick = onRefresh) {
+                                                Text(text = stringResource(R.string.products_refresh_action))
+                                            }
+                                        }
+                                    }
                                 }
-                                items(
-                                    items = group.products,
-                                    key = Product::id,
-                                ) { product ->
-                                    MyOrderProductCard(
-                                        product = product,
-                                        quantity = selectedQuantities[product.id].orZero,
-                                        commitmentLimit = seasonalCommitmentLimitsByProductId[product.id],
-                                        isEditable = !isReadOnlyMode,
-                                        onIncrease = { increaseProduct(product) },
-                                        onDecrease = { decreaseProduct(product) },
-                                    )
+                            } else {
+                                groupedProducts.forEach { group ->
+                                    stickyHeader(key = "header_${group.vendorId}") {
+                                        ProducerGroupHeader(group)
+                                    }
+                                    items(
+                                        items = group.products,
+                                        key = Product::id,
+                                    ) { product ->
+                                        MyOrderProductCard(
+                                            product = product,
+                                            quantity = selectedQuantities[product.id].orZero,
+                                            commitmentLimit = seasonalCommitmentLimitsByProductId[product.id],
+                                            isEditable = !isReadOnlyMode && !isSubmittingCheckout,
+                                            onIncrease = { increaseProduct(product) },
+                                            onDecrease = { decreaseProduct(product) },
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
-
-                if (!isCartVisible) {
-                    SearchBarOverlay(
-                        searchQuery = searchQuery,
-                        onSearchQueryChange = { searchQuery = it },
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(bottom = 40.dp),
-                    )
                 }
 
                 if (isCartVisible) {
@@ -665,10 +721,11 @@ internal fun MyOrderRoute(
                         .offset(x = cartPanelOffsetX),
                     color = MaterialTheme.colorScheme.surface,
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Column(modifier = Modifier.fillMaxSize()) {
                         Column(
                             modifier = Modifier
-                                .fillMaxSize()
+                                .weight(1f)
+                                .fillMaxWidth()
                                 .padding(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -698,8 +755,7 @@ internal fun MyOrderRoute(
                             } else {
                                 LazyColumn(
                                     modifier = Modifier.weight(1f),
-                                    contentPadding = PaddingValues(bottom = 96.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(ReguertaThemeTokens.spacing.sm),
                                 ) {
                                     items(
                                         items = selectedProducts,
@@ -710,11 +766,11 @@ internal fun MyOrderRoute(
                                             quantity = selectedQuantities[product.id].orZero,
                                             commitmentLimit = seasonalCommitmentLimitsByProductId[product.id],
                                             ecoBasketOption = selectedEcoBasketOptions[product.id],
-                                            isEditable = !isReadOnlyConfirmedView,
+                                            isEditable = !isReadOnlyConfirmedView && !isSubmittingCheckout,
                                             onIncrease = { increaseProduct(product) },
                                             onDecrease = { decreaseProduct(product) },
                                             onEcoBasketOptionChange = { selectedOption ->
-                                                if (!isReadOnlyConfirmedView) {
+                                                if (!isReadOnlyConfirmedView && !isSubmittingCheckout) {
                                                     selectedEcoBasketOptions =
                                                         selectedEcoBasketOptions + (product.id to selectedOption)
                                                 }
@@ -726,13 +782,22 @@ internal fun MyOrderRoute(
                         }
 
                     if (!isReadOnlyMode) {
-                        ReguertaFloatingActionButton(
+                        ReguertaButton(
                             label = finalizeActionLabel,
                             onClick = checkoutClick@{
+                                if (isSubmittingCheckout) return@checkoutClick
+                                if (!isCheckoutOpenForWeek(
+                                        currentWeekKey, defaultDeliveryDayOfWeek, deliveryCalendarOverrides,
+                                        nowOverrideMillis ?: System.currentTimeMillis(),
+                                    )
+                                ) {
+                                    checkoutDialogState = MyOrderCheckoutDialogState.OrderWindowClosed
+                                    return@checkoutClick
+                                }
                                 val validationResult = validateMyOrderCheckout(
                                     currentMember = currentMember,
                                     members = members,
-                                    products = products,
+                                    products = catalogProducts,
                                     seasonalCommitments = seasonalCommitments,
                                     selectedQuantities = selectedQuantities,
                                     selectedEcoBasketOptions = selectedEcoBasketOptions,
@@ -769,40 +834,51 @@ internal fun MyOrderRoute(
                                     return@checkoutClick
                                 }
 
+                                val submittedOrder = MyOrderCartSnapshot(selectedQuantities, selectedEcoBasketOptions)
+                                val submittedTotal = cartTotal
+                                val submittedNoPickupUnits = noPickupEcoBasketUnits
+                                isSubmittingCheckout = true
                                 coroutineScope.launch {
-                                    isSubmittingCheckout = true
-                                    val didPersist = submitCheckoutOrderToFirestore(
+                                    val result = submitCheckoutOrderToFirestore(
                                         currentMember = currentMember,
                                         weekKey = currentWeekKey,
                                         products = products,
-                                        selectedQuantities = selectedQuantities,
-                                        selectedEcoBasketOptions = selectedEcoBasketOptions,
+                                        selectedQuantities = submittedOrder.selectedQuantities,
+                                        selectedEcoBasketOptions = submittedOrder.selectedEcoBasketOptions,
+                                        defaultDeliveryDayOfWeek = defaultDeliveryDayOfWeek,
+                                        deliveryCalendarOverrides = deliveryCalendarOverrides,
+                                        nowMillisProvider = { nowOverrideMillis ?: System.currentTimeMillis() },
                                     )
                                     isSubmittingCheckout = false
-                                    if (!didPersist) {
-                                        checkoutDialogState = MyOrderCheckoutDialogState.SubmitFailed
+                                    if (result != MyOrderCheckoutSubmission.SAVED) {
+                                        checkoutDialogState = when (result) {
+                                            MyOrderCheckoutSubmission.PRICE_CHANGED -> MyOrderCheckoutDialogState.EcoBasketPriceChanged
+                                            MyOrderCheckoutSubmission.WINDOW_CLOSED -> MyOrderCheckoutDialogState.OrderWindowClosed
+                                            else -> MyOrderCheckoutDialogState.SubmitFailed
+                                        }
                                         return@launch
                                     }
 
                                     persistMyOrderConfirmedSnapshot(
                                         context = context,
                                         storageKey = cartStorageKey,
-                                        selectedQuantities = selectedQuantities,
-                                        selectedEcoBasketOptions = selectedEcoBasketOptions,
+                                        selectedQuantities = submittedOrder.selectedQuantities,
+                                        selectedEcoBasketOptions = submittedOrder.selectedEcoBasketOptions,
                                     )
-                                    confirmedQuantities = selectedQuantities
-                                    confirmedEcoBasketOptions = selectedEcoBasketOptions
+                                    confirmedQuantities = submittedOrder.selectedQuantities
+                                    confirmedEcoBasketOptions = submittedOrder.selectedEcoBasketOptions
                                     isViewingConfirmedOrder = true
                                     checkoutDialogState = MyOrderCheckoutDialogState.ReadyToSubmit(
-                                        total = cartTotal,
-                                        noPickupEcoBaskets = noPickupEcoBasketUnits,
+                                        total = submittedTotal,
+                                        noPickupEcoBaskets = submittedNoPickupUnits,
                                     )
                                 }
                             },
                             enabled = canSubmitOrder,
                             loading = isSubmittingCheckout,
                             modifier = Modifier
-                                .align(Alignment.BottomCenter),
+                                .navigationBarsPadding()
+                                .padding(start = 28.dp, end = 28.dp, bottom = 8.dp),
                         )
                     }
                 }
@@ -900,6 +976,36 @@ internal fun MyOrderRoute(
                 )
             }
 
+            MyOrderCheckoutDialogState.EcoBasketPriceChanged -> {
+                ReguertaDialog(
+                    type = ReguertaDialogType.INFO,
+                    title = stringResource(R.string.my_order_eco_basket_price_changed_title),
+                    message = stringResource(R.string.my_order_eco_basket_price_changed_message),
+                    primaryAction = ReguertaDialogAction(
+                        label = stringResource(R.string.common_action_accept),
+                        onClick = {
+                            checkoutDialogState = null
+                            onRefresh()
+                            coroutineScope.launch {
+                                previousOrderState = loadMyOrderPreviousOrderState(currentMember, displayedOrderWeekKey)
+                            }
+                        },
+                    ),
+                )
+            }
+
+            MyOrderCheckoutDialogState.OrderWindowClosed -> {
+                ReguertaDialog(
+                    type = ReguertaDialogType.INFO,
+                    title = stringResource(R.string.my_order_window_closed_title),
+                    message = stringResource(R.string.my_order_window_closed_message),
+                    primaryAction = ReguertaDialogAction(
+                        label = stringResource(R.string.common_action_accept),
+                        onClick = { checkoutDialogState = null },
+                    ),
+                )
+            }
+
             is MyOrderCheckoutDialogState.EcoBasketPriceMismatch -> {
                 ReguertaDialog(
                     type = ReguertaDialogType.ERROR,
@@ -927,29 +1033,17 @@ private fun MyOrderHeader() {
 private fun MyOrderConfirmedSummary(
     groups: List<MyOrderConfirmedGroup>,
     total: Double,
-    onEdit: () -> Unit,
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                ReguertaButton(
-                    label = stringResource(R.string.my_order_edit_confirmed_action),
-                    onClick = onEdit,
-                    fullWidth = false,
-                )
-                Text(
-                    text = stringResource(R.string.my_order_editable_until_sunday_note),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(
+                text = stringResource(R.string.my_order_editable_until_sunday_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             if (groups.isEmpty()) {
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -988,19 +1082,72 @@ private fun MyOrderConfirmedSummary(
 
 @Composable
 private fun MyOrderConfirmedProducerCard(group: MyOrderConfirmedGroup) {
+    val locale = LocalLocale.current.platformLocale
+    val noPickupNote = stringResource(R.string.my_order_no_eco_basket_pickup_note)
     PersonalOrderSummaryProducerCard(
         companyName = group.companyName,
-        statusLabel = group.producerStatus.statusLabel(),
         lines = group.lines.map { line ->
             PersonalOrderSummaryLineUi(
                 productName = line.product.name,
-                packagingLine = line.product.packagingLine(),
+                packagingLine = line.product.packagingLine(locale),
                 quantityLabel = confirmedLineQuantityLabel(line = line),
                 subtotal = line.subtotal,
+                note = noPickupNote.takeIf { line.skipsEcoBasketPickup },
             )
         },
         subtotal = group.subtotal,
     )
+}
+
+@Composable
+internal fun MyOrderNotice(
+    message: String,
+    detail: String? = null,
+    messageStyle: TextStyle = MaterialTheme.typography.bodyLarge,
+    action: @Composable () -> Unit = {},
+) {
+    val colors = MaterialTheme.colorScheme
+    val spacing = ReguertaThemeTokens.spacing
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(ReguertaThemeTokens.radius.md),
+        color = colors.surface,
+        contentColor = colors.onSurface,
+        border = BorderStroke(1.dp, colors.outline),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = spacing.lg, vertical = spacing.md),
+            verticalArrangement = Arrangement.spacedBy(spacing.sm),
+        ) {
+            Text(text = message, style = messageStyle)
+            if (detail != null) {
+                Text(text = detail, style = MaterialTheme.typography.bodyLarge)
+            }
+            action()
+        }
+    }
+}
+
+@Composable
+internal fun MyOrderRetryNotice(
+    message: String,
+    onRetry: () -> Unit,
+    detail: String? = null,
+    @StringRes retryLabelRes: Int = R.string.my_order_previous_retry,
+) {
+    MyOrderNotice(message = message, detail = detail) {
+        BoxWithConstraints(
+            modifier = Modifier.fillMaxWidth().padding(top = ReguertaThemeTokens.spacing.sm),
+            contentAlignment = Alignment.Center,
+        ) {
+            ReguertaButton(
+                label = stringResource(retryLabelRes),
+                onClick = onRetry,
+                modifier = Modifier.widthIn(min = maxWidth / 2),
+                fullWidth = false,
+            )
+        }
+    }
 }
 
 @Composable
@@ -1034,35 +1181,14 @@ private fun MyOrderPreviousOrderSummary(
                 }
 
                 MyOrderPreviousOrderState.Empty -> {
-                    Text(
-                        text = stringResource(R.string.my_order_previous_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 24.dp),
-                    )
+                    MyOrderNotice(message = stringResource(R.string.my_order_previous_empty))
                 }
 
                 MyOrderPreviousOrderState.Error -> {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.my_order_previous_error),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            TextButton(onClick = onRefresh) {
-                                Text(text = stringResource(R.string.my_order_previous_retry))
-                            }
-                        }
-                    }
+                    MyOrderRetryNotice(
+                        message = stringResource(R.string.my_order_previous_error),
+                        onRetry = onRefresh,
+                    )
                 }
 
                 is MyOrderPreviousOrderState.Loaded -> {
@@ -1125,6 +1251,7 @@ private fun MyOrderPreviousProducerCard(group: MyOrderPreviousOrderGroup) {
     val locale = LocalConfiguration.current.locales[0]
     val singleQuantityLabel = stringResource(R.string.my_order_quantity_single)
     val pluralQuantityFormat = stringResource(R.string.my_order_quantity_plural_format)
+    val noPickupNote = stringResource(R.string.my_order_no_eco_basket_pickup_note)
     PersonalOrderSummaryProducerCard(
         companyName = group.companyName,
         lines = group.lines.map { line ->
@@ -1138,6 +1265,7 @@ private fun MyOrderPreviousProducerCard(group: MyOrderPreviousOrderGroup) {
                     pluralFormat = pluralQuantityFormat,
                 ),
                 subtotal = line.subtotal,
+                note = noPickupNote.takeIf { line.skipsEcoBasketPickup },
             )
         },
         subtotal = group.subtotal,
@@ -1155,13 +1283,11 @@ private fun MyOrderProducerDivider() {
 }
 
 @Composable
-private fun ProducerGroupHeader(
-    group: MyOrderProducerGroup,
-    modifier: Modifier = Modifier.fillMaxWidth(),
-) {
+private fun ProducerGroupHeader(group: MyOrderProducerGroup) {
     Row(
-        modifier = modifier
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f))
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -1172,10 +1298,6 @@ private fun ProducerGroupHeader(
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.primary,
         )
-        if (group.isCommittedEcoBasketProducer) {
-            Spacer(modifier = Modifier.width(8.dp))
-            BadgeChip(title = stringResource(R.string.my_order_products_badge_committed_eco_producer))
-        }
         if (group.isCommonPurchasesGroup) {
             Spacer(modifier = Modifier.width(8.dp))
             BadgeChip(title = stringResource(R.string.my_order_products_badge_common_purchase))
@@ -1215,26 +1337,33 @@ private fun MyOrderProductCard(
         currentQuantity = quantity,
         commitmentLimit = commitmentLimit,
     )
+    val spacing = ReguertaThemeTokens.spacing
+    val packagingLine = product.packagingLine(LocalLocale.current.platformLocale)
+    val description = product.description.trim()
+    val repeatsPackaging = description.replace(CatalogWhitespaceRegex, " ")
+        .equals(packagingLine.replace(CatalogWhitespaceRegex, " "), ignoreCase = true)
 
     ReguertaListItemCard {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(spacing.xs),
         ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                ProductImage(
-                    product = product,
-                    modifier = Modifier.align(Alignment.TopStart),
-                )
-                QuantityControls(
-                    product = product,
-                    quantity = quantity,
-                    canIncrease = isEditable && canIncrease,
-                    onIncrease = onIncrease,
-                    onDecrease = onDecrease,
-                    isEditable = isEditable,
-                    modifier = Modifier.align(Alignment.TopEnd),
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.md),
+            ) {
+                ProductImage(product = product, size = 56.dp)
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.TopEnd) {
+                    QuantityControls(
+                        product = product,
+                        quantity = quantity,
+                        canIncrease = isEditable && canIncrease,
+                        onIncrease = onIncrease,
+                        onDecrease = onDecrease,
+                        isEditable = isEditable,
+                        compactActions = true,
+                    )
+                }
             }
 
             Text(
@@ -1244,19 +1373,21 @@ private fun MyOrderProductCard(
                 color = MaterialTheme.colorScheme.onSurface,
             )
 
-            if (product.description.isNotBlank()) {
+            if (description.isNotEmpty() && !repeatsPackaging) {
                 Text(
-                    text = product.description,
+                    text = description,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
-            Text(
-                text = product.packagingLine(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (packagingLine.isNotEmpty()) {
+                Text(
+                    text = packagingLine,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1291,12 +1422,13 @@ private fun MyOrderProductCard(
 @Composable
 private fun ProductImage(
     product: Product,
+    size: Dp,
     modifier: Modifier = Modifier,
 ) {
     val unavailableProductPainter = painterResource(R.drawable.product_no_available)
     Box(
         modifier = modifier
-            .size(72.dp)
+            .size(size)
             .clip(RoundedCornerShape(8.dp))
             .background(MaterialTheme.colorScheme.surfaceVariant),
         contentAlignment = Alignment.Center,
@@ -1330,6 +1462,7 @@ private fun QuantityControls(
     onDecrease: () -> Unit,
     isEditable: Boolean,
     modifier: Modifier = Modifier,
+    compactActions: Boolean = false,
 ) {
     if (!isEditable) {
         if (quantity > 0) {
@@ -1344,6 +1477,7 @@ private fun QuantityControls(
         return
     }
     if (quantity == 0) {
+        val colors = MaterialTheme.colorScheme
         Button(
             onClick = onIncrease,
             enabled = canIncrease,
@@ -1351,10 +1485,10 @@ private fun QuantityControls(
             shape = RoundedCornerShape(12.dp),
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-                disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
+                disabledContainerColor = colors.disabledActionContainerColor,
+                disabledContentColor = colors.onSurface,
             ),
         ) {
             Text(
@@ -1369,24 +1503,21 @@ private fun QuantityControls(
             )
         }
     } else {
-        Row(
-            modifier = modifier,
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val quantityText = product.quantitySelectionText(quantity)
+        val quantityLabel: @Composable () -> Unit = {
             Text(
-                text = quantityText,
+                text = product.quantitySelectionText(quantity),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
-
+        }
+        val actions: @Composable () -> Unit = {
             QuantityActionButton(
                 icon = if (quantity <= product.minimumSelectionCount) Icons.Default.Delete else Icons.Default.Remove,
                 contentDescription = stringResource(R.string.my_order_decrease_action),
                 onClick = onDecrease,
                 containerColor = MaterialTheme.colorScheme.error,
                 contentColor = MaterialTheme.colorScheme.onError,
+                compact = compactActions,
             )
             QuantityActionButton(
                 icon = Icons.Default.Add,
@@ -1395,7 +1526,28 @@ private fun QuantityControls(
                 enabled = canIncrease,
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
+                compact = compactActions,
             )
+        }
+        if (compactActions) {
+            FlowRow(
+                modifier = modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalArrangement = Arrangement.spacedBy(ReguertaThemeTokens.spacing.xs),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                quantityLabel()
+                Row { actions() }
+            }
+        } else {
+            Row(
+                modifier = modifier,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                quantityLabel()
+                actions()
+            }
         }
     }
 }
@@ -1407,6 +1559,7 @@ private fun QuantityActionButton(
     onClick: () -> Unit,
     containerColor: Color,
     contentColor: Color,
+    compact: Boolean,
     enabled: Boolean = true,
 ) {
     ReguertaListActionIconButton(
@@ -1416,6 +1569,8 @@ private fun QuantityActionButton(
         contentColor = contentColor,
         enabled = enabled,
         onClick = onClick,
+        modifier = if (compact) Modifier.size(48.dp) else Modifier,
+        backgroundSize = if (compact) 38.dp else null,
     )
 }
 
@@ -1430,26 +1585,27 @@ private fun SelectedProductCard(
     onDecrease: () -> Unit,
     onEcoBasketOptionChange: (String) -> Unit,
 ) {
+    val spacing = ReguertaThemeTokens.spacing
     ReguertaListItemCard {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(spacing.xs),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                ProductImage(product = product)
+                ProductImage(product = product, size = 64.dp)
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(spacing.xs),
                 ) {
                     Text(
                         text = product.name,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
@@ -1464,26 +1620,30 @@ private fun SelectedProductCard(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    QuantityControls(
+                        product = product,
+                        quantity = quantity,
+                        canIncrease = isEditable && canIncrease(
+                            product = product,
+                            currentQuantity = quantity,
+                            commitmentLimit = commitmentLimit,
+                        ),
+                        onIncrease = onIncrease,
+                        onDecrease = onDecrease,
+                        isEditable = isEditable,
+                        modifier = Modifier.align(Alignment.End),
+                        compactActions = true,
+                    )
                 }
             }
 
-            QuantityControls(
-                product = product,
-                quantity = quantity,
-                canIncrease = isEditable && canIncrease(
-                    product = product,
-                    currentQuantity = quantity,
-                    commitmentLimit = commitmentLimit,
-                ),
-                onIncrease = onIncrease,
-                onDecrease = onDecrease,
-                isEditable = isEditable,
-                modifier = Modifier.align(Alignment.End),
-            )
-            if (product.isEcoBasket && quantity > 0 && isEditable) {
-                EcoBasketOptionSelector(
-                    selectedOption = ecoBasketOption ?: EcoBasketOptionPickup,
-                    onOptionSelected = onEcoBasketOptionChange,
+            if (product.isEcoBasket && quantity > 0) {
+                EcoBasketNoPickupSwitch(
+                    cannotPickUp = ecoBasketOption == EcoBasketOptionNoPickup,
+                    enabled = isEditable,
+                    onCannotPickUpChange = { cannotPickUp ->
+                        onEcoBasketOptionChange(if (cannotPickUp) EcoBasketOptionNoPickup else EcoBasketOptionPickup)
+                    },
                 )
             }
         }
@@ -1491,90 +1651,57 @@ private fun SelectedProductCard(
 }
 
 @Composable
-private fun EcoBasketOptionSelector(
-    selectedOption: String,
-    onOptionSelected: (String) -> Unit,
+private fun EcoBasketNoPickupSwitch(
+    cannotPickUp: Boolean,
+    enabled: Boolean,
+    onCannotPickUpChange: (Boolean) -> Unit,
 ) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(
+                value = cannotPickUp,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCannotPickUpChange,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(ReguertaThemeTokens.spacing.md),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(R.string.my_order_eco_basket_option_label),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
+            text = stringResource(R.string.my_order_eco_basket_cannot_pick_up),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
         )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            EcoBasketOptionButton(
-                title = stringResource(R.string.my_order_eco_basket_option_pickup),
-                isSelected = selectedOption == EcoBasketOptionPickup,
-                onClick = { onOptionSelected(EcoBasketOptionPickup) },
-                modifier = Modifier.weight(1f),
-            )
-            EcoBasketOptionButton(
-                title = stringResource(R.string.my_order_eco_basket_option_no_pickup),
-                isSelected = selectedOption == EcoBasketOptionNoPickup,
-                onClick = { onOptionSelected(EcoBasketOptionNoPickup) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun EcoBasketOptionButton(
-    title: String,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier.semantics { selected = isSelected },
-        shape = RoundedCornerShape(9.dp),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (isSelected) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-            } else {
-                Color.Transparent
-            },
-            contentColor = if (isSelected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        ),
-    ) {
-        if (isSelected) {
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Switch(
+            checked = cannotPickUp,
+            onCheckedChange = null,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(
+                uncheckedThumbColor = colors.onSurfaceVariant,
+                uncheckedTrackColor = colors.surfaceVariant,
+                uncheckedBorderColor = colors.onSurfaceVariant,
+            ),
         )
     }
 }
 
 @Composable
-private fun SearchBarOverlay(
+private fun MyOrderSearchBar(
     searchQuery: String,
     onSearchQueryChange: (String) -> Unit,
+    overlaysCatalog: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.fillMaxWidth(),
-        tonalElevation = 3.dp,
-        shadowElevation = 1.dp,
-        shape = RoundedCornerShape(14.dp),
+        color = if (overlaysCatalog) colors.surface.copy(alpha = 0.83f) else colors.surface,
+        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.70f)),
+        shadowElevation = ReguertaThemeTokens.elevation.level2,
+        shape = RoundedCornerShape(percent = 50),
     ) {
         Row(
             modifier = Modifier
@@ -1668,8 +1795,7 @@ private fun buildMyOrderProducerGroups(
 private fun buildMyOrderConfirmedGroups(
     selectedProducts: List<Product>,
     selectedQuantities: Map<String, Int>,
-    producerStatusesByVendor: Map<String, MyOrderProducerStatus>,
-    fallbackStatus: MyOrderProducerStatus,
+    confirmedEcoBasketOptions: Map<String, String>,
 ): List<MyOrderConfirmedGroup> {
     val lines = selectedProducts.mapNotNull { product ->
         val unitsSelected = selectedQuantities[product.id].orZero
@@ -1682,6 +1808,7 @@ private fun buildMyOrderConfirmedGroups(
                 unitsSelected = unitsSelected,
                 quantityAtOrder = quantityAtOrder,
                 subtotal = quantityAtOrder * product.price,
+                skipsEcoBasketPickup = product.isEcoBasket && confirmedEcoBasketOptions[product.id] == EcoBasketOptionNoPickup,
             )
         }
     }
@@ -1695,7 +1822,6 @@ private fun buildMyOrderConfirmedGroups(
             MyOrderConfirmedGroup(
                 vendorId = groupKey.first,
                 companyName = groupKey.second,
-                producerStatus = producerStatusesByVendor[groupKey.first] ?: fallbackStatus,
                 lines = sortedLines,
                 subtotal = sortedLines.sumOf(MyOrderConfirmedLine::subtotal),
             )
@@ -1712,23 +1838,27 @@ private fun Product.matchesOrderSearchQuery(normalizedQuery: String): Boolean {
         companyName.searchNormalized().contains(normalizedQuery)
 }
 
-internal fun Product.packagingLine(): String {
+internal fun Product.packagingLine(locale: Locale = Locale.getDefault()): String {
     val containerLabel = packContainerName
-        ?.takeIf(String::isNotBlank)
+        ?.trim()
+        ?.takeIf(String::isNotEmpty)
         ?.let { containerName ->
-            listOfNotNull(
-                packContainerQty
-                    ?.takeUnless { quantity -> quantity.isApproximatelyOne() }
-                    ?.toUiDecimal(),
-                containerName,
-            ).joinToString(separator = " ")
-        }.orEmpty()
-    val measureLabel = unitAbbreviation?.takeIf(String::isNotBlank)
-        ?: if (unitQty.isApproximatelyOne()) unitName else unitPlural
+            val quantity = packContainerQty?.takeIf { it.isFinite() && it > 1.0 }
+            if (quantity == null) {
+                containerName
+            } else {
+                val plural = packContainerPlural?.trim()?.takeIf(String::isNotEmpty) ?: containerName
+                "${quantity.toQuantityText(locale)} $plural"
+            }
+        }
+    val measureLabel = listOfNotNull(
+        unitAbbreviation,
+        if (unitQty.isApproximatelyOne()) unitName else unitPlural,
+        unitName,
+    ).firstOrNull(String::isNotBlank)?.trim()
+    val measure = measureLabel?.let { label -> "${unitQty.toQuantityText(locale)} $label" }
 
-    return listOf(containerLabel, unitQty.toUiDecimal(), measureLabel)
-        .filter { item -> item.isNotBlank() }
-        .joinToString(separator = " ")
+    return listOfNotNull(containerLabel, measure).joinToString(separator = " ")
 }
 
 private fun finiteStockLimit(product: Product): Int? {
@@ -1838,7 +1968,7 @@ private fun stockLabel(product: Product): MyOrderStockLabel? {
             R.string.my_order_stock_remaining_format,
             stock.toUiDecimal(),
         ),
-        color = MaterialTheme.colorScheme.tertiary,
+        color = if (stock < 10.0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
     )
 }
 
@@ -1854,15 +1984,6 @@ private fun confirmedLineQuantityLabel(line: MyOrderConfirmedLine): String =
         stringResource(R.string.my_order_quantity_single)
     } else {
         stringResource(R.string.my_order_quantity_plural_format, line.unitsSelected)
-    }
-
-@Composable
-private fun MyOrderProducerStatus.statusLabel(): String =
-    when (this) {
-        MyOrderProducerStatus.UNREAD -> stringResource(R.string.received_orders_status_pending)
-        MyOrderProducerStatus.READ -> stringResource(R.string.received_orders_status_pending)
-        MyOrderProducerStatus.PREPARED -> stringResource(R.string.received_orders_status_prepared)
-        MyOrderProducerStatus.DELIVERED -> stringResource(R.string.received_orders_status_delivered)
     }
 
 private fun String.searchNormalized(): String =
@@ -1920,82 +2041,36 @@ private suspend fun loadMyOrderPreviousOrderState(
     onFailure = { MyOrderPreviousOrderState.Error },
 )
 
-private suspend fun loadMyOrderProducerStatuses(
-    memberId: String,
-    weekKey: String,
-    firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
-    environment: ReguertaFirestoreEnvironment = ReguertaRuntimeEnvironment.currentFirestoreEnvironment(),
-): MyOrderProducerStatusSnapshot = withContext(Dispatchers.IO) {
-    val path = ReguertaFirestorePath(environment = environment)
-    val ordersPath = path.collectionPath(ReguertaFirestoreCollection.ORDERS)
-    val unreadStatus = MyOrderProducerStatusSnapshot(
-        byVendor = emptyMap(),
-        legacyStatus = MyOrderProducerStatus.UNREAD,
-    )
-
-    runCatching {
-        val orderDocuments = linkedMapOf<String, com.google.firebase.firestore.DocumentSnapshot>()
-        MyOrderOwnerFieldNames.forEach { ownerFieldName ->
-            Tasks.await(
-                firestore.collection(ordersPath)
-                    .whereEqualTo(ownerFieldName, memberId)
-                    .whereEqualTo("weekKey", weekKey)
-                    .limit(2)
-                    .get(),
-            ).documents.forEach { document ->
-                orderDocuments[document.id] = document
-            }
-        }
-        val orderId = resolveUniqueExistingMyOrderId(orderDocuments.keys)
-            ?: return@runCatching unreadStatus
-        val snapshot = orderDocuments.getValue(orderId)
-        MyOrderProducerStatusSnapshot(
-            byVendor = snapshot.data.orEmpty().readProducerStatusesByVendor(),
-            legacyStatus = MyOrderProducerStatus.fromWireValue(snapshot.getString("producerStatus")),
-        )
-    }.getOrDefault(unreadStatus)
-}
-
-private fun resolveMyOrderConsultaWindow(
+internal fun resolveMyOrderConsultaWindow(
     defaultDeliveryDayOfWeek: DeliveryWeekday?,
     deliveryCalendarOverrides: List<DeliveryCalendarOverride>,
-    shifts: List<ShiftAssignment>,
     now: Instant = Instant.now(),
-    zoneId: ZoneId = ZoneId.of("Europe/Madrid"),
 ): MyOrderConsultaWindow {
-    val today = now.atZone(zoneId).toLocalDate()
-    val currentWeekKey = today.toIsoWeekKey()
-    val weekStart = currentWeekKey.toIsoWeekStartDate() ?: today.with(DayOfWeek.MONDAY)
-    val effectiveDeliveryDate = resolveEffectiveDeliveryDate(
-        currentWeekKey = currentWeekKey,
-        defaultDeliveryDayOfWeek = defaultDeliveryDayOfWeek,
-        deliveryCalendarOverrides = deliveryCalendarOverrides,
-        shifts = shifts,
-        fallbackWeekStart = weekStart,
-        zoneId = zoneId,
-    )
-    val isConsultaPhase = !today.isBefore(weekStart) && !today.isAfter(effectiveDeliveryDate)
+    val currentWeekKey = now.atZone(DeliveryCalendarZoneId).toLocalDate().toIsoWeekKey()
+    val weekStart = checkNotNull(currentWeekKey.toIsoWeekStartDate())
+    val calendar = deliveryCalendarOverrides.firstOrNull { it.weekKey == currentWeekKey }
+        ?: checkNotNull(buildDeliveryCalendarOverride(
+            weekKey = currentWeekKey,
+            weekday = defaultDeliveryDayOfWeek ?: DeliveryWeekday.WEDNESDAY,
+            updatedByUserId = "",
+            updatedAtMillis = 0,
+        ))
     return MyOrderConsultaWindow(
-        isConsultaPhase = isConsultaPhase,
+        isConsultaPhase = now.toEpochMilli() < calendar.ordersBlockedDateMillis,
         previousWeekKey = weekStart.minusWeeks(1).toIsoWeekKey(),
+        isOrderWindowOpen = now.toEpochMilli() in calendar.ordersOpenAtMillis..calendar.ordersCloseAtMillis,
     )
 }
 
-private fun resolveEffectiveDeliveryDate(
-    currentWeekKey: String,
+private fun isCheckoutOpenForWeek(
+    weekKey: String,
     defaultDeliveryDayOfWeek: DeliveryWeekday?,
     deliveryCalendarOverrides: List<DeliveryCalendarOverride>,
-    shifts: List<ShiftAssignment>,
-    fallbackWeekStart: LocalDate,
-    zoneId: ZoneId,
-): LocalDate {
-    val override = deliveryCalendarOverrides.firstOrNull { it.weekKey == currentWeekKey }
-    if (override != null) {
-        return Instant.ofEpochMilli(override.deliveryDateMillis).atZone(zoneId).toLocalDate()
-    }
-    val weekStart = currentWeekKey.toIsoWeekStartDate() ?: fallbackWeekStart
-    return weekStart.plusDays((DayOfWeek.WEDNESDAY.value - DayOfWeek.MONDAY.value).toLong())
-}
+    nowMillis: Long,
+): Boolean = weekKey == nowMillis.toWeekKey(DeliveryCalendarZoneId) &&
+    resolveMyOrderConsultaWindow(
+        defaultDeliveryDayOfWeek, deliveryCalendarOverrides, Instant.ofEpochMilli(nowMillis),
+    ).isOrderWindowOpen
 
 private suspend fun fetchPreviousWeekOrderSnapshot(
     currentMember: Member?,
@@ -2128,6 +2203,7 @@ private fun Map<String, Any>.toMyOrderPreviousLine(): MyOrderPreviousOrderLine {
     return MyOrderPreviousOrderLine(
         vendorId = vendorId,
         companyName = companyName,
+        productId = (this["productId"] as? String)?.trim().orEmpty(),
         productName = productName,
         packagingLine = packagingLineFromOrderLinePayload(this),
         quantityLabel = quantityLabelFromOrderLinePayload(
@@ -2137,19 +2213,9 @@ private fun Map<String, Any>.toMyOrderPreviousLine(): MyOrderPreviousOrderLine {
             unitAbbreviation = (this["unitAbbreviation"] as? String)?.trim(),
         ),
         subtotal = subtotal,
+        savedPrice = savedOrderUnitPrice(),
+        skipsEcoBasketPickup = skipsEcoBasketPickupAtOrder(),
     )
-}
-
-private fun Map<String, Any>.readProducerStatusesByVendor(): Map<String, MyOrderProducerStatus> {
-    val rawMap = this["producerStatusesByVendor"] as? Map<*, *> ?: return emptyMap()
-    return rawMap.entries.mapNotNull { (key, value) ->
-        val vendorId = (key as? String)?.trim().orEmpty()
-        if (vendorId.isBlank()) {
-            null
-        } else {
-            vendorId to MyOrderProducerStatus.fromWireValue(value as? String)
-        }
-    }.toMap()
 }
 
 private fun packagingLineFromOrderLinePayload(payload: Map<String, Any>): String {
@@ -2201,29 +2267,18 @@ private fun LocalDate.toIsoWeekKey(): String {
 private fun readMyOrderCartSnapshot(
     context: Context,
     storageKey: String,
-): MyOrderCartSnapshot {
+): MyOrderCartSnapshot? {
     val preferences = context.getSharedPreferences(MyOrderCartPrefsName, Context.MODE_PRIVATE)
     val quantitiesKey = "$storageKey$MyOrderCartQuantitiesSuffix"
     val optionsKey = "$storageKey$MyOrderCartOptionsSuffix"
 
+    val quantityPayload = runCatching { preferences.getString(quantitiesKey, null) }.getOrNull() ?: return null
     val restoredQuantities = runCatching {
-        val raw = preferences.getString(quantitiesKey, null).orEmpty()
-        if (raw.isBlank()) {
-            emptyMap()
-        } else {
-            val objectPayload = JSONObject(raw)
-            objectPayload.keys().asSequence()
-                .mapNotNull { productId ->
-                    val quantity = objectPayload.optInt(productId, 0)
-                    if (quantity > 0) {
-                        productId to quantity
-                    } else {
-                        null
-                    }
-                }
-                .toMap()
-        }
-    }.getOrDefault(emptyMap())
+        val quantities = JSONObject(quantityPayload)
+        quantities.keys().asSequence().mapNotNull { productId ->
+            quantities.optInt(productId).takeIf { it > 0 }?.let { productId to it }
+        }.toMap()
+    }.getOrNull() ?: return null
 
     val restoredOptions = runCatching {
         val raw = preferences.getString(optionsKey, null).orEmpty()
@@ -2255,6 +2310,7 @@ private fun persistMyOrderCartSnapshot(
     storageKey: String,
     selectedQuantities: Map<String, Int>,
     selectedEcoBasketOptions: Map<String, String>,
+    keepEmptyDraft: Boolean,
 ) {
     val preferences = context.getSharedPreferences(MyOrderCartPrefsName, Context.MODE_PRIVATE)
     val quantitiesKey = "$storageKey$MyOrderCartQuantitiesSuffix"
@@ -2267,7 +2323,8 @@ private fun persistMyOrderCartSnapshot(
         .filterValues { option -> option == EcoBasketOptionPickup || option == EcoBasketOptionNoPickup }
 
     preferences.edit().apply {
-        if (normalizedQuantities.isEmpty()) {
+        // An explicitly emptied order draft differs from an absent draft.
+        if (normalizedQuantities.isEmpty() && !keepEmptyDraft) {
             remove(quantitiesKey)
         } else {
             val quantitiesPayload = JSONObject().apply {
@@ -2393,14 +2450,6 @@ private data class MyOrderCheckoutLineSnapshot(
 )
 
 @VisibleForTesting
-internal fun resolveUniqueExistingMyOrderId(existingOrderIds: Collection<String>): String? =
-    existingOrderIds
-        .map(String::trim)
-        .filter(String::isNotBlank)
-        .distinct()
-        .singleOrNull()
-
-@VisibleForTesting
 internal fun resolveMyOrderCheckoutOrderId(
     deterministicOrderId: String,
     existingOrderIds: Collection<String>,
@@ -2417,6 +2466,8 @@ internal fun resolveMyOrderCheckoutOrderId(
     }
 }
 
+internal enum class MyOrderCheckoutSubmission { SAVED, PRICE_CHANGED, WINDOW_CLOSED, FAILED }
+
 @VisibleForTesting
 internal suspend fun submitCheckoutOrderToFirestore(
     currentMember: Member?,
@@ -2426,148 +2477,203 @@ internal suspend fun submitCheckoutOrderToFirestore(
     selectedEcoBasketOptions: Map<String, String>,
     firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
     environment: ReguertaFirestoreEnvironment = ReguertaRuntimeEnvironment.currentFirestoreEnvironment(),
-    nowMillis: Long = System.currentTimeMillis(),
-): Boolean = withContext(Dispatchers.IO) {
-    runCatching {
-        val member = currentMember ?: return@runCatching false
-        val lineSnapshots = products
-            .asSequence()
-            .mapNotNull { product ->
-                val selectedUnits = selectedQuantities[product.id].orZero
-                if (selectedUnits <= 0) {
-                    return@mapNotNull null
-                }
-                val quantityAtOrder = product.selectedQuantity(selectedUnits)
-                val subtotal = quantityAtOrder * product.price
-                MyOrderCheckoutLineSnapshot(
-                    product = product,
-                    unitsSelected = selectedUnits,
-                    quantityAtOrder = quantityAtOrder,
-                    subtotal = subtotal,
-                    ecoBasketOption = selectedEcoBasketOptions[product.id]
-                        ?.takeIf { option -> option == EcoBasketOptionPickup || option == EcoBasketOptionNoPickup },
-                )
-            }
-            .toList()
-        if (lineSnapshots.isEmpty()) {
-            return@runCatching false
+    defaultDeliveryDayOfWeek: DeliveryWeekday? = null,
+    deliveryCalendarOverrides: List<DeliveryCalendarOverride> = emptyList(),
+    nowMillisProvider: () -> Long = System::currentTimeMillis,
+): MyOrderCheckoutSubmission = withContext(Dispatchers.IO) {
+    try {
+        val member = currentMember ?: return@withContext MyOrderCheckoutSubmission.FAILED
+        val lineSnapshots = products.mapNotNull { product ->
+            val units = selectedQuantities[product.id].orZero
+            if (units <= 0) return@mapNotNull null
+            val quantity = product.selectedQuantity(units)
+            MyOrderCheckoutLineSnapshot(
+                product = product,
+                unitsSelected = units,
+                quantityAtOrder = quantity,
+                subtotal = quantity * product.price,
+                ecoBasketOption = ecoBasketOptionAtCheckout(product.isEcoBasket, selectedEcoBasketOptions[product.id]),
+            )
         }
+        if (lineSnapshots.isEmpty()) return@withContext MyOrderCheckoutSubmission.FAILED
+
+        fun isStillOpen() = isCheckoutOpenForWeek(
+            weekKey, defaultDeliveryDayOfWeek, deliveryCalendarOverrides, nowMillisProvider(),
+        )
+        if (!isStillOpen()) return@withContext MyOrderCheckoutSubmission.WINDOW_CLOSED
 
         val path = ReguertaFirestorePath(environment = environment)
-        val writeTargets = listOf(
-            path.collectionPath(ReguertaFirestoreCollection.ORDERS) to
-                path.collectionPath(ReguertaFirestoreCollection.ORDER_LINES),
-        ).distinct()
+        val ordersPath = path.collectionPath(ReguertaFirestoreCollection.ORDERS)
+        val orderLinesPath = path.collectionPath(ReguertaFirestoreCollection.ORDER_LINES)
+        val productsPath = path.collectionPath(ReguertaFirestoreCollection.PRODUCTS)
         val deterministicOrderId = "${member.id}_$weekKey"
-        val nowTimestamp = Timestamp(Date(nowMillis))
-        val weekNumber = weekKey.substringAfter("-W", missingDelimiterValue = "")
-            .toIntOrNull()
-            ?: LocalDate.now(ZoneId.systemDefault()).get(WeekFields.ISO.weekOfWeekBasedYear())
+        val currentOrderDocuments = linkedMapOf<String, DocumentSnapshot>()
+        MyOrderOwnerFieldNames.forEach { ownerFieldName ->
+            Tasks.await(
+                firestore.collection(ordersPath)
+                    .whereEqualTo(ownerFieldName, member.id)
+                    .whereEqualTo("weekKey", weekKey)
+                    .get(Source.SERVER),
+            ).documents.forEach { document ->
+                currentOrderDocuments[document.id] = document
+            }
+        }
+        val effectiveOrderId = resolveMyOrderCheckoutOrderId(
+            deterministicOrderId = deterministicOrderId,
+            existingOrderIds = currentOrderDocuments.keys,
+        ) ?: return@withContext MyOrderCheckoutSubmission.FAILED
+        val currentOrder = currentOrderDocuments[effectiveOrderId]
+        val orderReference = currentOrder?.reference ?: firestore.document("$ordersPath/$effectiveOrderId")
+        val existingLineDocuments = linkedMapOf<String, DocumentSnapshot>()
+        MyOrderOwnerFieldNames.forEach { ownerFieldName ->
+            Tasks.await(
+                firestore.collection(orderLinesPath)
+                    .whereEqualTo("orderId", effectiveOrderId)
+                    .whereEqualTo(ownerFieldName, member.id)
+                    .get(Source.SERVER),
+            ).documents.forEach { document ->
+                existingLineDocuments[document.id] = document
+            }
+        }
+        if (!isStillOpen()) return@withContext MyOrderCheckoutSubmission.WINDOW_CLOSED
 
-        val total = lineSnapshots.sumOf { line -> line.subtotal }
-        val totalsByVendor = lineSnapshots
-            .groupBy { line -> line.product.vendorId }
-            .mapValues { (_, lines) -> lines.sumOf(MyOrderCheckoutLineSnapshot::subtotal) }
+        fun writeOrder(
+            previousOrder: DocumentSnapshot?,
+            previousLines: Collection<DocumentSnapshot>,
+            setDocument: (DocumentReference, Map<String, Any?>) -> Unit,
+            deleteDocument: (DocumentReference) -> Unit,
+        ) {
+            val nowTimestamp = Timestamp(Date(nowMillisProvider()))
+            val createdAtTimestamp = previousOrder?.getTimestamp("createdAt") ?: nowTimestamp
+            val deliveryDateTimestamp = previousOrder?.getTimestamp("deliveryDate") ?: nowTimestamp
+            val weekNumber = weekKey.substringAfter("-W").toInt()
+            val total = lineSnapshots.sumOf { it.subtotal }
+            val totalsByVendor = lineSnapshots.groupBy { it.product.vendorId }
+                .mapValues { (_, lines) -> lines.sumOf(MyOrderCheckoutLineSnapshot::subtotal) }
+            setDocument(
+                orderReference,
+                mapOf(
+                    "userId" to member.id,
+                    "consumerDisplayName" to member.displayName,
+                    "week" to weekNumber,
+                    "weekKey" to weekKey,
+                    "deliveryDate" to deliveryDateTimestamp,
+                    "consumerStatus" to "confirmado",
+                    "total" to total,
+                    "totalsByVendor" to totalsByVendor,
+                    "isAutoGenerated" to false,
+                    "createdAt" to createdAtTimestamp,
+                    "updatedAt" to nowTimestamp,
+                    "confirmedAt" to nowTimestamp,
+                ),
+            )
 
-        writeTargets.any { (ordersPath, orderLinesPath) ->
-            runCatching {
-                val currentOrderDocuments = linkedMapOf<String, com.google.firebase.firestore.DocumentSnapshot>()
-                MyOrderOwnerFieldNames.forEach { ownerFieldName ->
-                    Tasks.await(
-                        firestore.collection(ordersPath)
-                            .whereEqualTo(ownerFieldName, member.id)
-                            .whereEqualTo("weekKey", weekKey)
-                            .get(),
-                    ).documents.forEach { document ->
-                        currentOrderDocuments[document.id] = document
-                    }
-                }
-                val effectiveOrderId = resolveMyOrderCheckoutOrderId(
-                    deterministicOrderId = deterministicOrderId,
-                    existingOrderIds = currentOrderDocuments.keys,
-                ) ?: return@runCatching false
-                val currentOrder = currentOrderDocuments[effectiveOrderId]
-                val orderReference = currentOrder?.reference
-                    ?: firestore.document("$ordersPath/$effectiveOrderId")
-                val createdAtTimestamp = currentOrder?.getTimestamp("createdAt") ?: nowTimestamp
-                val deliveryDateTimestamp = currentOrder?.getTimestamp("deliveryDate") ?: nowTimestamp
-
-                val batch = firestore.batch()
-                batch.set(
-                    orderReference,
+            previousLines.forEach { lineDocument -> deleteDocument(lineDocument.reference) }
+            lineSnapshots.forEach { line ->
+                val documentId = "${effectiveOrderId}_${line.product.id}"
+                val orderLineReference = firestore.document("$orderLinesPath/$documentId")
+                setDocument(
+                    orderLineReference,
                     mapOf(
+                        "orderId" to effectiveOrderId,
                         "userId" to member.id,
+                        "productId" to line.product.id,
+                        "vendorId" to line.product.vendorId,
                         "consumerDisplayName" to member.displayName,
+                        "companyName" to line.product.companyName,
+                        "productName" to line.product.name,
+                        "productImageUrl" to line.product.productImageUrl,
+                        "quantity" to line.quantityAtOrder,
+                        "priceAtOrder" to line.product.price,
+                        "subtotal" to line.subtotal,
+                        "pricingModeAtOrder" to line.product.pricingMode.wireValue(),
+                        "unitName" to line.product.unitName,
+                        "unitAbbreviation" to line.product.unitAbbreviation,
+                        "unitPlural" to line.product.unitPlural,
+                        "unitQty" to line.product.unitQty,
+                        "packContainerName" to line.product.packContainerName,
+                        "packContainerAbbreviation" to line.product.packContainerAbbreviation,
+                        "packContainerPlural" to line.product.packContainerPlural,
+                        "packContainerQty" to line.product.packContainerQty,
+                        "ecoBasketOptionAtOrder" to line.ecoBasketOption,
                         "week" to weekNumber,
                         "weekKey" to weekKey,
-                        "deliveryDate" to deliveryDateTimestamp,
-                        "consumerStatus" to "confirmado",
-                        "total" to total,
-                        "totalsByVendor" to totalsByVendor,
-                        "isAutoGenerated" to false,
-                        "createdAt" to createdAtTimestamp,
+                        "createdAt" to nowTimestamp,
                         "updatedAt" to nowTimestamp,
-                        "confirmedAt" to nowTimestamp,
                     ),
-                    SetOptions.merge(),
                 )
-
-                val existingLineDocuments = linkedMapOf<String, com.google.firebase.firestore.DocumentSnapshot>()
-                MyOrderOwnerFieldNames.forEach { ownerFieldName ->
-                    Tasks.await(
-                        firestore.collection(orderLinesPath)
-                            .whereEqualTo("orderId", effectiveOrderId)
-                            .whereEqualTo(ownerFieldName, member.id)
-                            .get(),
-                    ).documents.forEach { document ->
-                        existingLineDocuments[document.id] = document
-                    }
-                }
-                existingLineDocuments.values.forEach { lineDocument ->
-                    batch.delete(lineDocument.reference)
-                }
-
-                lineSnapshots.forEach { line ->
-                    val documentId = "${effectiveOrderId}_${line.product.id}"
-                    val orderLineReference = firestore.document("$orderLinesPath/$documentId")
-                    batch.set(
-                        orderLineReference,
-                        mapOf(
-                            "orderId" to effectiveOrderId,
-                            "userId" to member.id,
-                            "productId" to line.product.id,
-                            "vendorId" to line.product.vendorId,
-                            "consumerDisplayName" to member.displayName,
-                            "companyName" to line.product.companyName,
-                            "productName" to line.product.name,
-                            "productImageUrl" to line.product.productImageUrl,
-                            "quantity" to line.quantityAtOrder,
-                            "priceAtOrder" to line.product.price,
-                            "subtotal" to line.subtotal,
-                            "pricingModeAtOrder" to line.product.pricingMode.wireValue(),
-                            "unitName" to line.product.unitName,
-                            "unitAbbreviation" to line.product.unitAbbreviation,
-                            "unitPlural" to line.product.unitPlural,
-                            "unitQty" to line.product.unitQty,
-                            "packContainerName" to line.product.packContainerName,
-                            "packContainerAbbreviation" to line.product.packContainerAbbreviation,
-                            "packContainerPlural" to line.product.packContainerPlural,
-                            "packContainerQty" to line.product.packContainerQty,
-                            "ecoBasketOptionAtOrder" to line.ecoBasketOption,
-                            "week" to weekNumber,
-                            "weekKey" to weekKey,
-                            "createdAt" to nowTimestamp,
-                            "updatedAt" to nowTimestamp,
-                        ),
-                        SetOptions.merge(),
-                    )
-                }
-
-                Tasks.await(batch.commit())
-                Tasks.await(orderReference.get(Source.SERVER)).exists()
-            }.getOrDefault(false)
+            }
         }
-    }.getOrDefault(false)
+
+        val basketLines = lineSnapshots.filter { it.product.isEcoBasket }
+        if (basketLines.isEmpty()) {
+            val batch = firestore.batch()
+            writeOrder(
+                currentOrder, existingLineDocuments.values,
+                { reference, fields -> batch.set(reference, fields, SetOptions.merge()) },
+                { reference -> batch.delete(reference) },
+            )
+            Tasks.await(batch.commit())
+        } else {
+            val scheduleReference = firestore.document(path.documentPath(ReguertaFirestoreCollection.ECO_BASKET_PRICING, "schedule"))
+            val result = Tasks.await(
+                firestore.runTransaction { transaction ->
+                    // Read only known owned orders and lines. Strict Rules may deny a get of a missing order.
+                    val confirmedOrder = currentOrder?.let { transaction.get(it.reference) }
+                    val confirmedLines = existingLineDocuments.values.map { transaction.get(it.reference) }
+                    val schedule = transaction.get(scheduleReference).ecoBasketPriceSchedule()
+                    if (!isStillOpen()) return@runTransaction MyOrderCheckoutSubmission.WINDOW_CLOSED
+                    if (confirmedOrder?.data != currentOrder?.data || confirmedLines.any { !it.exists() }) {
+                        return@runTransaction MyOrderCheckoutSubmission.FAILED
+                    }
+                    val paidPricesByProduct = confirmedLines.mapNotNull { document ->
+                        val productId = document.get("productId") as? String ?: return@mapNotNull null
+                        productId to document.data.orEmpty().savedOrderUnitPrice()
+                    }.groupBy({ it.first }, { it.second })
+                    if (basketLines.any { line ->
+                            val paidPrices = paidPricesByProduct[line.product.id].orEmpty()
+                            val legacyListingPrice = if (schedule == null && paidPrices.isEmpty()) {
+                                val listing = transaction.get(firestore.document("$productsPath/${line.product.id}"))
+                                listing.data?.let { fields ->
+                                    runCatching { decodeProductDocument(listing.id, fields) }.getOrNull()
+                                }?.takeIf { product ->
+                                    product.isEcoBasket && product.isVisibleInOrdering && product.vendorId == line.product.vendorId
+                                }?.price
+                            } else {
+                                null
+                            }
+                            !ecoBasketQuoteMatches(
+                                shownPrice = line.product.price,
+                                previousLinePrices = paidPrices,
+                                priceSchedule = schedule,
+                                weekKey = weekKey,
+                                legacyListingPrice = legacyListingPrice,
+                            )
+                        }
+                    ) {
+                        return@runTransaction MyOrderCheckoutSubmission.PRICE_CHANGED
+                    }
+                    if (!isStillOpen()) return@runTransaction MyOrderCheckoutSubmission.WINDOW_CLOSED
+                    writeOrder(
+                        confirmedOrder, confirmedLines,
+                        { reference, fields -> transaction.set(reference, fields, SetOptions.merge()) },
+                        { reference -> transaction.delete(reference) },
+                    )
+                    MyOrderCheckoutSubmission.SAVED
+                },
+            )
+            if (result != MyOrderCheckoutSubmission.SAVED) return@withContext result
+        }
+        if (Tasks.await(orderReference.get(Source.SERVER)).exists()) {
+            MyOrderCheckoutSubmission.SAVED
+        } else {
+            MyOrderCheckoutSubmission.FAILED
+        }
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (_: Exception) {
+        MyOrderCheckoutSubmission.FAILED
+    }
 }
 
 private fun ProductPricingMode.wireValue(): String =

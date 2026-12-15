@@ -32,6 +32,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -41,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -54,6 +56,7 @@ import com.reguerta.user.ui.components.auth.ReguertaDialog
 import com.reguerta.user.ui.components.auth.ReguertaDialogAction
 import com.reguerta.user.ui.components.auth.ReguertaDialogType
 import com.reguerta.user.ui.components.auth.ReguertaEditListActionButton
+import com.reguerta.user.ui.theme.ReguertaThemeTokens
 import java.io.File
 
 @Composable
@@ -74,7 +77,11 @@ internal fun ReguertaImagePickerField(
     controlSize: Int = 44,
     selectsImageOnPreviewTap: Boolean = false,
     showsImageControls: Boolean = true,
+    equalWidthSourceActionsAtStandardTextSize: Boolean = false,
+    centersControlsBelowImage: Boolean = false,
+    centersOverlayActions: Boolean = false,
 ) {
+    val previewWithOverlay = selectsImageOnPreviewTap && usesIconControls && showsImageControls && overlaysControlsOnImage
     val context = LocalContext.current
     var showSourceDialog by rememberSaveable { mutableStateOf(false) }
     var showCameraPermissionDialog by rememberSaveable { mutableStateOf(false) }
@@ -156,29 +163,32 @@ internal fun ReguertaImagePickerField(
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,
         ) {
+            val showOnlyProgress = previewWithOverlay && isUploading
             if (imageUrl.isNotBlank()) {
                 AsyncImage(
                     model = imageUrl,
                     contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier.fillMaxSize().alpha(if (showOnlyProgress) 0f else 1f),
                     contentScale = previewContentScale,
                     error = placeholderPainter,
                     fallback = placeholderPainter,
                 )
-            } else if (placeholderPainter != null) {
-                Image(
-                    painter = placeholderPainter,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = previewContentScale,
-                )
-            } else {
-                Icon(
-                    imageVector = placeholderIcon,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size((previewSize * 0.36f).dp),
-                )
+            } else if (!showOnlyProgress) {
+                if (placeholderPainter != null) {
+                    Image(
+                        painter = placeholderPainter,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = previewContentScale,
+                    )
+                } else {
+                    Icon(
+                        imageVector = placeholderIcon,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size((previewSize * 0.36f).dp),
+                    )
+                }
             }
             if (selectsImageOnPreviewTap && isUploading) {
                 CircularProgressIndicator(
@@ -204,10 +214,11 @@ internal fun ReguertaImagePickerField(
     fun ImageControls() {
         if (!showsImageControls) return
 
-        val overlayButtonModifier = if (overlaysControlsOnImage) {
-            Modifier.shadow(8.dp, RoundedCornerShape(12.dp), clip = false)
-        } else {
-            Modifier
+        val overlayButtonShape = RoundedCornerShape(12.dp)
+        val overlayButtonModifier = when {
+            !overlaysControlsOnImage -> Modifier
+            isUploading -> Modifier.background(MaterialTheme.colorScheme.surfaceVariant, overlayButtonShape)
+            else -> Modifier.shadow(8.dp, overlayButtonShape, clip = false)
         }
 
         if (usesIconControls) {
@@ -215,7 +226,11 @@ internal fun ReguertaImagePickerField(
                 contentDescription = stringResource(R.string.products_pick_image_action),
                 onClick = { showSourceDialog = true },
                 enabled = !isUploading,
-                modifier = overlayButtonModifier,
+                modifier = if (previewWithOverlay) {
+                    overlayButtonModifier.semantics { hideFromAccessibility() }
+                } else {
+                    overlayButtonModifier
+                },
                 size = controlSize.dp,
             )
 
@@ -250,7 +265,7 @@ internal fun ReguertaImagePickerField(
             }
         }
 
-        if (isUploading) {
+        if (isUploading && !previewWithOverlay) {
             CircularProgressIndicator(
                 modifier = Modifier.size(20.dp),
                 strokeWidth = 2.dp,
@@ -264,14 +279,26 @@ internal fun ReguertaImagePickerField(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            val overlayInset = 10.dp
             Box(
-                contentAlignment = Alignment.Center,
+                modifier = if (previewWithOverlay) {
+                    Modifier.size(width = previewSize.dp + overlayInset * 2, height = previewSize.dp + overlayInset)
+                } else {
+                    Modifier
+                },
+                contentAlignment = if (previewWithOverlay) Alignment.TopCenter else Alignment.Center,
             ) {
                 ImagePreview()
+                val centerActions = centersOverlayActions && imageUrl.isNotBlank()
+                val controlsAlignment = if (centerActions) Alignment.BottomCenter else Alignment.BottomEnd
                 Row(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .offset(x = 10.dp, y = 10.dp),
+                    modifier = Modifier.align(controlsAlignment).then(
+                        if (previewWithOverlay) {
+                            Modifier
+                        } else {
+                            Modifier.offset(x = if (centerActions) 0.dp else overlayInset, y = overlayInset)
+                        },
+                    ),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -294,6 +321,22 @@ internal fun ReguertaImagePickerField(
                 ImageSubtitle()
                 ImageControls()
             }
+        }
+    } else if (centersControlsBelowImage) {
+        val spacing = ReguertaThemeTokens.spacing
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(spacing.sm),
+        ) {
+            ImagePreview()
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ImageControls()
+            }
+            ImageSubtitle()
         }
     } else {
         ImagePreview()
@@ -340,6 +383,7 @@ internal fun ReguertaImagePickerField(
                     }
                 },
             ),
+            equalWidthActionsAtStandardTextSize = equalWidthSourceActionsAtStandardTextSize,
             onDismissRequest = { showSourceDialog = false },
         )
     }

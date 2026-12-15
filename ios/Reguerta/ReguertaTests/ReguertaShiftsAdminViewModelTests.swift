@@ -28,13 +28,11 @@ struct ReguertaShiftsAdminViewModelTests {
         #expect(await shiftRepository.readCount == initialReadCount)
     }
 
-    @Test func shiftsViewModelConfirmsSwapWithoutDirectShiftWrites() async {
+    @Test func shiftsViewModelConfirmsSwapWithoutDirectShiftWrites() async throws {
         let scenario = await makeConfirmShiftSwapTestScenario()
+        let candidate = try #require(scenario.viewModel.shiftSwapRequests.first?.candidates.first)
 
-        scenario.viewModel.confirmShiftSwapRequest(
-            requestId: "swap_1",
-            candidateShiftId: scenario.candidateShift.id
-        )
+        scenario.viewModel.confirmShiftSwapRequest(requestId: "swap_1", candidate: candidate)
         await waitForCondition {
             scenario.viewModel.shiftSwapRequests.first?.status == .applied
         }

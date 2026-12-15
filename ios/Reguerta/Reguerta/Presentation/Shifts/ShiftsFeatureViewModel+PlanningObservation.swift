@@ -1,6 +1,41 @@
 import Foundation
 
 extension ShiftsFeatureViewModel {
+    var isRefreshingShiftsAfterActivation: Bool { activationShiftsRefreshOperationId != nil }
+
+    var completedShiftPlanningActivationID: String? {
+        guard let observation = shiftPlanningObservation,
+              observation.mode == .activate, observation.status == .completed else { return nil }
+        return observation.id
+    }
+
+    var isShiftPlanningActivationReadBackConfirmed: Bool {
+        guard let activationID = completedShiftPlanningActivationID else { return false }
+        return lastReadBackActivationID == activationID
+    }
+
+    var isShiftPlanningConfirmationBlocked: Bool {
+        activeShiftPlanningPreviewID != nil || isRefreshingShiftsAfterActivation
+    }
+
+    var shiftPlanningPreviewProgressStatus: ShiftPlanningRequestStatus? {
+        guard let requestID = activeShiftPlanningPreviewID else { return nil }
+        if let observation = shiftPlanningObservation,
+           observation.id == requestID, observation.mode == .preview, observation.status == .processing {
+            return .processing
+        }
+        return .requested
+    }
+
+    func trackAcknowledgedShiftPlanningPreview(_ requestID: String) {
+        if let observation = shiftPlanningObservation,
+           observation.mode == .preview, observation.id == requestID,
+           observation.status == .completed || observation.status == .failed {
+            return
+        }
+        activeShiftPlanningPreviewID = requestID
+    }
+
     func startShiftPlanningObservation() {
         shiftPlanningObservationTask?.cancel()
         guard let context = authorizedSessionContext, context.session.member.isAdmin else {
@@ -16,10 +51,13 @@ extension ShiftsFeatureViewModel {
         shiftPlanningObservationTask?.cancel()
         shiftPlanningObservationTask = nil
         selectedShiftPlanningRequestID = nil
+        activeShiftPlanningPreviewID = nil
         shiftPlanningObservation = nil
         shiftPlanningCandidate = nil
         isLoadingShiftPlanningCandidate = false
-        isRefreshingShiftsAfterActivation = false
+        activationShiftsRefreshOperationId = nil
+        lastReadBackActivationID = nil
+        refreshedActivationRequestIds.removeAll()
     }
 
     private func observeShiftPlanningRequests(context: SessionContext) async {
@@ -71,7 +109,10 @@ extension ShiftsFeatureViewModel {
         try Task.checkCancellation()
         guard isCurrentAdminSession(context) else { throw CancellationError() }
         try validatePlanningObservation(observation, requestID: requestID, context: context)
+        // An absent read for a tracked preview can arrive before the server publishes its status.
+        if observation == nil, let requestID, requestID == activeShiftPlanningPreviewID { return false }
         shiftPlanningObservation = observation
+        updateShiftPlanningPreviewProgress(observation)
         if requestID == nil, let observation,
            observation.status == .requested || observation.status == .processing {
             selectedShiftPlanningRequestID = observation.id
@@ -81,7 +122,7 @@ extension ShiftsFeatureViewModel {
         try Task.checkCancellation()
         guard isCurrentAdminSession(context) else { throw CancellationError() }
         reportPlanningFailureOnce(observation, context: context)
-        await refreshActivatedShiftsOnce(observation, context: context)
+        refreshActivatedShiftsOnce(observation, context: context)
         try Task.checkCancellation()
         guard isCurrentAdminSession(context) else { throw CancellationError() }
         if requestID != nil, observation?.status == .completed || observation?.status == .failed {
@@ -89,6 +130,21 @@ extension ShiftsFeatureViewModel {
             return true
         }
         return false
+    }
+
+    private func updateShiftPlanningPreviewProgress(_ observation: ShiftPlanningRequestObservation?) {
+        guard let observation, observation.mode == .preview else { return }
+        switch observation.status {
+        case .requested, .processing:
+            activeShiftPlanningPreviewID = observation.id
+            if !isSubmittingShiftPlanningRequest, pendingShiftPlanningRequest != nil {
+                dismissShiftPlanningRequest()
+            }
+        case .completed, .failed:
+            if activeShiftPlanningPreviewID == observation.id {
+                activeShiftPlanningPreviewID = nil
+            }
+        }
     }
 
     private func validatePlanningObservation(
@@ -141,19 +197,13 @@ extension ShiftsFeatureViewModel {
         feedbackCenter.show(AccessL10nKey.feedbackShiftPlanningFailed)
     }
 
-    private func refreshActivatedShiftsOnce(
-        _ observation: ShiftPlanningRequestObservation?,
-        context: SessionContext
-    ) async {
+    private func refreshActivatedShiftsOnce(_ observation: ShiftPlanningRequestObservation?, context: SessionContext) {
         guard observation?.mode == .activate,
               observation?.status == .completed,
               let requestID = observation?.id,
               refreshedActivationRequestIds.insert(requestID).inserted,
               isCurrentAdminSession(context) else { return }
-        isRefreshingShiftsAfterActivation = true
-        await refreshShifts()
-        guard isCurrentAdminSession(context), shiftPlanningObservation?.id == requestID else { return }
-        isRefreshingShiftsAfterActivation = false
+        requestShiftsRefresh(afterPlanningActivation: true)
     }
 
     private func isCurrentAdminSession(_ context: SessionContext) -> Bool {

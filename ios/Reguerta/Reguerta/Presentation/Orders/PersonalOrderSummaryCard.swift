@@ -6,6 +6,17 @@ struct PersonalOrderSummaryLineContent: Identifiable {
     let packagingLine: String
     let quantityText: String
     let subtotalText: String
+    var skipsEcoBasketPickup = false
+
+    func displayedPackagingLine(singleUnitLabel: String) -> String {
+        let legacySingleUnit = "1 \(ProductMeasureOption.unit.abbreviation)"
+        if packagingLine == legacySingleUnit {
+            return singleUnitLabel
+        }
+        let suffix = " " + legacySingleUnit
+        guard packagingLine.hasSuffix(suffix) else { return packagingLine }
+        return String(packagingLine.dropLast(suffix.count)) + " " + singleUnitLabel
+    }
 }
 
 struct PersonalOrderSummaryProducerCard: View {
@@ -14,9 +25,10 @@ struct PersonalOrderSummaryProducerCard: View {
     let statusText: String?
     let lines: [PersonalOrderSummaryLineContent]
     let totalText: String
+    var cardConfiguration: ReguertaCardConfiguration = .default
 
     var body: some View {
-        reguertaCard {
+        reguertaCard(configuration: cardConfiguration) {
             VStack(alignment: .leading, spacing: tokens.spacing.sm) {
                 HStack(spacing: tokens.spacing.sm) {
                     Text(companyName)
@@ -44,10 +56,14 @@ struct PersonalOrderSummaryProducerCard: View {
 
                 Text(totalText)
                     .font(tokens.typography.body.weight(.semibold))
-                    .foregroundStyle(Color(red: 0.78, green: 0.38, blue: 0.36))
+                    .foregroundStyle(subtotalColor)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
+    }
+
+    private var subtotalColor: Color {
+        cardConfiguration.usesSecondarySurface ? tokens.colors.feedbackError : Color(red: 0.78, green: 0.38, blue: 0.36)
     }
 
     private var summaryDivider: some View {
@@ -61,58 +77,40 @@ private struct PersonalOrderSummaryLineRow: View {
     let tokens: ReguertaDesignTokens
     let line: PersonalOrderSummaryLineContent
 
+    @ScaledMetric(relativeTo: .body) private var productColumnIdealWidth: CGFloat = 160
+
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            wideSummaryRow
-            compactSummaryRow
+        VStack(alignment: .leading, spacing: tokens.spacing.xs) {
+            ViewThatFits(in: .horizontal) {
+                wideSummaryRow
+                compactSummaryRow
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if line.skipsEcoBasketPickup {
+                Text(LocalizedStringKey(AccessL10nKey.myOrderSummaryNoPickup))
+                    .font(tokens.typography.bodySecondary)
+                    .foregroundStyle(tokens.colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .frame(maxWidth: .infinity)
-        .frame(minHeight: OrderAdaptiveLayoutMetrics.summaryRowMinimumHeight)
         .accessibilityElement(children: .combine)
     }
 
     private var wideSummaryRow: some View {
-        HStack(spacing: 0) {
+        HStack(alignment: .firstTextBaseline, spacing: tokens.spacing.md) {
             productDescription
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.trailing, tokens.spacing.sm)
-
-            columnDivider
-
-            Text(line.quantityText)
-                .font(tokens.typography.body.weight(.semibold))
-                .foregroundStyle(tokens.colors.textPrimary)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-                .padding(.horizontal, tokens.spacing.xs)
-                .frame(width: OrderAdaptiveLayoutMetrics.summaryQuantityColumnWidth)
-
-            columnDivider
-
-            Text(line.subtotalText)
-                .font(tokens.typography.body.weight(.semibold))
-                .foregroundStyle(tokens.colors.textPrimary)
-                .multilineTextAlignment(.trailing)
-                .lineLimit(1)
-                .minimumScaleFactor(0.75)
-                .padding(.leading, tokens.spacing.sm)
-                .frame(width: OrderAdaptiveLayoutMetrics.summarySubtotalColumnWidth, alignment: .trailing)
+                .frame(idealWidth: productColumnIdealWidth, maxWidth: .infinity, alignment: .leading)
+            quantityAndSubtotal
+                .fixedSize(horizontal: true, vertical: false)
         }
     }
 
     private var compactSummaryRow: some View {
         VStack(alignment: .leading, spacing: tokens.spacing.sm) {
             productDescription
-            HStack(alignment: .firstTextBaseline, spacing: tokens.spacing.md) {
-                Text(line.quantityText)
-                    .font(tokens.typography.body.weight(.semibold))
-                    .foregroundStyle(tokens.colors.textPrimary)
-                Spacer(minLength: tokens.spacing.sm)
-                Text(line.subtotalText)
-                    .font(tokens.typography.body.weight(.semibold))
-                    .foregroundStyle(tokens.colors.textPrimary)
-            }
+            quantityAndSubtotal
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
@@ -121,17 +119,21 @@ private struct PersonalOrderSummaryLineRow: View {
             Text(line.productName)
                 .font(tokens.typography.body.weight(.semibold))
                 .foregroundStyle(tokens.colors.textPrimary)
-                .lineLimit(2)
-            Text(line.packagingLine)
+            Text(line.displayedPackagingLine(singleUnitLabel: l10n(AccessL10nKey.myOrderQuantitySingle)))
                 .font(tokens.typography.bodySecondary)
                 .foregroundStyle(tokens.colors.textSecondary)
-                .lineLimit(2)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var columnDivider: some View {
-        Divider()
-            .overlay(tokens.colors.borderSubtle)
-            .accessibilityHidden(true)
+    private var quantityAndSubtotal: some View {
+        VStack(alignment: .trailing, spacing: tokens.spacing.xs) {
+            Text(line.quantityText)
+            Text(line.subtotalText)
+        }
+        .font(tokens.typography.body.weight(.semibold))
+        .foregroundStyle(tokens.colors.textPrimary)
+        .multilineTextAlignment(.trailing)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }

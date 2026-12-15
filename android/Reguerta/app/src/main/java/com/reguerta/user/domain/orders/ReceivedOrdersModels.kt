@@ -10,6 +10,13 @@ enum class ReceivedOrderProducerStatus(val wireValue: String) {
     DELIVERED("delivered"),
     ;
 
+    internal val preparationTargets: List<ReceivedOrderProducerStatus>
+        get() = when (this) {
+            UNREAD, READ -> listOf(PREPARED)
+            PREPARED -> listOf(DELIVERED, READ)
+            DELIVERED -> emptyList()
+        }
+
     companion object {
         fun fromWireValue(rawValue: String?): ReceivedOrderProducerStatus {
             val normalized = rawValue?.trim()?.lowercase(Locale.ROOT)
@@ -18,7 +25,12 @@ enum class ReceivedOrderProducerStatus(val wireValue: String) {
     }
 }
 
-data class ReceivedOrderLineRecord(
+internal enum class ReceivedOrderBulkWeightUnit {
+    KILOGRAMS,
+    GRAMS,
+}
+
+internal data class ReceivedOrderLineRecord(
     val id: String,
     val orderId: String,
     val consumerId: String,
@@ -32,8 +44,11 @@ data class ReceivedOrderLineRecord(
     val quantityUnitSingular: String,
     val quantityUnitPlural: String,
     val measureQuantityPerUnit: Double,
+    val packageContainerQuantity: Double,
     val isWeightPricing: Boolean,
     val subtotal: Double,
+    val bulkWeightUnit: ReceivedOrderBulkWeightUnit?,
+    val skipsEcoBasketPickup: Boolean = false,
 ) {
     val dedupKey: String
         get() = "$orderId|$consumerId|$productId"
@@ -45,12 +60,39 @@ data class ReceivedOrderLineRecord(
             quantity
         }
 
+    val bulkQuantityKg: Double?
+        get() {
+            val kilograms = when (bulkWeightUnit) {
+                ReceivedOrderBulkWeightUnit.KILOGRAMS -> quantity
+                ReceivedOrderBulkWeightUnit.GRAMS -> {
+                    // Legacy gram-priced orders could store the count of steps instead of the weight.
+                    val grams = if (weightQuantityRepresentsMeasure) quantity else quantity * measureQuantityPerUnit
+                    grams / 1_000.0
+                }
+                null -> return null
+            }
+            return kilograms.takeIf { it.isFinite() && it > 0.0 }
+        }
+
     private val weightQuantityRepresentsMeasure: Boolean
         get() {
             if (!isWeightPricing || measureQuantityPerUnit <= 0.0) return true
             return quantity >= measureQuantityPerUnit
         }
 }
+
+internal fun receivedOrderSaleUnitKey(
+    unit: String,
+    packaging: String,
+    measure: Double,
+    containerQuantity: Double,
+    isBulkWeight: Boolean,
+): String =
+    if (isBulkWeight) {
+        "bulk"
+    } else {
+        "package|${unit.trim().lowercase(Locale.ROOT)}|${packaging.trim().lowercase(Locale.ROOT)}|$measure|$containerQuantity"
+    }
 
 data class ReceivedOrdersProductRow(
     val productId: String,
@@ -60,7 +102,15 @@ data class ReceivedOrdersProductRow(
     val totalQuantity: Double,
     val quantityUnitSingular: String,
     val quantityUnitPlural: String,
+    val isBulkWeight: Boolean = false,
+    val packageMeasure: Double = 1.0,
+    val packageContainerQuantity: Double = 1.0,
 ) {
+    val id: String
+        get() = productId + "|" + receivedOrderSaleUnitKey(
+            quantityUnitSingular, packagingLine, packageMeasure, packageContainerQuantity, isBulkWeight,
+        )
+
     fun quantityUnitLabel(): String =
         if (receivedOrdersIsApproximatelyOne(totalQuantity)) quantityUnitSingular else quantityUnitPlural
 }
@@ -73,6 +123,8 @@ data class ReceivedOrdersMemberLine(
     val quantityUnitSingular: String,
     val quantityUnitPlural: String,
     val subtotal: Double,
+    val isBulkWeight: Boolean = false,
+    val skipsEcoBasketPickup: Boolean = false,
 ) {
     fun quantityUnitLabel(): String =
         if (receivedOrdersIsApproximatelyOne(quantity)) quantityUnitSingular else quantityUnitPlural
@@ -91,6 +143,7 @@ data class ReceivedOrdersSnapshot(
     val byProductRows: List<ReceivedOrdersProductRow>,
     val byMemberGroups: List<ReceivedOrdersMemberGroup>,
     val generalTotal: Double,
+    val preparationProductRows: List<ReceivedOrdersProductRow> = byProductRows,
 ) {
     fun withProducerStatus(
         orderId: String,

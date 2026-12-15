@@ -18,14 +18,17 @@ extension AuthShellView {
                 passwordErrorKey: sessionViewModel.passwordErrorKey,
                 isLoading: sessionViewModel.isAuthenticating,
                 canSubmit: sessionViewModel.canSubmitSignIn,
+                showsSignInFailure: rootViewModel.visibleSignInFailureDialog != nil,
                 tokens: tokens
             ) {
                 rootViewModel.dispatchShell(.back)
             } onOpenRecovery: {
                 rootViewModel.dispatchShell(.openRecoverFromLogin)
             } onSubmit: {
-                sessionViewModel.signIn()
+                rootViewModel.submitSignIn()
             }
+            .id(rootViewModel.showsSignInVerificationDialog ||
+                rootViewModel.visibleSignInFailureDialog?.resetsFieldValidation == true)
         case .register:
             AuthRegisterRouteView(
                 email: $sessionViewModel.registerEmailInput,
@@ -37,14 +40,15 @@ extension AuthShellView {
                 repeatedPasswordErrorKey: sessionViewModel.registerRepeatPasswordErrorKey,
                 isLoading: sessionViewModel.isRegistering,
                 canSubmit: sessionViewModel.canSubmitSignUp,
-                tokens: tokens
+                tokens: tokens,
+                resetsFieldValidation: rootViewModel.showsRegistrationSuccessDialog
             ) { candidate in
                 sessionViewModel.registerRepeatedPasswordValidationMessage(candidate)
                     .map { LocalizedStringKey($0) }
             } onBack: {
                 rootViewModel.dispatchShell(.back)
             } onSubmit: {
-                sessionViewModel.signUp()
+                rootViewModel.submitRegistration()
             }
         case .recoverPassword:
             AuthRecoverPasswordRouteView(

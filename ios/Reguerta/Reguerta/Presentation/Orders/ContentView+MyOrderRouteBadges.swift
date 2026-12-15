@@ -1,13 +1,9 @@
 import SwiftUI
 
 extension MyOrderRouteView {
-    @ViewBuilder func badge(_ title: LocalizedStringKey, usesCompactFont: Bool = false) -> some View {
-        Text(title)
-            .font(
-                usesCompactFont
-                    ? .custom("CabinSketch-Bold", size: 12, relativeTo: .footnote)
-                    : tokens.typography.label
-            )
+    var commonPurchaseBadge: some View {
+        Text(LocalizedStringKey(AccessL10nKey.myOrderBadgeCommonPurchase))
+            .font(.custom("CabinSketch-Bold", size: 12, relativeTo: .footnote))
             .foregroundStyle(tokens.colors.actionPrimary)
             .padding(.horizontal, tokens.spacing.sm)
             .padding(.vertical, tokens.spacing.xs)

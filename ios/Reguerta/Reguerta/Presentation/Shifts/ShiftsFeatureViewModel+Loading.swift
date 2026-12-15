@@ -10,7 +10,11 @@ extension ShiftsFeatureViewModel {
         await refreshDeliveryCalendar(for: context, recoversInitialFailure: recoversInitialFailure)
     }
 
-    func refreshDeliveryCalendar(for context: SessionContext, recoversInitialFailure: Bool = false) async {
+    func refreshDeliveryCalendar(
+        for context: SessionContext,
+        recoversInitialFailure: Bool = false,
+        settingsVisit: UInt64? = nil
+    ) async {
         guard isCurrentSession(context) else { return }
         let refreshOperationId = beginCalendarRefreshOperation()
         defer { finishCalendarRefreshOperation(refreshOperationId) }
@@ -33,14 +37,23 @@ extension ShiftsFeatureViewModel {
         } catch is CancellationError {
             return
         } catch {
-            if isCurrentCalendarRefresh(refreshOperationId, context: context) {
-                feedbackCenter.show(AccessL10nKey.feedbackUnableLoadData)
-            }
+            guard !Task.isCancelled, isCurrentCalendarRefresh(refreshOperationId, context: context) else { return }
+            reportDeliveryCalendarLoadFailure(
+                context: context,
+                operationID: refreshOperationId,
+                settingsVisit: settingsVisit
+            )
         }
     }
 
+    var defaultDeliveryCalendarWeekKey: String? {
+        let currentWeekKey = nowMillisProvider().isoWeekKey
+        let offeredWeeks = futureDeliveryWeeks
+        return offeredWeeks.first { $0.weekKey > currentWeekKey }?.weekKey ?? offeredWeeks.first?.weekKey
+    }
+
     func openCalendarWeekPicker() {
-        guard let weekKey = selectedDeliveryCalendarWeekKey ?? futureDeliveryWeeks.first?.weekKey else { return }
+        guard let weekKey = defaultDeliveryCalendarWeekKey else { return }
         selectCalendarWeekForEditing(weekKey)
         isDeliveryCalendarWeekPickerPresented = true
     }
@@ -134,8 +147,13 @@ extension ShiftsFeatureViewModel {
         }
     }
 
+    var canStartShiftPlanningPreview: Bool {
+        authorizedSessionContext?.session.member.isAdmin == true
+            && !isSubmittingShiftPlanningRequest && !isShiftPlanningConfirmationBlocked
+    }
+
     func requestShiftPlanningPreview() {
-        guard authorizedSessionContext?.session.member.isAdmin == true else { return }
+        guard canStartShiftPlanningPreview else { return }
         guard let deliverySeason = Int(shiftPlanningDeliverySeasonInput),
               let marketSeason = Int(shiftPlanningMarketSeasonInput),
               (2000...9998).contains(deliverySeason),
@@ -159,7 +177,8 @@ extension ShiftsFeatureViewModel {
     }
 
     var canStageLatestShiftPlanningPreview: Bool {
-        guard let context = authorizedSessionContext,
+        guard !isShiftPlanningConfirmationBlocked,
+              let context = authorizedSessionContext,
               context.session.member.isAdmin,
               let observation = shiftPlanningObservation,
               observation.mode == .preview,
@@ -199,7 +218,7 @@ extension ShiftsFeatureViewModel {
     }
 
     func confirmShiftPlanningRequest() async {
-        guard let request = pendingShiftPlanningRequest else { return }
+        guard !isShiftPlanningConfirmationBlocked, let request = pendingShiftPlanningRequest else { return }
         guard let context = authorizedSessionContext,
               context.session.member.isAdmin,
               request.requestedByUserId == context.session.member.id else { return }
@@ -220,8 +239,14 @@ extension ShiftsFeatureViewModel {
             return
         }
         guard isCurrentSession(context), pendingShiftPlanningRequest?.id == request.id else { return }
+        switch request.intent {
+        case .preview:
+            trackAcknowledgedShiftPlanningPreview(request.id)
+            selectedShiftPlanningRequestID = request.id
+        case .stage:
+            selectedShiftPlanningRequestID = activeShiftPlanningPreviewID ?? request.id
+        }
         pendingShiftPlanningRequest = nil
-        selectedShiftPlanningRequestID = request.id
         startShiftPlanningObservation()
     }
 }
@@ -346,6 +371,8 @@ extension ShiftsFeatureViewModel {
     func resetShifts() {
         resetShiftsFeed()
         dismissedShiftSwapRequestIds = []
+        closedShiftSwapRequests = [:]
+        shiftSwapCandidateExclusions = [:]
         shiftSwapAcknowledgements = [:]
         uncertainShiftSwapMutationIntents = [:]
         shiftSwapDraft = ShiftSwapDraft()
@@ -354,15 +381,19 @@ extension ShiftsFeatureViewModel {
 
     func resetShiftsFeed() {
         invalidateShiftsRefreshOwner()
+        resetShiftSwapSubmissionChecks()
+        lastReadBackActivationID = nil
         pendingInitialCalendarHydration = nil
         shiftsFeed = []
         shiftSwapRequests = []
         nextDeliveryShift = nil
         nextMarketShift = nil
         isLoadingShifts = false
+        shiftsLoadFailure = nil
     }
 
     private func resetDeliveryCalendar() {
+        leaveDeliveryCalendarSettingsVisit()
         defaultDeliveryDayOfWeek = nil
         deliveryCalendarOverrides = []
         isLoadingDeliveryCalendar = false
@@ -374,9 +405,10 @@ extension ShiftsFeatureViewModel {
         pendingShiftPlanningRequest = nil
     }
 
-    func beginShiftsRefreshOperation() -> UInt64 {
+    func beginShiftsRefreshOperation(readBackIDs: Set<String>) -> UInt64 {
         nextShiftsRefreshOperationId += 1
         activeShiftsRefreshOperationId = nextShiftsRefreshOperationId
+        activeShiftsRefreshAcknowledgementIDs = readBackIDs
         isLoadingShifts = true
         return nextShiftsRefreshOperationId
     }
@@ -389,11 +421,17 @@ extension ShiftsFeatureViewModel {
         guard activeShiftsRefreshOperationId == operationId else { return }
         shiftsRefreshTask = nil
         activeShiftsRefreshOperationId = nil
+        activeShiftsRefreshAcknowledgementIDs = []
+        if activationShiftsRefreshOperationId == operationId {
+            activationShiftsRefreshOperationId = nil
+        }
         isLoadingShifts = false
     }
 
     func invalidateShiftsRefreshOwner() {
         activeShiftsRefreshOperationId = nil
+        activeShiftsRefreshAcknowledgementIDs = []
+        activationShiftsRefreshOperationId = nil
         shiftsRefreshTask?.cancel()
         shiftsRefreshTask = nil
         isLoadingShifts = false
@@ -402,6 +440,7 @@ extension ShiftsFeatureViewModel {
     private func beginCalendarRefreshOperation() -> UInt64 {
         nextCalendarRefreshOperationId += 1
         activeCalendarRefreshOperationId = nextCalendarRefreshOperationId
+        pendingSettingsCalendarLoadFailure = nil
         isLoadingDeliveryCalendar = true
         return nextCalendarRefreshOperationId
     }
@@ -442,6 +481,9 @@ extension ShiftsFeatureViewModel {
         guard activePlanningSubmissionOperationId == operationId else { return }
         activePlanningSubmissionOperationId = nil
         isSubmittingShiftPlanningRequest = false
+        if isShiftPlanningConfirmationBlocked, pendingShiftPlanningRequest != nil {
+            dismissShiftPlanningRequest()
+        }
     }
 
     func reconcileShiftSwapAcknowledgements(with requests: [ShiftSwapRequest]) {

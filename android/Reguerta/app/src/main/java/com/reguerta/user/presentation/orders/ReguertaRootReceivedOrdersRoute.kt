@@ -1,19 +1,21 @@
 package com.reguerta.user.presentation.orders
 
 import com.reguerta.user.presentation.formatting.toEuroCurrencyText
+import com.reguerta.user.presentation.formatting.toQuantityText
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -21,11 +23,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -34,9 +40,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -44,8 +49,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -67,8 +78,13 @@ import com.reguerta.user.domain.orders.ReceivedOrdersMemberGroup
 import com.reguerta.user.domain.orders.ReceivedOrdersMemberLine
 import com.reguerta.user.domain.orders.ReceivedOrdersProductRow
 import com.reguerta.user.domain.orders.ReceivedOrdersSnapshot
+import com.reguerta.user.domain.orders.orderHistoryWeekOption
 import com.reguerta.user.domain.shifts.ShiftAssignment
+import com.reguerta.user.ui.components.auth.ReguertaDialog
+import com.reguerta.user.ui.components.auth.ReguertaDialogAction
+import com.reguerta.user.ui.components.auth.ReguertaDialogType
 import com.reguerta.user.ui.theme.ReguertaTheme
+import com.reguerta.user.ui.theme.ReguertaThemeTokens
 import java.util.Locale
 
 @Composable
@@ -79,6 +95,7 @@ internal fun ReceivedOrdersRoute(
     defaultDeliveryDayOfWeek: DeliveryWeekday?,
     deliveryCalendarOverrides: List<DeliveryCalendarOverride>,
     nowOverrideMillis: Long?,
+    sessionEpoch: Long = 0L,
 ) {
     val firestore = remember { FirebaseFirestore.getInstance() }
     val repository = remember(firestore) { FirestoreOrdersRepository(firestore = firestore) }
@@ -88,24 +105,19 @@ internal fun ReceivedOrdersRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val effectiveNowMillis = remember(nowOverrideMillis) { nowOverrideMillis ?: System.currentTimeMillis() }
 
-    LaunchedEffect(
-        currentMember?.id,
-        currentMember?.canAccessReceivedOrders,
-        shifts,
-        defaultDeliveryDayOfWeek,
-        deliveryCalendarOverrides,
-        effectiveNowMillis,
-    ) {
-        viewModel.appear(
-            ReceivedOrdersContext(
-                producerId = currentMember?.id,
-                isProducer = currentMember?.canAccessReceivedOrders == true,
-                shifts = shifts,
-                defaultDeliveryDayOfWeek = defaultDeliveryDayOfWeek,
-                deliveryCalendarOverrides = deliveryCalendarOverrides,
-                nowMillis = effectiveNowMillis,
-            ),
-        )
+    val context = ReceivedOrdersContext(
+        producerId = currentMember?.id,
+        isProducer = currentMember?.canAccessReceivedOrders == true,
+        shifts = shifts,
+        defaultDeliveryDayOfWeek = defaultDeliveryDayOfWeek,
+        deliveryCalendarOverrides = deliveryCalendarOverrides,
+        nowMillis = effectiveNowMillis,
+        sessionEpoch = sessionEpoch,
+    )
+    val visit = remember(viewModel, context.producerId, context.isProducer, context.window, sessionEpoch) { Any() }
+    DisposableEffect(viewModel, visit) {
+        viewModel.appear(context, visit)
+        onDispose { viewModel.disappear(visit) }
     }
 
     ReceivedOrdersContent(
@@ -115,6 +127,30 @@ internal fun ReceivedOrdersRoute(
         onSelectStatus = viewModel::updateProducerStatus,
         modifier = modifier,
     )
+
+    state.statusWriteFailure?.takeIf { it.visit === visit }?.let { failure ->
+        val messageRes = when (failure.targetStatus) {
+            ReceivedOrderProducerStatus.PREPARED -> R.string.received_orders_status_mark_prepared_failed_message
+            ReceivedOrderProducerStatus.DELIVERED -> R.string.received_orders_status_mark_delivered_failed_message
+            ReceivedOrderProducerStatus.UNREAD,
+            ReceivedOrderProducerStatus.READ,
+                -> R.string.received_orders_status_mark_received_failed_message
+        }
+        val detailRes = if (failure.result == ReceivedOrderStatusWriteResult.PERMISSION_DENIED) {
+            R.string.received_orders_status_update_permission_denied
+        } else {
+            R.string.received_orders_status_update_try_again
+        }
+        ReguertaDialog(
+            type = ReguertaDialogType.ERROR,
+            title = stringResource(R.string.received_orders_status_update_error_title),
+            message = stringResource(messageRes, stringResource(detailRes)),
+            primaryAction = ReguertaDialogAction(
+                label = stringResource(R.string.common_action_accept),
+                onClick = { viewModel.dismissStatusWriteFailure(failure) },
+            ),
+        )
+    }
 }
 
 @Composable
@@ -125,9 +161,9 @@ private fun ReceivedOrdersContent(
     onSelectStatus: (String, ReceivedOrderProducerStatus) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier = modifier.fillMaxSize()) {
+    Column(modifier = modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxWidth().weight(1f),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
@@ -136,25 +172,11 @@ private fun ReceivedOrdersContent(
                 fontWeight = FontWeight.SemiBold,
             )
 
-            ReceivedOrdersRouteTabSelector(
-                selectedTab = state.selectedTab,
-                onSelect = onSelectTab,
+            ReceivedOrdersTabs(
+                isProductSelected = state.selectedTab == ReceivedOrdersRouteTab.BY_PRODUCT,
+                onSelectProducts = { onSelectTab(ReceivedOrdersRouteTab.BY_PRODUCT) },
+                onSelectMembers = { onSelectTab(ReceivedOrdersRouteTab.BY_MEMBER) },
             )
-
-            state.statusWriteFeedback?.let { feedback ->
-                val messageRes = when (feedback) {
-                    ReceivedOrderStatusWriteResult.PERMISSION_DENIED -> R.string.received_orders_status_update_permission_denied
-                    ReceivedOrderStatusWriteResult.FAILURE -> R.string.received_orders_status_update_failed
-                    ReceivedOrderStatusWriteResult.SUCCESS -> null
-                }
-                if (messageRes != null) {
-                    Text(
-                        text = stringResource(messageRes),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
-                }
-            }
 
             when (val loadState = state.loadState) {
                 ReceivedOrdersLoadState.Idle -> {
@@ -172,12 +194,19 @@ private fun ReceivedOrdersContent(
                     modifier = Modifier.weight(1f),
                 )
 
-                ReceivedOrdersLoadState.Empty -> ReceivedOrdersInfoCard(
-                    title = stringResource(R.string.received_orders_empty_title),
-                    body = stringResource(R.string.received_orders_empty_body_format, state.window.targetWeekKey),
+                ReceivedOrdersLoadState.Empty -> MyOrderNotice(
+                    message = stringResource(R.string.received_orders_empty_title),
+                    detail = orderHistoryWeekOption(
+                        weekKey = state.window.targetWeekKey,
+                        locale = LocalConfiguration.current.locales[0],
+                    )?.rangeLabel,
+                    messageStyle = MaterialTheme.typography.titleMedium,
                 )
 
-                ReceivedOrdersLoadState.Error -> ReceivedOrdersErrorCard(onRetry = onRetry)
+                ReceivedOrdersLoadState.Error -> ReceivedOrdersErrorCard(
+                    onRetry = onRetry,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
 
                 is ReceivedOrdersLoadState.Loaded -> ReceivedOrdersSummaryList(
                     snapshot = loadState.snapshot,
@@ -191,25 +220,23 @@ private fun ReceivedOrdersContent(
 
         val loadedSnapshot = (state.loadState as? ReceivedOrdersLoadState.Loaded)?.snapshot
         if (loadedSnapshot != null && state.selectedTab == ReceivedOrdersRouteTab.BY_MEMBER) {
-            ReceivedOrdersTotalBar(
-                total = loadedSnapshot.generalTotal,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
+            ReceivedOrdersTotalBar(total = loadedSnapshot.generalTotal)
         }
     }
 }
 
 @Composable
 private fun ReceivedOrdersWindowClosedCard() {
+    val colors = MaterialTheme.colorScheme
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+            containerColor = colors.primary.copy(alpha = 0.09f),
         ),
         border = BorderStroke(
             width = 1.dp,
-            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+            color = colors.primary.copy(alpha = 0.28f),
         ),
     ) {
         Row(
@@ -222,13 +249,13 @@ private fun ReceivedOrdersWindowClosedCard() {
             Surface(
                 modifier = Modifier.size(44.dp),
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                color = colors.primary.copy(alpha = 0.14f),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
-                        imageVector = Icons.Filled.Info,
+                        imageVector = Icons.Filled.CalendarToday,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = colors.primary,
                     )
                 }
             }
@@ -241,43 +268,54 @@ private fun ReceivedOrdersWindowClosedCard() {
                     text = stringResource(R.string.received_orders_window_closed_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    color = colors.onSurface,
                 )
                 Text(
                     text = stringResource(R.string.received_orders_window_closed_body),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.82f),
+                    color = colors.onSurfaceVariant,
                 )
             }
         }
     }
 }
 
+private val ReceivedOrdersTabVerticalTouchInset = 10.dp
+
 @Composable
-private fun ReceivedOrdersRouteTabSelector(
-    selectedTab: ReceivedOrdersRouteTab,
-    onSelect: (ReceivedOrdersRouteTab) -> Unit,
+internal fun ReceivedOrdersTabs(
+    isProductSelected: Boolean,
+    onSelectProducts: () -> Unit,
+    onSelectMembers: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(999.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f))
-            .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        ReceivedOrdersRouteTabButton(
-            label = stringResource(R.string.received_orders_tab_by_product),
-            selected = selectedTab == ReceivedOrdersRouteTab.BY_PRODUCT,
-            onClick = { onSelect(ReceivedOrdersRouteTab.BY_PRODUCT) },
-            modifier = Modifier.weight(1f),
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(vertical = ReceivedOrdersTabVerticalTouchInset)
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.78f), CircleShape),
         )
-        ReceivedOrdersRouteTabButton(
-            label = stringResource(R.string.received_orders_tab_by_member),
-            selected = selectedTab == ReceivedOrdersRouteTab.BY_MEMBER,
-            onClick = { onSelect(ReceivedOrdersRouteTab.BY_MEMBER) },
-            modifier = Modifier.weight(1f),
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp)
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ReceivedOrdersRouteTabButton(
+                label = stringResource(R.string.received_orders_tab_by_product),
+                selected = isProductSelected,
+                onClick = onSelectProducts,
+                modifier = Modifier.weight(1f),
+            )
+            ReceivedOrdersRouteTabButton(
+                label = stringResource(R.string.received_orders_tab_by_member),
+                selected = !isProductSelected,
+                onClick = onSelectMembers,
+                modifier = Modifier.weight(1f),
+            )
+        }
     }
 }
 
@@ -288,19 +326,29 @@ private fun ReceivedOrdersRouteTabButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    TextButton(
+    Box(
         modifier = modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(if (selected) MaterialTheme.colorScheme.surface else Color.Transparent),
-        onClick = onClick,
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .padding(vertical = ReceivedOrdersTabVerticalTouchInset + 2.dp)
+                    .background(MaterialTheme.colorScheme.surface, CircleShape),
+            )
+        }
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = ReceivedOrdersTabVerticalTouchInset + 4.dp),
         )
     }
 }
@@ -316,29 +364,14 @@ private fun ReceivedOrdersLoadingIndicator(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ReceivedOrdersErrorCard(onRetry: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.received_orders_error_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.error,
-            )
-            Text(
-                text = stringResource(R.string.received_orders_error_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Button(onClick = onRetry) {
-                Text(stringResource(R.string.received_orders_retry))
-            }
-        }
+internal fun ReceivedOrdersErrorCard(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.verticalScroll(rememberScrollState())) {
+        MyOrderRetryNotice(
+            message = stringResource(R.string.received_orders_error_title),
+            detail = stringResource(R.string.received_orders_error_body),
+            retryLabelRes = R.string.received_orders_retry,
+            onRetry = onRetry,
+        )
     }
 }
 
@@ -350,22 +383,29 @@ private fun ReceivedOrdersSummaryList(
     onSelectStatus: (String, ReceivedOrderProducerStatus) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val navigationBarBottomPadding = WindowInsets.navigationBars
-        .asPaddingValues()
-        .calculateBottomPadding()
-    val listBottomPadding = if (selectedTab == ReceivedOrdersRouteTab.BY_MEMBER) 120.dp else 24.dp
+    val listBottomPadding = if (selectedTab == ReceivedOrdersRouteTab.BY_MEMBER) {
+        ReguertaThemeTokens.spacing.sm
+    } else {
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(
-            bottom = navigationBarBottomPadding + listBottomPadding,
-        ),
+        contentPadding = PaddingValues(bottom = listBottomPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (selectedTab == ReceivedOrdersRouteTab.BY_PRODUCT) {
+            if (snapshot.preparationProductRows.isEmpty()) {
+                item {
+                    MyOrderNotice(
+                        message = stringResource(R.string.received_orders_preparation_products_empty),
+                        messageStyle = MaterialTheme.typography.titleMedium,
+                    )
+                }
+            }
             items(
-                items = snapshot.byProductRows,
-                key = ReceivedOrdersProductRow::productId,
+                items = snapshot.preparationProductRows,
+                key = ReceivedOrdersProductRow::id,
             ) { row ->
                 ReceivedOrdersProductCard(row = row)
             }
@@ -377,6 +417,7 @@ private fun ReceivedOrdersSummaryList(
                 ReceivedOrdersMemberCard(
                     group = group,
                     isUpdatingStatus = updatingStatusOrderId == group.orderId,
+                    statusActionsEnabled = updatingStatusOrderId == null,
                     onSelectStatus = { status -> onSelectStatus(group.orderId, status) },
                 )
             }
@@ -385,12 +426,16 @@ private fun ReceivedOrdersSummaryList(
 }
 
 @Composable
+internal fun receivedOrdersCardBackground(): Color =
+    MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+
+@Composable
 private fun ReceivedOrdersProductCard(row: ReceivedOrdersProductRow) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+            containerColor = receivedOrdersCardBackground(),
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
@@ -455,26 +500,31 @@ private fun ReceivedOrdersProductCard(row: ReceivedOrdersProductRow) {
 
             ReceivedOrdersVerticalDivider(height = 72.dp)
 
-            Column(
-                modifier = Modifier.width(88.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = row.totalQuantity.toReceivedOrdersDecimal(),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                )
-                Text(
-                    text = row.quantityUnitLabel(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            ReceivedOrdersProductQuantity(row, modifier = Modifier.width(88.dp))
         }
+    }
+}
+
+@Composable
+internal fun ReceivedOrdersProductQuantity(row: ReceivedOrdersProductRow, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = receivedOrdersQuantityText(row.totalQuantity, row.isBulkWeight),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+        Text(
+            text = row.quantityUnitLabel(),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -483,12 +533,13 @@ private fun ReceivedOrdersMemberCard(
     group: ReceivedOrdersMemberGroup,
     isUpdatingStatus: Boolean,
     onSelectStatus: (ReceivedOrderProducerStatus) -> Unit,
+    statusActionsEnabled: Boolean = true,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+            containerColor = receivedOrdersCardBackground(),
         ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
@@ -498,25 +549,12 @@ private fun ReceivedOrdersMemberCard(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = group.consumerDisplayName,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f),
-                )
-
-                ReceivedOrdersStatusButton(
-                    selectedStatus = group.producerStatus,
-                    isUpdatingStatus = isUpdatingStatus,
-                    onUpdateStatus = onSelectStatus,
-                )
-            }
+            Text(
+                text = group.consumerDisplayName,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.8f))
 
@@ -537,44 +575,149 @@ private fun ReceivedOrdersMemberCard(
                 modifier = Modifier.fillMaxWidth(),
                 textAlign = TextAlign.End,
             )
+
+            ReceivedOrdersStatusFooter(
+                status = group.producerStatus,
+                isUpdatingStatus = isUpdatingStatus,
+                statusActionsEnabled = statusActionsEnabled,
+                onSelectStatus = onSelectStatus,
+            )
         }
     }
 }
 
 @Composable
-private fun ReceivedOrdersStatusButton(
-    selectedStatus: ReceivedOrderProducerStatus,
+private fun ReceivedOrdersStatusFooter(
+    status: ReceivedOrderProducerStatus,
     isUpdatingStatus: Boolean,
-    onUpdateStatus: (ReceivedOrderProducerStatus) -> Unit,
+    statusActionsEnabled: Boolean,
+    onSelectStatus: (ReceivedOrderProducerStatus) -> Unit,
 ) {
-    val palette = selectedStatus.receivedOrdersStatusPalette()
-    val targetStatus = selectedStatus.nextOperationalStatus()
-    val shape = RoundedCornerShape(10.dp)
-
-    TextButton(
-        modifier = Modifier
-            .clip(shape)
-            .border(width = 1.dp, color = palette.borderColor, shape = shape)
-            .background(palette.containerColor),
-        onClick = {
-            if (targetStatus != null) {
-                onUpdateStatus(targetStatus)
-            }
-        },
-        enabled = targetStatus != null && !isUpdatingStatus,
-        colors = ButtonDefaults.textButtonColors(
-            contentColor = palette.contentColor,
-            disabledContentColor = palette.contentColor,
-        ),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+    val spacing = ReguertaThemeTokens.spacing
+    val targets = status.preparationTargets
+    val hasMultipleActions = targets.size > 1
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(spacing.xs),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (hasMultipleActions) ReceivedOrdersStatusLabel(status = status)
+        if (hasMultipleActions && isUpdatingStatus) {
+            ReceivedOrdersStatusProgress()
+        } else {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.sm, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(spacing.xs),
+                itemVerticalAlignment = Alignment.CenterVertically,
+                maxItemsInEachRow = if (LocalDensity.current.fontScale >= 1.3f) 1 else 2,
+            ) {
+                if (!hasMultipleActions) ReceivedOrdersStatusLabel(status = status)
+                targets.forEach { targetStatus ->
+                    ReceivedOrdersStatusAction(
+                        targetStatus = targetStatus,
+                        isUpdatingStatus = isUpdatingStatus,
+                        enabled = statusActionsEnabled && !isUpdatingStatus,
+                        onClick = { onSelectStatus(targetStatus) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReceivedOrdersStatusLabel(status: ReceivedOrderProducerStatus) {
+    val statusColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(ReguertaThemeTokens.spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (status == ReceivedOrderProducerStatus.PREPARED) {
+            Icon(
+                imageVector = Icons.Filled.Check,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = statusColor,
+            )
+        }
         Text(
-            text = if (isUpdatingStatus) {
-                stringResource(R.string.received_orders_status_updating)
-            } else {
-                selectedStatus.receivedOrdersStatusLabel()
-            },
+            text = stringResource(R.string.common_status_format, status.receivedOrdersStatusLabel()),
             style = MaterialTheme.typography.labelMedium,
+            color = statusColor,
+        )
+    }
+}
+
+@Composable
+private fun ReceivedOrdersStatusAction(
+    targetStatus: ReceivedOrderProducerStatus,
+    isUpdatingStatus: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val primaryAction = targetStatus == ReceivedOrderProducerStatus.PREPARED ||
+        targetStatus == ReceivedOrderProducerStatus.DELIVERED
+    val actionLabelRes = when (targetStatus) {
+        ReceivedOrderProducerStatus.PREPARED -> R.string.received_orders_mark_prepared
+        ReceivedOrderProducerStatus.DELIVERED -> R.string.received_orders_mark_delivered
+        ReceivedOrderProducerStatus.UNREAD,
+        ReceivedOrderProducerStatus.READ,
+            -> R.string.received_orders_mark_received
+    }
+    val colors = MaterialTheme.colorScheme
+    val spacing = ReguertaThemeTokens.spacing
+    val containerColor = when {
+        !enabled -> colors.surfaceContainerHigh
+        primaryAction -> colors.primary
+        else -> colors.surface
+    }
+    val contentColor = when {
+        !enabled -> colors.onSurface
+        primaryAction -> colors.onPrimary
+        else -> colors.primary
+    }
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.semantics { role = Role.Button },
+        shape = RoundedCornerShape(percent = 50),
+        color = containerColor,
+        contentColor = contentColor,
+        border = if (primaryAction) null else BorderStroke(1.dp, colors.outline),
+    ) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 32.dp)
+                .padding(horizontal = spacing.md, vertical = spacing.xs),
+            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (isUpdatingStatus) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = contentColor)
+            }
+            Text(
+                text = stringResource(if (isUpdatingStatus) R.string.received_orders_status_updating else actionLabelRes),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReceivedOrdersStatusProgress() {
+    val spacing = ReguertaThemeTokens.spacing
+    Row(
+        modifier = Modifier.heightIn(min = 48.dp),
+        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+        Text(
+            text = stringResource(R.string.received_orders_status_updating),
+            style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
         )
@@ -612,6 +755,7 @@ private fun ReceivedOrdersMemberLineRow(line: ReceivedOrdersMemberLine) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            ReceivedOrdersPickupNotice(line)
         }
 
         ReceivedOrdersVerticalDivider(height = 50.dp)
@@ -621,22 +765,7 @@ private fun ReceivedOrdersMemberLineRow(line: ReceivedOrdersMemberLine) {
             verticalArrangement = Arrangement.spacedBy(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = line.quantity.toReceivedOrdersDecimal(),
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = "(${line.quantityUnitLabel()})",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            ReceivedOrdersMemberQuantity(line)
             Text(
                 text = line.subtotal.toEuroCurrencyText(),
                 style = MaterialTheme.typography.bodyLarge,
@@ -644,6 +773,37 @@ private fun ReceivedOrdersMemberLineRow(line: ReceivedOrdersMemberLine) {
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
+    }
+}
+
+@Composable
+internal fun ReceivedOrdersPickupNotice(line: ReceivedOrdersMemberLine) {
+    if (line.skipsEcoBasketPickup) {
+        Text(
+            text = stringResource(R.string.received_orders_no_eco_basket_pickup_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+internal fun ReceivedOrdersMemberQuantity(line: ReceivedOrdersMemberLine) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = receivedOrdersQuantityText(line.quantity, line.isBulkWeight),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = if (line.isBulkWeight) line.quantityUnitLabel() else "(${line.quantityUnitLabel()})",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -674,12 +834,9 @@ private fun ReceivedOrdersInfoCard(
 }
 
 @Composable
-private fun ReceivedOrdersTotalBar(
-    total: Double,
-    modifier: Modifier = Modifier,
-) {
+private fun ReceivedOrdersTotalBar(total: Double) {
     Surface(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
             .navigationBarsPadding()
@@ -698,60 +855,21 @@ private fun ReceivedOrdersTotalBar(
     }
 }
 
-private data class ReceivedOrdersStatusPalette(
-    val containerColor: Color,
-    val borderColor: Color,
-    val contentColor: Color,
-)
-
 @Composable
-private fun ReceivedOrderProducerStatus.receivedOrdersStatusLabel(): String =
+internal fun ReceivedOrderProducerStatus.receivedOrdersStatusLabel(): String =
     when (this) {
-        ReceivedOrderProducerStatus.UNREAD -> stringResource(R.string.received_orders_status_pending)
-        ReceivedOrderProducerStatus.READ -> stringResource(R.string.received_orders_status_pending)
+        ReceivedOrderProducerStatus.UNREAD,
+        ReceivedOrderProducerStatus.READ,
+            -> stringResource(R.string.received_orders_status_received)
         ReceivedOrderProducerStatus.PREPARED -> stringResource(R.string.received_orders_status_prepared)
         ReceivedOrderProducerStatus.DELIVERED -> stringResource(R.string.received_orders_status_delivered)
     }
 
 @Composable
-private fun ReceivedOrderProducerStatus.receivedOrdersStatusPalette(): ReceivedOrdersStatusPalette {
-    val colors = MaterialTheme.colorScheme
-    return when (this) {
-        ReceivedOrderProducerStatus.UNREAD -> ReceivedOrdersStatusPalette(
-            containerColor = colors.surfaceVariant.copy(alpha = 0.82f),
-            borderColor = colors.outline,
-            contentColor = colors.onSurfaceVariant,
-        )
-
-        ReceivedOrderProducerStatus.READ -> ReceivedOrdersStatusPalette(
-            containerColor = colors.surfaceVariant.copy(alpha = 0.82f),
-            borderColor = colors.outline,
-            contentColor = colors.onSurfaceVariant,
-        )
-
-        ReceivedOrderProducerStatus.PREPARED -> ReceivedOrdersStatusPalette(
-            containerColor = colors.tertiary.copy(alpha = 0.16f),
-            borderColor = colors.tertiary.copy(alpha = 0.65f),
-            contentColor = colors.onSurface,
-        )
-
-        ReceivedOrderProducerStatus.DELIVERED -> ReceivedOrdersStatusPalette(
-            containerColor = colors.primary.copy(alpha = 0.28f),
-            borderColor = colors.primary.copy(alpha = 0.65f),
-            contentColor = colors.onSurface,
-        )
-    }
+private fun receivedOrdersQuantityText(quantity: Double, isBulkWeight: Boolean): String {
+    if (isBulkWeight) return quantity.toQuantityText(LocalLocale.current.platformLocale)
+    return quantity.toReceivedOrdersDecimal()
 }
-
-private fun ReceivedOrderProducerStatus.nextOperationalStatus(): ReceivedOrderProducerStatus? =
-    when (this) {
-        ReceivedOrderProducerStatus.UNREAD,
-        ReceivedOrderProducerStatus.READ,
-            -> ReceivedOrderProducerStatus.PREPARED
-
-        ReceivedOrderProducerStatus.PREPARED -> ReceivedOrderProducerStatus.READ
-        ReceivedOrderProducerStatus.DELIVERED -> null
-    }
 
 private fun Double.toReceivedOrdersDecimal(): String {
     if (this % 1.0 == 0.0) {

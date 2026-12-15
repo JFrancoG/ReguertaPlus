@@ -31,10 +31,6 @@ private struct HomeMyOrderEntryIntent {
     let freshnessContext: MyOrderFreshnessSessionContext
 }
 
-private struct ShiftSwapSaveNavigationIntent {
-    let routeGeneration: UInt64
-}
-
 extension AccessRootViewModel {
     var currentHomeSession: AuthorizedSession? {
         switch sessionViewModel.mode {
@@ -80,33 +76,38 @@ extension AccessRootViewModel {
         )
     }
 
-    func setSharedProfileTitleOverride(_ title: String?) {
-        sharedProfileTitleOverride = title
-    }
-
-    func setMyOrdersHistoryTitleOverride(_ title: String?) {
-        myOrdersHistoryTitleOverride = title
-    }
-
-    func setReceivedOrdersHistoryTitleOverride(_ title: String?) {
-        receivedOrdersHistoryTitleOverride = title
-    }
-
-    func showSharedProfileSavedDialog() {
-        showsSharedProfileSavedDialog = true
-    }
-
-    func dismissSharedProfileSavedDialog() {
-        showsSharedProfileSavedDialog = false
-    }
-
     var homeShellHeaderConfiguration: ReguertaScreenHeaderConfiguration {
         ReguertaScreenHeaderConfiguration(
             title: homeHeaderTitle,
             leadingAction: homeHeaderLeadingAction,
             leadingText: homeHeaderLeadingText,
-            trailingAction: homeHeaderTrailingAction
+            trailingAction: homeHeaderTrailingAction,
+            secondTrailingAction: homeHeaderSecondTrailingAction,
+            allowsUnlimitedTitleLines: homeDestination == .shiftCoverage
         )
+    }
+
+    /// Carries an acknowledged editor deletion to the list visit opened by this transition.
+    func closeDeletedNewsEditor(_ deletion: NewsNotificationsFeatureViewModel.NewsDeletionOwnership) {
+        guard isHomeRoute, homeDestination == .publishNews,
+              let editor = deletion.editor, newsNotificationsViewModel.ownsNewsEditor(editor),
+              let feedback = newsNotificationsViewModel.pendingNewsDeletionFeedback,
+              feedback.request == deletion, feedback.outcome == .deleted,
+              newsNotificationsViewModel.isCurrentSession(deletion.context) else { return }
+        handleHomePrimaryAction()
+        newsNotificationsViewModel.pendingNewsDeletionFeedback = feedback
+    }
+
+    func discardOffRouteNewsConfirmations() {
+        let news = newsNotificationsViewModel
+        if let publication = news.pendingNewsPublicationChange,
+           homeDestination != (publication.editor == nil ? .news : .publishNews) {
+            news.cancelNewsPublicationChange(id: publication.id)
+        }
+        if let deletion = news.pendingNewsDeletion,
+           homeDestination != (deletion.editor == nil ? .news : .publishNews) {
+            news.clearPendingNewsDeletion(deletion)
+        }
     }
 
     func handleHomePrimaryAction() {
@@ -122,22 +123,28 @@ extension AccessRootViewModel {
         case .shiftSwapRequest:
             shiftsViewModel.clearShiftSwapDraft()
             homeDestination = .shifts
-        case .products:
-            if productsViewModel.isEditing {
-                productsViewModel.clearEditor()
-            } else {
-                homeDestination = .dashboard
-            }
-        case .users:
-            if usersViewModel.isEditorOpen {
-                usersViewModel.clearEditor()
-            } else {
-                homeDestination = .dashboard
-            }
+        case .shiftSwapSubmissionStatus:
+            shiftsViewModel.clearShiftSwapDraft()
+            navigateHome(to: .shifts)
+        case .shiftCoverage:
+            homeDestination = .shifts
+        case .products, .users:
+            handleEditorPrimaryAction()
         case .myOrder:
+            if myOrderViewModel.returnToConfirmedOrderIfUnchanged() { return }
             myOrderViewModel.resetCartOverlayForRouteEntry()
             homeDestination = .dashboard
         default:
+            homeDestination = .dashboard
+        }
+    }
+
+    private func handleEditorPrimaryAction() {
+        if homeDestination == .products && productsViewModel.isEditing {
+            productsViewModel.clearEditor()
+        } else if homeDestination == .users && usersViewModel.isEditorOpen {
+            usersViewModel.clearEditor()
+        } else {
             homeDestination = .dashboard
         }
     }
@@ -148,23 +155,6 @@ extension AccessRootViewModel {
 
     func handleHomeCartAction() {
         myOrderCartOpenRequests += 1
-    }
-
-    func startShiftSwapRequestSave() -> Task<Void, Never>? {
-        guard homeDestination == .shiftSwapRequest,
-              let mutationTask = shiftsViewModel.startSavingShiftSwapRequest() else { return nil }
-        let intent = ShiftSwapSaveNavigationIntent(routeGeneration: shiftSwapRouteGeneration)
-        return Task { @MainActor [weak self] in
-            let didSave = await mutationTask.value
-            self?.handleShiftSwapSaveCompletion(didSave, intent: intent)
-        }
-    }
-
-    private func handleShiftSwapSaveCompletion(_ didSave: Bool, intent: ShiftSwapSaveNavigationIntent) {
-        guard didSave,
-              homeDestination == .shiftSwapRequest,
-              shiftSwapRouteGeneration == intent.routeGeneration else { return }
-        homeDestination = .shifts
     }
 
     func handleHomeDrawerNavigation(_ destination: HomeDestination) {
@@ -328,20 +318,26 @@ private extension AccessRootViewModel {
             )
         }
 
-        if homeDestination == .myOrder && !myOrderReadOnlyMode {
-            return ReguertaHeaderAction(
-                systemImageName: "cart",
-                accessibilityLabel: .localized(AccessL10nKey.myOrderCartViewAction),
-                accessibilityIdentifier: "home.topBar.cartButton",
-                isEnabled: myOrderCartUnits > 0,
-                badge: myOrderCartUnits > 0 ? .count(myOrderCartUnits) : nil,
-                action: { [weak self] in
-                    self?.handleHomeCartAction()
-                }
-            )
+        if homeDestination == .myOrder {
+            return myOrderHeaderTrailingAction
         }
 
-        return nil
+        if homeDestination == .shiftCoverage {
+            return shiftsViewModel.coverage.refreshHeaderAction
+        }
+
+        if homeDestination == .publishNews {
+            return newsNotificationsViewModel.newsPublicationHeaderAction
+        }
+
+        return isHomeRoute && homeDestination == .profile ? sharedProfileViewModel.profileEditHeaderAction : nil
+    }
+
+    var homeHeaderSecondTrailingAction: ReguertaHeaderAction? {
+        if homeDestination == .publishNews {
+            return newsNotificationsViewModel.newsDeletionAction
+        }
+        return isHomeRoute && homeDestination == .profile ? sharedProfileViewModel.profileDeleteHeaderAction : nil
     }
 
     var homeShellTitleOverride: String? {
@@ -364,10 +360,9 @@ private extension AccessRootViewModel {
         case .receivedOrders:
             return l10n(AccessL10nKey.receivedOrdersTitle)
         case .myOrders:
-            return myOrdersHistoryTitleOverride ?? myOrdersHistoryViewModel.selectedWeek?.orderTitle ?? "Pedido"
+            return l10n(AccessL10nKey.orderHistoryTitle)
         case .receivedOrdersHistory:
-            return receivedOrdersHistoryTitleOverride
-                ?? l10n(AccessL10nKey.receivedOrdersHistoryTitle)
+            return l10n(AccessL10nKey.receivedOrdersHistoryTitle)
         case .bylaws:
             return l10n(AccessL10nKey.bylawsTitle)
         case .news:
@@ -393,7 +388,7 @@ private extension AccessRootViewModel {
             }
             return l10n(AccessL10nKey.usersListTitle)
         case .profile:
-            return sharedProfileTitleOverride
+            return sharedProfileViewModel.profileTitleOverride
         case .shiftSwapRequest:
             return l10n(AccessL10nKey.shiftSwapRequestScreenTitle)
         case .publishNews:
@@ -460,8 +455,8 @@ private extension AccessRootViewModel {
                 _ = self?.newsNotificationsViewModel.startCreatingNotification()
             },
             .news: { [weak self] in
-                guard let self else { return }
-                Task { await self.newsNotificationsViewModel.refreshNews() }
+                guard let self, let visitID = newsNotificationsViewModel.beginNewsListVisit() else { return }
+                Task { await self.newsNotificationsViewModel.refreshNews(listVisitID: visitID) }
             },
             .products: { [weak self] in
                 guard let self else { return }
@@ -472,20 +467,22 @@ private extension AccessRootViewModel {
                 self.myOrderViewModel.resetCartOverlayForRouteEntry()
             },
             .profile: { [weak self] in
-                guard let self else { return }
-                Task { await self.sharedProfileViewModel.refreshProfiles() }
+                self?.sharedProfileViewModel.requestProfileListRefresh()
             },
             .users: { [weak self] in
                 guard let self else { return }
-                Task { await self.usersViewModel.refreshMembers() }
+                if usersViewModel.isEditorOpen {
+                    Task { await self.usersViewModel.refreshMembers() }
+                } else if let visitID = usersViewModel.beginUsersListVisit() {
+                    Task { await self.usersViewModel.refreshMembers(listVisitID: visitID) }
+                }
             },
             .shifts: { [weak self] in
                 guard let self else { return }
-                self.shiftsViewModel.requestShiftsRefresh()
+                self.shiftsViewModel.requestShiftBoardRefresh()
             },
             .settings: { [weak self] in
-                guard let self else { return }
-                Task { await self.shiftsViewModel.refreshDeliveryCalendar() }
+                self?.shiftsViewModel.requestSettingsDeliveryCalendarRefresh()
             }
         ]
     }

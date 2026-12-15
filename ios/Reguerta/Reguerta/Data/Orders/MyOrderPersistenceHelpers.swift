@@ -7,10 +7,15 @@ let myOrderConfirmedQuantitiesSuffix = ".confirmed_quantities"
 let myOrderConfirmedOptionsSuffix = ".confirmed_eco_options"
 
 func readMyOrderCartSnapshot(userDefaults: UserDefaults = .standard, storageKey: String) -> MyOrderCartSnapshot {
+    readMyOrderCartSnapshotIfPresent(userDefaults: userDefaults, storageKey: storageKey) ?? .empty
+}
+
+func readMyOrderCartSnapshotIfPresent(userDefaults: UserDefaults, storageKey: String) -> MyOrderCartSnapshot? {
     let quantitiesKey = "\(myOrderCartStoragePrefix).\(storageKey)\(myOrderCartQuantitiesSuffix)"
     let optionsKey = "\(myOrderCartStoragePrefix).\(storageKey)\(myOrderCartOptionsSuffix)"
+    guard let storedQuantities = userDefaults.dictionary(forKey: quantitiesKey) else { return nil }
 
-    let restoredQuantities = (userDefaults.dictionary(forKey: quantitiesKey) ?? [:])
+    let restoredQuantities = storedQuantities
         .reduce(into: [String: Int]()) { partialResult, entry in
             let quantity = (entry.value as? Int) ?? (entry.value as? NSNumber)?.intValue ?? 0
             if quantity > 0 {
@@ -46,11 +51,8 @@ func persistMyOrderCartSnapshot(
         .filter { normalizedQuantities[$0.key, default: 0] > 0 }
         .filter { $0.value == ecoBasketOptionPickup || $0.value == ecoBasketOptionNoPickup }
 
-    if normalizedQuantities.isEmpty {
-        userDefaults.removeObject(forKey: quantitiesKey)
-    } else {
-        userDefaults.set(normalizedQuantities, forKey: quantitiesKey)
-    }
+    // Retain an explicit empty draft so reopening does not refill it from the saved order.
+    userDefaults.set(normalizedQuantities, forKey: quantitiesKey)
 
     if normalizedOptions.isEmpty {
         userDefaults.removeObject(forKey: optionsKey)

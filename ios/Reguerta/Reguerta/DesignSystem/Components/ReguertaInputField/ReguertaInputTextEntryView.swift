@@ -34,7 +34,7 @@ struct ReguertaInputTextEntryView: View {
             } else if configuration.isMultiline {
                 TextField("", text: $text, axis: .vertical)
                     .font(tokens.typography.body)
-                    .lineLimit(3...6)
+                    .lineLimit(configuration.isReadOnly ? 1...6 : 3...6)
                     .disabled(!configuration.isEnabled)
                     .allowsHitTesting(!configuration.isReadOnly)
                     .focused(isFocused)

@@ -15,6 +15,11 @@ actor FirestoreStartupVersionPolicyRepository: StartupVersionPolicyRepository {
     func policy(for platform: StartupPlatform, environment: SessionEnvironment) async throws -> StartupVersionPolicy {
         do {
             try Task.checkCancellation()
+            #if DEBUG
+            if environment == .develop {
+                DevelopAccessDiagnostic.live?.recordVersion(.versionReading)
+            }
+            #endif
             let snapshot = try await storedDB
                 .reguertaDocument(.publicConfiguration, in: .config, environment: environment)
                 .getDocument(source: .server)
@@ -23,8 +28,19 @@ actor FirestoreStartupVersionPolicyRepository: StartupVersionPolicyRepository {
             guard let data = snapshot.data() else {
                 throw RepositoryError.invalidData(resource: "config.public.versions.\(platform.rawValue)")
             }
-            return try Self.policy(for: platform, data: data)
+            let policy = try Self.policy(for: platform, data: data)
+            #if DEBUG
+            if environment == .develop {
+                DevelopAccessDiagnostic.live?.recordVersion(.versionLoaded)
+            }
+            #endif
+            return policy
         } catch {
+            #if DEBUG
+            if environment == .develop {
+                DevelopAccessDiagnostic.live?.recordVersion(.versionFailed, error: error)
+            }
+            #endif
             throw FirestoreRepositoryErrorMapper.map(error, resource: "config.public")
         }
     }

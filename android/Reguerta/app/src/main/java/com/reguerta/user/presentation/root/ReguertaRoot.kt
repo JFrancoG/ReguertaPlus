@@ -110,6 +110,11 @@ fun ReguertaRoot(
 
     LaunchedEffect(state.mode) {
         if (isAuthenticatedSession && shellState.currentRoute != AuthShellRoute.SPLASH) {
+            when (shellState.currentRoute) {
+                AuthShellRoute.LOGIN -> viewModel.invalidateLoginForm()
+                AuthShellRoute.RECOVER_PASSWORD -> viewModel.clearRecoverForm()
+                else -> Unit
+            }
             shellState = reduceAuthShell(
                 state = shellState,
                 action = AuthShellAction.SessionAuthenticated,
@@ -200,6 +205,7 @@ fun ReguertaRoot(
                 HomeRoute(
                     modifier = Modifier.fillMaxSize(),
                     mode = state.mode,
+                    sessionEpoch = state.sessionEpoch,
                     appAppearance = appAppearance,
                     myOrderFreshnessState = state.myOrderFreshnessState,
                     myOrderFreshnessGeneration = state.myOrderFreshnessGeneration,
@@ -213,9 +219,11 @@ fun ReguertaRoot(
                     newsDraftRevision = state.newsDraftRevision,
                     pendingNewsDeletionId = state.pendingNewsDeletionId,
                     newsDeletionRequestRevision = state.newsDeletionRequestRevision,
+                    newsDeletionEditorRevision = state.newsDeletionEditorRevision,
                     notificationFeedItems = state.notificationFeedItems,
                     notificationShiftDetail = state.notificationShiftDetail,
                     loadingNotificationDetailEventId = state.loadingNotificationDetailEventId,
+                    notificationDetailFailureToken = state.notificationDetailFailureToken,
                     hasUnreadNotifications = state.hasUnreadNotifications,
                     notificationDraft = state.notificationDraft,
                     notificationEditorRevision = state.notificationEditorRevision,
@@ -224,6 +232,7 @@ fun ReguertaRoot(
                     myOrderProductsFeed = state.myOrderProductsFeed,
                     myOrderSeasonalCommitmentsFeed = state.myOrderSeasonalCommitmentsFeed,
                     productDraft = state.productDraft,
+                    productEditorRevision = state.productEditorRevision,
                     sharedProfiles = state.sharedProfiles,
                     sharedProfileDraft = state.sharedProfileDraft,
                     shiftsFeed = state.shiftsFeed,
@@ -233,23 +242,32 @@ fun ReguertaRoot(
                         request.id in state.acknowledgedShiftSwapRequestIds
                     },
                     dismissedShiftSwapRequestIds = state.dismissedShiftSwapRequestIds,
+                    pendingShiftSwapAvailabilityChecks = state.pendingShiftSwapAvailabilityChecks,
+                    ineligibleShiftSwapTargets = state.ineligibleShiftSwapTargets,
+                    closedShiftSwapRequestIds = state.closedShiftSwapRequestIds,
+                    pendingShiftSwapApplicationChecks = state.pendingShiftSwapApplicationChecks,
                     acknowledgedShiftSwapCreates = state.acknowledgedShiftSwapCreates,
+                    shiftSwapSubmissions = state.shiftSwapSubmissions,
                     shiftSwapDraft = state.shiftSwapDraft,
+                    shiftSwapCreateRejection = state.shiftSwapCreateRejection,
                     bylawsQueryInput = state.bylawsQueryInput,
                     bylawsAssistantCapability = state.bylawsAssistantCapability,
                     bylawsAnswerResult = state.bylawsAnswerResult,
+                    bylawsAnswerNotice = state.bylawsAnswerNotice,
                     nextDeliveryShift = state.nextDeliveryShift,
                     nextMarketShift = state.nextMarketShift,
                     editingProductId = state.editingProductId,
                     editingNewsId = state.editingNewsId,
                     isLoadingNews = state.isLoadingNews,
+                    newsReadRevision = state.newsReadRevision,
                     isSavingNews = state.isSavingNews,
+                    isDeletingNews = state.isDeletingNews,
                     isUploadingNewsImage = state.isUploadingNewsImage,
-                    isLoadingNotifications = state.isLoadingNotifications,
+                    notificationInboxLoadState = state.notificationInboxLoadState,
                     isSendingNotification = state.isSendingNotification,
                     showPushNotificationPermissionDialog = state.showPushNotificationPermissionDialog,
                     pendingShiftNotificationPush = pendingShiftNotificationPush,
-                    isLoadingProducts = state.isLoadingProducts,
+                    productCatalogLoadState = state.productCatalogLoadState,
                     isLoadingMyOrderProducts = state.isLoadingMyOrderProducts,
                     isSavingProduct = state.isSavingProduct,
                     isUploadingProductImage = state.isUploadingProductImage,
@@ -259,15 +277,23 @@ fun ReguertaRoot(
                     isUploadingSharedProfileImage = state.isUploadingSharedProfileImage,
                     isDeletingSharedProfile = state.isDeletingSharedProfile,
                     isLoadingShifts = state.isLoadingShifts,
+                    hasShiftsLoadFailure = state.hasShiftsLoadFailure,
+                    shiftSwapReadbackFailure = state.shiftSwapReadbackFailure,
                     isLoadingDeliveryCalendar = state.isLoadingDeliveryCalendar,
+                    deliveryCalendarReadRevision = state.deliveryCalendarReadRevision,
                     isSavingDeliveryCalendar = state.isSavingDeliveryCalendar,
                     isSubmittingShiftPlanningRequest = state.isSubmittingShiftPlanningRequest,
+                    activeShiftPlanningPreviewRequestId = state.activeShiftPlanningPreviewRequestId,
                     shiftPlanningObservation = state.shiftPlanningObservation,
                     shiftPlanningCandidate = state.shiftPlanningCandidate,
                     isLoadingShiftPlanningCandidate = state.isLoadingShiftPlanningCandidate,
                     isRefreshingShiftsAfterActivation = state.isRefreshingShiftsAfterActivation,
+                    updatedShiftBoardActivationRequestId = state.updatedShiftBoardActivationRequestId,
                     isSavingShiftSwapRequest = state.isSavingShiftSwapRequest,
                     isUpdatingShiftSwapRequest = state.isUpdatingShiftSwapRequest,
+                    cancellingShiftSwapRequestId = state.cancellingShiftSwapRequestId,
+                    confirmingShiftSwapApplication = state.confirmingShiftSwapApplication,
+                    sendingShiftSwapResponse = state.sendingShiftSwapResponse,
                     isAskingBylaws = state.isAskingBylaws,
                     nowOverrideMillis = state.nowOverrideMillis,
                     onAppAppearanceChanged = onAppAppearanceChanged,
@@ -285,8 +311,16 @@ fun ReguertaRoot(
                     onStartCreatingNews = viewModel::startCreatingNews,
                     onStartCreatingNotification = viewModel::startCreatingNotification,
                     onPrepareNotificationsRoute = viewModel::prepareNotificationsRoute,
+                    onRetryNotificationsRoute = viewModel::retryNotificationsRoute,
                     onConsumeShiftNotificationPush = rootStateViewModel::consumeShiftNotificationPush,
-                    onOpenNotificationDetail = viewModel::openNotificationDetail,
+                    onToggleNotificationDetail = { eventId ->
+                        val reference = com.reguerta.user.domain.notifications.ShiftNotificationPushReference.validated(
+                            eventId, "shift_updated", "users",
+                        )
+                        if (reference?.isCoverage == true) rootStateViewModel.acceptShiftNotificationPush(reference)
+                        else viewModel.toggleNotificationDetail(eventId)
+                    },
+                    onDismissNotificationDetailFailure = viewModel::dismissNotificationDetailFailure,
                     onPrepareBylawsRoute = viewModel::prepareBylawsRoute,
                     onCancelBylawsConsultation = viewModel::cancelBylawsConsultation,
                     onMarkVisibleNotificationsReadOnExit = viewModel::markVisibleNotificationsReadOnExit,
@@ -302,6 +336,7 @@ fun ReguertaRoot(
                     onUploadSharedProfileImageFromUri = viewModel::uploadSharedProfileImageFromUri,
                     onClearSharedProfileImage = viewModel::clearSharedProfileImage,
                     onSaveNews = viewModel::saveNews,
+                    onSetNewsActive = viewModel::setNewsActive,
                     onSaveProduct = viewModel::saveProduct,
                     onSetProducerCatalogVisibility = viewModel::setOwnProducerCatalogVisibility,
                     onSendNotification = viewModel::sendNotification,
@@ -309,11 +344,11 @@ fun ReguertaRoot(
                     onClearNewsDeletionRequest = viewModel::clearNewsDeletionRequest,
                     onDeleteNews = viewModel::deleteNews,
                     onArchiveProduct = viewModel::archiveProduct,
-                    onRefreshNews = viewModel::refreshNews,
+                    onRefreshNewsForList = viewModel::refreshNewsForList,
                     onRefreshProducts = viewModel::refreshProducts,
                     onRefreshMyOrderProducts = viewModel::refreshMyOrderProducts,
                     onRefreshSharedProfiles = viewModel::refreshSharedProfiles,
-                    onRefreshMembers = viewModel::refreshMembers,
+                    onRefreshMembersForList = viewModel::refreshMembersForList,
                     onRefreshShifts = viewModel::refreshShifts,
                     onRefreshDeliveryCalendar = viewModel::refreshDeliveryCalendar,
                     onClearNewsEditor = viewModel::clearNewsEditor,
@@ -323,7 +358,9 @@ fun ReguertaRoot(
                     onClearProductEditor = viewModel::clearProductEditor,
                     onStartCreatingShiftSwap = viewModel::startCreatingShiftSwap,
                     onClearShiftSwapDraft = viewModel::clearShiftSwapDraft,
+                    onDismissShiftSwapCreateRejection = viewModel::dismissShiftSwapCreateRejection,
                     onSaveShiftSwapRequest = viewModel::saveShiftSwapRequest,
+                    onCheckShiftSwapSubmission = viewModel::checkShiftSwapSubmission,
                     onAcceptShiftSwapRequest = viewModel::acceptShiftSwapRequest,
                     onRejectShiftSwapRequest = viewModel::rejectShiftSwapRequest,
                     onCancelShiftSwapRequest = viewModel::cancelShiftSwapRequest,
@@ -331,6 +368,7 @@ fun ReguertaRoot(
                     onAskBylawsQuestion = viewModel::askBylawsQuestion,
                     onPrepareBylawsModel = viewModel::prepareBylawsModel,
                     onClearBylawsResult = viewModel::clearBylawsResult,
+                    onDismissBylawsAnswerNotice = viewModel::dismissBylawsAnswerNotice,
                     onDismissShiftSwapActivity = viewModel::dismissShiftSwapActivity,
                     onSaveSharedProfile = viewModel::saveSharedProfile,
                     onDeleteSharedProfile = viewModel::deleteSharedProfile,
@@ -340,7 +378,12 @@ fun ReguertaRoot(
                     onRetryMyOrderFreshness = viewModel::refreshMyOrderFreshness,
                     onValidateMyOrderFreshnessReceipt = viewModel::isMyOrderFreshnessReceiptCurrent,
                     onOpenProducts = viewModel::refreshProducts,
-                    onOpenShifts = viewModel::refreshShifts,
+                    onRefreshShiftBoard = viewModel::refreshShiftBoard,
+                    coverageModel = viewModel.coverageRoute,
+                    onLoadEcoBasketPrice = viewModel::loadEcoBasketPrice,
+                    onLoadEcoBasketPricingWeeks = viewModel::loadEcoBasketPricingWeeks,
+                    onScheduleEcoBasketPrice = viewModel::scheduleEcoBasketPrice,
+                    coverageSession = viewModel.currentCoverageSession(),
                     onImpersonateMember = viewModel::impersonateMember,
                     onClearImpersonation = viewModel::clearImpersonation,
                     onSetNowOverrideMillis = viewModel::setNowOverrideMillis,
@@ -398,6 +441,8 @@ fun ReguertaRoot(
                     AuthShellRoute.LOGIN -> LoginRoute(
                         state = state,
                         onSignIn = viewModel::signIn,
+                        onDismissLoginVerificationNotice = viewModel::dismissLoginVerificationNotice,
+                        onDismissLoginFailureNotice = viewModel::dismissLoginFailureNotice,
                         onBack = {
                             clearRouteForm(AuthShellRoute.LOGIN)
                             shellState = reduceAuthShell(
@@ -406,6 +451,7 @@ fun ReguertaRoot(
                             )
                         },
                         onOpenRecover = {
+                            viewModel.invalidateLoginForm()
                             viewModel.clearRecoverForm()
                             shellState = reduceAuthShell(
                                 state = shellState,
@@ -419,6 +465,7 @@ fun ReguertaRoot(
                     AuthShellRoute.REGISTER -> RegisterRoute(
                         state = state,
                         onSignUp = viewModel::signUp,
+                        onDismissRegisterSuccessDialog = viewModel::dismissRegisterSuccessDialog,
                         onEmailChanged = viewModel::onRegisterEmailChanged,
                         onPasswordEdited = viewModel::onRegisterPasswordEdited,
                         onRepeatPasswordEdited = viewModel::onRegisterRepeatPasswordEdited,
@@ -435,6 +482,7 @@ fun ReguertaRoot(
                         state = state,
                         onEmailChanged = viewModel::onRecoverEmailChanged,
                         onSendReset = viewModel::sendPasswordReset,
+                        onDismissNetworkFailure = viewModel::dismissRecoverNetworkFailureDialog,
                         onResetEmailDialogAccepted = {
                             viewModel.dismissRecoverSuccessDialog()
                             clearRouteForm(AuthShellRoute.RECOVER_PASSWORD)

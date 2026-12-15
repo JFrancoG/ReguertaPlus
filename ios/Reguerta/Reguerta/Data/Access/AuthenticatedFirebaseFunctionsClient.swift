@@ -7,7 +7,10 @@ nonisolated enum FirebaseFunctionEndpoint: String, Sendable {
     case resolveShiftPlanningRequestContext
     case transitionDeliveryCalendarOverride
     case upsertMemberByAdmin
+    case ecocestaPriceSchedule
     case transitionShiftSwap
+    case resolveShiftCoverageAccess
+    case shiftCoverage
 }
 
 nonisolated struct FirebaseFunctionErrorPayload: Codable, Equatable {
@@ -43,7 +46,7 @@ struct URLSessionHTTPDataLoader: HTTPDataLoading {
     private let storedSession: URLSession
 
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-        try await storedSession.data(for: request)
+        try await storedSession.data(for: request, delegate: FirebaseFunctionRedirectRefusal())
     }
 }
 
@@ -56,11 +59,18 @@ struct AuthenticatedFirebaseFunctionsClient {
     private let encoder: JSONEncoder
     private let decoder: JSONDecoder
 
+    /// Scoped callers fence both presentation authority and SDK identity around token refresh and HTTP suspension.
+    /// The checks only refuse requests; the backend remains the authority for token and member verification.
     func post<Request: Encodable, Response: Decodable>(
         function: FirebaseFunctionEndpoint,
         body: Request,
-        response: Response.Type
+        response: Response.Type,
+        expectedAuthUID: String? = nil,
+        timeout: TimeInterval? = nil,
+        validateAuthorization: @MainActor () throws -> Void = {}
     ) async throws -> Response {
+        try validateAuthorization()
+        try requireCurrentUser(expectedAuthUID)
         let token: String
         do {
             try Task.checkCancellation()
@@ -69,26 +79,25 @@ struct AuthenticatedFirebaseFunctionsClient {
         } catch {
             throw mapTransportError(error)
         }
+        // The token refresh suspends. Reject a superseded intent before its first network effect.
+        try validateAuthorization()
+        try requireCurrentUser(expectedAuthUID)
         guard !token.isEmpty else { throw FirebaseFunctionClientError.missingIDToken }
 
         let endpointURL = storedBaseURL.appendingPathComponent(function.rawValue, isDirectory: false)
         guard endpointURL.scheme == "https", endpointURL.host != nil else {
             throw FirebaseFunctionClientError.invalidEndpoint
         }
-        var request = URLRequest(url: endpointURL, timeoutInterval: requestTimeout)
+        var request = URLRequest(url: endpointURL, timeoutInterval: timeout ?? requestTimeout)
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = try encoder.encode(body)
 
-        let data: Data
-        let urlResponse: URLResponse
-        do {
-            (data, urlResponse) = try await dataLoader.data(for: request)
-        } catch {
-            throw mapTransportError(error)
-        }
+        let (data, urlResponse) = try await load(request, for: function)
+        try validateAuthorization()
+        try requireCurrentUser(expectedAuthUID)
         if Task.isCancelled {
             throw FirebaseFunctionClientError.cancelled
         }
@@ -103,6 +112,38 @@ struct AuthenticatedFirebaseFunctionsClient {
         } catch {
             throw FirebaseFunctionClientError.invalidResponse
         }
+    }
+
+    private func load(
+        _ request: URLRequest,
+        for function: FirebaseFunctionEndpoint
+    ) async throws -> (Data, URLResponse) {
+        do {
+            #if DEBUG
+            if function == .resolveAuthorizedMember {
+                DevelopAccessDiagnostic.live?.record(.resolverTransport)
+            }
+            #endif
+            let result = try await dataLoader.data(for: request)
+            #if DEBUG
+            if function == .resolveAuthorizedMember, let response = result.1 as? HTTPURLResponse {
+                DevelopAccessDiagnostic.live?.record(.resolverResponse, httpStatus: response.statusCode)
+            }
+            #endif
+            return result
+        } catch {
+            #if DEBUG
+            if function == .resolveAuthorizedMember {
+                DevelopAccessDiagnostic.live?.record(.resolutionFailed, error: error)
+            }
+            #endif
+            throw mapTransportError(error)
+        }
+    }
+
+    private func requireCurrentUser(_ expectedUID: String?) throws {
+        guard let expectedUID else { return }
+        guard tokenProvider.currentUserID == expectedUID else { throw FirebaseFunctionClientError.missingIDToken }
     }
 
     private func mapHTTPError(statusCode: Int, data: Data) -> FirebaseFunctionClientError {
@@ -144,6 +185,18 @@ struct AuthenticatedFirebaseFunctionsClient {
             }
         }
         return .transport(message: String(describing: error))
+    }
+}
+
+private final class FirebaseFunctionRedirectRefusal: NSObject, URLSessionTaskDelegate {
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest,
+        completionHandler: @escaping @Sendable (URLRequest?) -> Void
+    ) {
+        completionHandler(nil)
     }
 }
 

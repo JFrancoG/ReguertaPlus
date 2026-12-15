@@ -12,6 +12,7 @@ struct AuthRegisterRouteView: View {
     let isLoading: Bool
     let canSubmit: Bool
     let tokens: ReguertaDesignTokens
+    var resetsFieldValidation = false
     let repeatedPasswordValidationMessage: (String) -> LocalizedStringKey?
     let onBack: () -> Void
     let onSubmit: () -> Void
@@ -92,6 +93,7 @@ struct AuthRegisterRouteView: View {
                     onSubmit()
                 }
             }
+            .id(resetsFieldValidation)
         }
     }
 }
@@ -122,7 +124,7 @@ struct AuthRegisterRouteView: View {
     } onBack: {
     } onSubmit: {
     }
-    .reguertaAuthRoutePreviewSurface(tokens: .light)
+    .reguertaAuthRoutePreviewSurface(tokens: .light, route: .register)
     .reguertaPreviewTheme(
         tokens: .light,
         motionPolicy: ReguertaMotionPolicy(reducesMotion: false)
@@ -158,7 +160,7 @@ struct AuthRegisterRouteView: View {
     } onBack: {
     } onSubmit: {
     }
-    .reguertaAuthRoutePreviewSurface(tokens: .dark)
+    .reguertaAuthRoutePreviewSurface(tokens: .dark, route: .register)
     .reguertaPreviewTheme(
         tokens: .dark,
         motionPolicy: ReguertaMotionPolicy(reducesMotion: false)
@@ -194,7 +196,7 @@ struct AuthRegisterRouteView: View {
     } onBack: {
     } onSubmit: {
     }
-    .reguertaAuthRoutePreviewSurface(tokens: .dark)
+    .reguertaAuthRoutePreviewSurface(tokens: .dark, route: .register)
     .reguertaPreviewTheme(
         tokens: .dark,
         motionPolicy: ReguertaMotionPolicy(reducesMotion: true)

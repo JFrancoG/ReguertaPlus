@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ReceivedOrdersRouteView: View {
     @Environment(\.reguertaMotionPolicy) private var motionPolicy
+    @Environment(\.locale) private var locale
 
     let tokens: ReguertaDesignTokens
     let viewModel: ReceivedOrdersRouteViewModel
@@ -10,7 +11,6 @@ struct ReceivedOrdersRouteView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: tokens.spacing.md) {
             tabSelector
-            statusFeedbackView
 
             routeContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -18,24 +18,6 @@ struct ReceivedOrdersRouteView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .task(id: context.identity) {
             await viewModel.appear(context: context)
-        }
-    }
-
-    @ViewBuilder
-    private var statusFeedbackView: some View {
-        switch viewModel.statusWriteFeedback {
-        case .permissionDenied:
-            Text(l10n(AccessL10nKey.receivedOrdersStatusPermissionDenied))
-                .font(tokens.typography.bodySecondary)
-                .foregroundStyle(tokens.colors.feedbackError)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        case .failure:
-            Text(l10n(AccessL10nKey.receivedOrdersStatusFailure))
-                .font(tokens.typography.bodySecondary)
-                .foregroundStyle(tokens.colors.feedbackError)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        case .success, .none:
-            EmptyView()
         }
     }
 
@@ -80,29 +62,27 @@ struct ReceivedOrdersRouteView: View {
             case .empty:
                 infoCard(
                     title: l10n(AccessL10nKey.receivedOrdersEmptyTitle),
-                    body: l10n(
-                        AccessL10nKey.receivedOrdersEmptyBodyFormat,
-                        viewModel.window.targetWeekKey
-                    )
+                    body: orderHistoryWeekOption(
+                        weekKey: viewModel.window.targetWeekKey,
+                        locale: reguertaPresentationLocale(fallback: locale)
+                    )?.rangeLabel
                 )
             case .error:
-                reguertaCard {
-                    VStack(alignment: .leading, spacing: tokens.spacing.md) {
-                        Text(l10n(AccessL10nKey.receivedOrdersErrorTitle))
-                            .font(tokens.typography.titleCard.weight(.semibold))
-                            .foregroundStyle(tokens.colors.feedbackError)
-                        Text(l10n(AccessL10nKey.receivedOrdersErrorBody))
-                            .font(tokens.typography.bodySecondary)
-                            .foregroundStyle(tokens.colors.textSecondary)
-                        reguertaButton(LocalizedStringKey(AccessL10nKey.receivedOrdersRetry)) {
-                            Task {
-                                await viewModel.retry()
-                            }
-                        }
+                OrderLoadFailureCard(
+                    message: LocalizedStringKey(AccessL10nKey.receivedOrdersErrorTitle),
+                    detail: LocalizedStringKey(AccessL10nKey.receivedOrdersErrorBody),
+                    retryTitle: LocalizedStringKey(AccessL10nKey.receivedOrdersRetry)
+                ) {
+                    Task {
+                        await viewModel.retry()
                     }
                 }
             case .loaded(let snapshot):
-                loadedContent(snapshot)
+                if viewModel.selectedTab == .byProduct, snapshot.byProductRows.isEmpty {
+                    infoCard(title: l10n(AccessL10nKey.receivedOrdersNoProductsToPrepare), body: nil)
+                } else {
+                    loadedContent(snapshot)
+                }
             }
         }
     }
@@ -158,15 +138,17 @@ private extension ReceivedOrdersRouteView {
         .accessibilityIdentifier("receivedOrders.summaryContent")
     }
 
-    @ViewBuilder func infoCard(title: String, body: String) -> some View {
+    @ViewBuilder func infoCard(title: String, body: String?) -> some View {
         reguertaCard {
             VStack(alignment: .leading, spacing: tokens.spacing.sm) {
                 Text(title)
                     .font(tokens.typography.titleCard.weight(.semibold))
                     .foregroundStyle(tokens.colors.textPrimary)
-                Text(body)
-                    .font(tokens.typography.bodySecondary)
-                    .foregroundStyle(tokens.colors.textSecondary)
+                if let body {
+                    Text(body)
+                        .font(tokens.typography.bodySecondary)
+                        .foregroundStyle(tokens.colors.textSecondary)
+                }
             }
         }
     }

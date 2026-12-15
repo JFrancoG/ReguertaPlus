@@ -94,7 +94,6 @@ struct RootAuthHomeAdaptiveLayoutTests {
                 ".background(tokens.colors.surfaceSecondary, in: RoundedRectangle(cornerRadius: tokens.radius.md))"
             )
         )
-        #expect(componentsSource.contains(".background(tokens.colors.surfaceSecondary, in: panelShape)"))
         #expect(componentsSource.contains("Text(display.weekRangeAccessibilityLabel)"))
         #expect(componentsSource.components(separatedBy: ".accessibilityElement(children: .combine)").count == 4)
         #expect(componentsSource.contains(".accessibilityAddTraits(.isHeader)"))

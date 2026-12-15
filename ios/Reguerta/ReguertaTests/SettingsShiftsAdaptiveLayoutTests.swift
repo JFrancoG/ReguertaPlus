@@ -63,11 +63,6 @@ struct SettingsShiftsAdaptiveLayoutTests {
         #expect(ShiftsAdaptiveLayoutContract.usesStackedNextShiftSummary(isAccessibilitySize: true))
     }
 
-    @Test func shiftEditorHeightUsesTheSemanticTouchTarget() {
-        #expect(ShiftsAdaptiveLayoutContract.editorMinimumHeight(minimumTouchTarget: 44) == 176)
-        #expect(ShiftsAdaptiveLayoutContract.editorMinimumHeight(minimumTouchTarget: 52) == 208)
-    }
-
     @Test func featureActionsReleaseTheirMaximumWidthForAccessibilitySizes() {
         #expect(DeliveryCalendarAdaptiveLayoutContract.actionMaximumWidth(isAccessibilitySize: false) == 216)
         #expect(DeliveryCalendarAdaptiveLayoutContract.actionMaximumWidth(isAccessibilitySize: true) == nil)
@@ -93,14 +88,15 @@ struct SettingsShiftsAdaptiveLayoutTests {
         }
     }
 
-    @Test func accessibilityCalendarKeepsItsContentScrollableAndSaveActionInset() throws {
+    @Test func accessibilityCalendarKeepsItsContentScrollableAndSaveInTheToolbar() throws {
         let sourceURL = productionSourceURL()
             .appending(path: "Presentation/Settings/ContentView+DeliveryCalendarSheets.swift")
         let source = try String(contentsOf: sourceURL, encoding: .utf8)
 
         #expect(source.contains("ScrollView(.vertical, showsIndicators: true)"))
-        #expect(source.contains(".safeAreaInset(edge: .bottom, spacing: 0)"))
-        #expect(source.contains(".frame(height: 180)"))
+        #expect(source.contains("ToolbarItem(placement: .confirmationAction)"))
+        #expect(source.contains(".disabled(!hasDayChange || isSaving)"))
+        #expect(source.contains(".pickerStyle(.wheel)"))
     }
 
     @Test func shiftsRouteKeepsAccessibilityContentScrollable() throws {

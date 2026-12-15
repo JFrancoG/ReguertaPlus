@@ -191,6 +191,10 @@ mantienen compatibles hasta verificar usuarios, enlazar/backfillear identidades
 y adoptar las apps actualizadas. Este acceso amplio temporal se limita a los
 ocho prefijos vivos enumerados y nunca amplia las Rules de Reguerta+.
 
+## Programación del precio de la ecocesta
+
+El comando autenticado `ecocestaPriceSchedule` vuelve a comprobar el enlace recíproco y el rol de administrador activo dentro de la transacción de escritura. Los clientes pueden leer el documento de precios publicado. Antes de habilitar el comando, hay que desplegar Rules que reserven al backend el documento, el enlace de identidad, los campos que conceden autoridad administrativa y el calendario que fija la apertura de pedidos. El primer cambio de precio requiere versiones compatibles con el nuevo importe en los pedidos de ambas plataformas. [Contrato del precio programado](../requirements/firestore-collections-campos-v1.md#412e-ecocestapricingschedule).
+
 ## Estado del despliegue (2026-07-26)
 
 - Firestore Fase 1 esta desplegado y fue releido desde `reguerta-9f27f`.

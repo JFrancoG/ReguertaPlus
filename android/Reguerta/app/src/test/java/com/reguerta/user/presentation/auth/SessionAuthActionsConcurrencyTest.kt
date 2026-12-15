@@ -43,6 +43,7 @@ import com.reguerta.user.presentation.root.NewsDraft
 import com.reguerta.user.presentation.root.NotificationDraft
 import com.reguerta.user.presentation.root.MY_ORDER_FRESHNESS_TIMEOUT_MILLIS
 import com.reguerta.user.presentation.root.CriticalDataRefreshConsumerReceipt
+import com.reguerta.user.presentation.root.SessionFormActions
 import com.reguerta.user.presentation.root.SessionMode
 import com.reguerta.user.presentation.root.SessionUiState
 import com.reguerta.user.presentation.root.criticalDataRefreshConsumerReceipt
@@ -128,6 +129,8 @@ class SessionAuthActionsConcurrencyTest {
 
     @Test
     fun `member loading failure after authentication reports account data instead of credentials`() = runTest {
+        val cleanupStarted = CompletableDeferred<Unit>()
+        val cleanupRelease = CompletableDeferred<Unit>()
         val authProvider = ControlledAuthSessionProvider(
             signInResults = listOf(
                 CompletableDeferred(AuthSignInResult.Success(principal("member-data-failure"))),
@@ -143,18 +146,82 @@ class SessionAuthActionsConcurrencyTest {
             scope = this,
             authProvider = authProvider,
             memberRepository = memberRepository,
+            localFreshnessRepository = TestCriticalDataFreshnessLocalRepository(
+                clearStarted = cleanupStarted,
+                clearRelease = cleanupRelease,
+            ),
         )
+        val forms = SessionFormActions(fixture.state) { error("Unexpected form message") }
+        val email = fixture.state.value.emailInput
 
         assertTrue(fixture.actions.signIn("secret123"))
-        advanceUntilIdle()
+        runCurrent()
+        cleanupStarted.await()
 
-        assertTrue(fixture.state.value.mode is SessionMode.SignedOut)
-        assertFalse(fixture.state.value.isAuthenticating)
+        val failure = fixture.state.value
+        val notice = checkNotNull(failure.loginFailureNotice)
+        assertEquals(SessionMode.SignedOut, failure.mode)
+        assertFalse(failure.isAuthenticating)
+        assertTrue(failure.isLoginRetryBlockedDuringCleanup)
+        assertEquals(email, failure.emailInput)
+        assertEquals(null, failure.emailErrorRes)
+        assertEquals(null, failure.passwordErrorRes)
+        assertEquals(com.reguerta.user.R.string.login_failure_dialog_title, notice.titleRes)
         assertEquals(
             com.reguerta.user.R.string.auth_error_session_data,
-            fixture.state.value.emailErrorRes,
+            notice.messageRes,
         )
+        assertEquals(1, authProvider.signOutRequests)
+        assertEquals(0, fixture.deviceRegistrations)
+
+        forms.dismissLoginFailureNotice(notice.id)
+        assertEquals(failure.copy(loginFailureNotice = null), fixture.state.value)
+        assertFalse(fixture.actions.signIn("secret123"))
+        assertEquals(null, fixture.state.value.emailErrorRes)
+        assertEquals(1, authProvider.signInRequests.size)
+        cleanupRelease.complete(Unit)
+        advanceUntilIdle()
+
+        assertFalse(fixture.state.value.isLoginRetryBlockedDuringCleanup)
+        assertEquals(null, fixture.state.value.loginFailureNotice)
         assertEquals(2, authProvider.signOutRequests)
+    }
+
+    @Test
+    fun `member loading failure from an abandoned login preserves the current signed-out forms`() = runTest {
+        val loadingStarted = CompletableDeferred<Unit>()
+        val loadingRelease = CompletableDeferred<Unit>()
+        val authProvider = ControlledAuthSessionProvider(
+            signInResults = listOf(CompletableDeferred(AuthSignInResult.Success(principal("member-data-stale")))),
+        )
+        val fixture = fixture(
+            scope = this,
+            authProvider = authProvider,
+            memberRepository = TestMemberRepository(
+                visibleMembersStarted = loadingStarted,
+                visibleMembersRelease = loadingRelease,
+                visibleMembersError = RepositoryException(RepositoryErrorKind.INVALID_DATA, "members.document"),
+            ),
+        )
+        val forms = SessionFormActions(fixture.state) { error("Unexpected form message") }
+
+        assertTrue(fixture.actions.signIn("secret123"))
+        runCurrent()
+        loadingStarted.await()
+        forms.clearLoginForm()
+        forms.onEmailChanged("new@reguerta.app")
+        forms.invalidateLoginForm()
+        forms.clearRecoverForm()
+        forms.onRecoverEmailChanged("recovery@reguerta.app")
+        val newForms = fixture.state.value
+
+        loadingRelease.complete(Unit)
+        advanceUntilIdle()
+
+        assertEquals(newForms, fixture.state.value)
+        assertEquals(1, authProvider.signInRequests.size)
+        assertEquals(2, authProvider.signOutRequests)
+        assertEquals(0, fixture.deviceRegistrations)
     }
 
     @Test
@@ -198,6 +265,8 @@ class SessionAuthActionsConcurrencyTest {
             authProvider = authProvider,
             localFreshnessRepository = localFreshnessRepository,
         )
+        val forms = SessionFormActions(fixture.state) { error("Unexpected form message") }
+        val submittedEmail = fixture.state.value.emailInput
 
         assertTrue(fixture.actions.signIn("secret123"))
         runCurrent()
@@ -214,24 +283,25 @@ class SessionAuthActionsConcurrencyTest {
         assertTrue(fixture.state.value.mode is SessionMode.SignedOut)
         assertFalse(fixture.state.value.isAuthenticating)
         assertFalse(fixture.state.value.showSessionExpiredDialog)
+        assertTrue(fixture.state.value.isLoginRetryBlockedDuringCleanup)
+        assertEquals(submittedEmail, fixture.state.value.emailInput)
+        val notice = checkNotNull(fixture.state.value.loginFailureNotice)
         assertEquals(
-            com.reguerta.user.R.string.auth_error_unknown,
-            fixture.state.value.emailErrorRes,
+            com.reguerta.user.R.string.login_timeout_failure_dialog_message,
+            notice.messageRes,
         )
+        assertEquals(null, fixture.state.value.emailErrorRes)
+        assertEquals(null, fixture.state.value.passwordErrorRes)
         assertEquals(1, authProvider.signOutRequests)
         assertEquals(1, fixture.deviceRegistrar.clearRequests)
         assertEquals(1, fixture.localFreshnessRepository.clearRequests)
         assertEquals(0, fixture.localFreshnessRepository.completedClearRequests)
 
-        fixture.state.value = fixture.state.value.copy(
-            emailInput = "later@reguerta.app",
-            emailErrorRes = null,
-        )
+        forms.dismissLoginFailureNotice(notice.id)
+        forms.onEmailChanged("later@reguerta.app")
         assertFalse(fixture.actions.signIn("later-secret"))
-        assertEquals(
-            com.reguerta.user.R.string.auth_error_unknown,
-            fixture.state.value.emailErrorRes,
-        )
+        assertEquals(null, fixture.state.value.emailErrorRes)
+        assertEquals(null, fixture.state.value.loginFailureNotice)
         assertEquals(1, authProvider.signInRequests.size)
 
         timedOutResult.complete(AuthSignInResult.Success(principal("too-late")))
@@ -242,6 +312,7 @@ class SessionAuthActionsConcurrencyTest {
         advanceUntilIdle()
 
         assertTrue(fixture.state.value.mode is SessionMode.SignedOut)
+        assertFalse(fixture.state.value.isLoginRetryBlockedDuringCleanup)
         assertEquals(2, authProvider.signOutRequests)
         assertEquals(2, fixture.deviceRegistrar.clearRequests)
         assertEquals(2, fixture.localFreshnessRepository.clearRequests)
@@ -253,6 +324,36 @@ class SessionAuthActionsConcurrencyTest {
         val mode = fixture.state.value.mode as SessionMode.Authorized
         assertEquals("uid-after-timeout", mode.principal.uid)
         assertEquals(listOf("member", "later"), authProvider.signInRequests.map { it.email.substringBefore('@') })
+    }
+
+    @Test
+    fun `a timeout from the previous login visit does not clear a newer signed-out form`() = runTest {
+        val result = CompletableDeferred<AuthSignInResult>()
+        val provider = ControlledAuthSessionProvider(signInResults = listOf(result))
+        val fixture = fixture(scope = this, authProvider = provider)
+        val forms = SessionFormActions(fixture.state) { error("Unexpected form message") }
+        val email = fixture.state.value.emailInput
+
+        assertTrue(fixture.actions.signIn("secret123"))
+        runCurrent()
+        forms.clearLoginForm()
+        forms.onEmailChanged(email)
+        forms.invalidateLoginForm()
+        forms.clearRecoverForm()
+        forms.onRecoverEmailChanged("socia@example.test")
+        val newerForms = fixture.state.value
+
+        advanceTimeBy(TEST_SESSION_OPERATION_TIMEOUT_MILLIS)
+        runCurrent()
+
+        assertEquals(newerForms.copy(isLoginRetryBlockedDuringCleanup = true), fixture.state.value)
+        assertEquals(1, provider.signOutRequests)
+        result.complete(AuthSignInResult.Failure(AuthSignInFailureReason.NETWORK))
+        advanceUntilIdle()
+
+        assertEquals(newerForms, fixture.state.value)
+        assertEquals(2, provider.signOutRequests)
+        assertEquals(1, provider.signInRequests.size)
     }
 
     @Test
@@ -485,6 +586,190 @@ class SessionAuthActionsConcurrencyTest {
     }
 
     @Test
+    fun `credential rejection restores only the submitted password and waits for a real edit`() = runTest {
+        val rejection = CompletableDeferred<AuthSignInResult>()
+        val networkFailure = CompletableDeferred<AuthSignInResult>()
+        val provider = ControlledAuthSessionProvider(signInResults = listOf(rejection, networkFailure))
+        val fixture = fixture(scope = this, authProvider = provider)
+        val formActions = SessionFormActions(fixture.state) { error("Unexpected form message") }
+        val returnedPasswords = mutableListOf<String>()
+        val password = "single-pass12"
+
+        assertTrue(fixture.actions.signIn(password) { returnedPasswords.add(it) })
+        runCurrent()
+        rejection.complete(AuthSignInResult.Failure(AuthSignInFailureReason.INVALID_CREDENTIALS))
+        advanceUntilIdle()
+
+        assertEquals(listOf(password), returnedPasswords)
+        assertEquals(com.reguerta.user.R.string.auth_error_invalid_credentials, fixture.state.value.passwordErrorRes)
+        assertFalse(fixture.actions.signIn(password))
+        formActions.onEmailChanged(" MEMBER@REGUERTA.APP ")
+        assertFalse(fixture.actions.signIn(password))
+        assertEquals(1, provider.signInRequests.size)
+
+        formActions.onEmailChanged("other@reguerta.app")
+        assertTrue(fixture.actions.signIn(password) { returnedPasswords.add(it) })
+        runCurrent()
+        networkFailure.complete(AuthSignInResult.Failure(AuthSignInFailureReason.NETWORK))
+        advanceUntilIdle()
+
+        val failure = fixture.state.value
+        val notice = checkNotNull(failure.loginFailureNotice)
+        assertEquals(listOf(password), returnedPasswords)
+        assertEquals("other@reguerta.app", failure.emailInput)
+        assertEquals(null, failure.emailErrorRes)
+        assertEquals(null, failure.passwordErrorRes)
+        assertEquals(null, failure.loginVerificationNoticeId)
+        assertEquals(com.reguerta.user.R.string.auth_error_network, notice.messageRes)
+        assertFalse(failure.isAuthenticating)
+        assertFalse(fixture.actions.signIn(password))
+        formActions.dismissLoginFailureNotice(notice.id)
+        assertEquals(failure.copy(loginFailureNotice = null), fixture.state.value)
+        assertEquals(2, provider.signInRequests.size)
+    }
+
+    @Test
+    fun `late credential rejection cannot change an edited or reopened login form`() = runTest {
+        val changes = listOf<(SessionFormActions) -> Unit>(
+            { it.onEmailChanged("other@reguerta.app") },
+            SessionFormActions::onPasswordEdited,
+            SessionFormActions::invalidateLoginForm,
+            SessionFormActions::clearLoginForm,
+        )
+        changes.forEach { change ->
+            val rejection = CompletableDeferred<AuthSignInResult>()
+            val provider = ControlledAuthSessionProvider(signInResults = listOf(rejection))
+            val fixture = fixture(scope = this, authProvider = provider)
+            val formActions = SessionFormActions(fixture.state) { error("Unexpected form message") }
+
+            assertTrue(fixture.actions.signIn("secret123") { error("Restored a stale password") })
+            runCurrent()
+            assertEquals(1, provider.signInRequests.size)
+            change(formActions)
+            val editedEmail = fixture.state.value.emailInput
+            rejection.complete(AuthSignInResult.Failure(AuthSignInFailureReason.INVALID_CREDENTIALS))
+            advanceUntilIdle()
+
+            assertEquals(editedEmail, fixture.state.value.emailInput)
+            assertEquals(null, fixture.state.value.passwordErrorRes)
+            assertFalse(fixture.state.value.isAuthenticating)
+        }
+    }
+
+    @Test
+    fun `a confirmed login verification resend belongs to its exact dialog and form`() = runTest {
+        val confirmedResend = AuthSignInResult.Failure(AuthSignInFailureReason.EMAIL_NOT_VERIFIED)
+        val provider = ControlledAuthSessionProvider(
+            signInResults = listOf(CompletableDeferred(confirmedResend), CompletableDeferred(confirmedResend)),
+        )
+        val fixture = fixture(scope = this, authProvider = provider)
+        val formActions = SessionFormActions(fixture.state) { error("Unexpected form message") }
+        val originalEmail = fixture.state.value.emailInput
+
+        assertTrue(fixture.actions.signIn("secret123") { error("Restored a verification password") })
+        advanceUntilIdle()
+        val firstNotice = checkNotNull(fixture.state.value.loginVerificationNoticeId)
+        assertEquals(SessionMode.SignedOut, fixture.state.value.mode)
+        assertEquals(originalEmail, fixture.state.value.emailInput)
+        assertEquals(null, fixture.state.value.emailErrorRes)
+        assertEquals(null, fixture.state.value.passwordErrorRes)
+        assertFalse(fixture.state.value.isAuthenticating)
+        assertFalse(fixture.actions.signIn("secret123"))
+        assertEquals(1, provider.signInRequests.size)
+
+        val beforeDismiss = fixture.state.value
+        formActions.dismissLoginVerificationNotice(firstNotice)
+        assertEquals(beforeDismiss.copy(loginVerificationNoticeId = null), fixture.state.value)
+        assertEquals(1, provider.signInRequests.size)
+
+        assertTrue(fixture.actions.signIn("secret123"))
+        advanceUntilIdle()
+        val secondNotice = checkNotNull(fixture.state.value.loginVerificationNoticeId)
+        formActions.dismissLoginVerificationNotice(firstNotice)
+        assertEquals(secondNotice, fixture.state.value.loginVerificationNoticeId)
+        formActions.onEmailChanged("other@reguerta.app")
+        assertEquals(null, fixture.state.value.loginVerificationNoticeId)
+    }
+
+    @Test
+    fun `a late verification resend cannot open a dialog for a different login visit`() = runTest {
+        val result = CompletableDeferred<AuthSignInResult>()
+        val provider = ControlledAuthSessionProvider(signInResults = listOf(result))
+        val fixture = fixture(scope = this, authProvider = provider)
+        val formActions = SessionFormActions(fixture.state) { error("Unexpected form message") }
+
+        assertTrue(fixture.actions.signIn("secret123"))
+        runCurrent()
+        assertEquals(1, provider.signInRequests.size)
+        formActions.invalidateLoginForm()
+        result.complete(AuthSignInResult.Failure(AuthSignInFailureReason.EMAIL_NOT_VERIFIED))
+        advanceUntilIdle()
+
+        assertEquals(null, fixture.state.value.loginVerificationNoticeId)
+        assertEquals(null, fixture.state.value.emailErrorRes)
+        assertEquals(null, fixture.state.value.passwordErrorRes)
+        assertFalse(fixture.state.value.isAuthenticating)
+    }
+
+    @Test
+    fun `failed verification resend shows only its owned notice and cannot reach another login visit`() = runTest {
+        val failedResend = AuthSignInResult.Failure(AuthSignInFailureReason.VERIFICATION_RESEND_FAILED)
+        val delayed = CompletableDeferred<AuthSignInResult>()
+        val provider = ControlledAuthSessionProvider(signInResults = listOf(CompletableDeferred(failedResend), delayed))
+        val fixture = fixture(scope = this, authProvider = provider)
+        val forms = SessionFormActions(fixture.state) { error("Unexpected form message") }
+        val email = fixture.state.value.emailInput
+
+        assertTrue(fixture.actions.signIn("secret123") { error("Restored password for a resend failure") })
+        advanceUntilIdle()
+
+        val failure = fixture.state.value
+        val notice = checkNotNull(failure.loginFailureNotice)
+        assertEquals(com.reguerta.user.R.string.login_verification_resend_failed_title, notice.titleRes)
+        assertEquals(com.reguerta.user.R.string.login_verification_resend_failed_message, notice.messageRes)
+        assertEquals(email, failure.emailInput)
+        assertEquals(null, failure.emailErrorRes)
+        assertEquals(null, failure.passwordErrorRes)
+        assertEquals(null, failure.loginVerificationNoticeId)
+        assertEquals(SessionMode.SignedOut, failure.mode)
+        forms.dismissLoginFailureNotice(notice.id)
+        assertEquals(failure.copy(loginFailureNotice = null), fixture.state.value)
+        assertEquals(1, provider.signInRequests.size)
+
+        assertTrue(fixture.actions.signIn("secret123"))
+        runCurrent()
+        forms.clearLoginForm()
+        forms.onEmailChanged(email)
+        val reopenedForm = fixture.state.value
+        delayed.complete(failedResend)
+        advanceUntilIdle()
+
+        assertEquals(reopenedForm, fixture.state.value)
+        assertEquals(2, provider.signInRequests.size)
+    }
+
+    @Test
+    fun `late network failure cannot open a dialog in the reopened login form`() = runTest {
+        val result = CompletableDeferred<AuthSignInResult>()
+        val provider = ControlledAuthSessionProvider(signInResults = listOf(result))
+        val fixture = fixture(scope = this, authProvider = provider)
+        val forms = SessionFormActions(fixture.state) { error("Unexpected form message") }
+        val email = fixture.state.value.emailInput
+
+        assertTrue(fixture.actions.signIn("secret123"))
+        runCurrent()
+        assertEquals(1, provider.signInRequests.size)
+        forms.clearLoginForm()
+        forms.onEmailChanged(email)
+        val reopenedForm = fixture.state.value
+
+        result.complete(AuthSignInResult.Failure(AuthSignInFailureReason.NETWORK))
+        advanceUntilIdle()
+
+        assertEquals(reopenedForm, fixture.state.value)
+    }
+
+    @Test
     fun `invalid sign in never reaches the provider`() = runTest {
         val authProvider = ControlledAuthSessionProvider()
         val fixture = fixture(scope = this, authProvider = authProvider)
@@ -513,6 +798,125 @@ class SessionAuthActionsConcurrencyTest {
 
         signUpResult.complete(AuthSignInResult.Failure(AuthSignInFailureReason.NETWORK))
         advanceUntilIdle()
+
+        assertFalse(fixture.state.value.showRegisterSuccessDialog)
+        assertEquals(com.reguerta.user.R.string.auth_error_network, fixture.state.value.registerEmailErrorRes)
+    }
+
+    @Test
+    fun `registration awaiting email verification shows a dismissible confirmation in a signed-out form`() = runTest {
+        val authProvider = ControlledAuthSessionProvider(
+            signUpResults = listOf(
+                CompletableDeferred(AuthSignInResult.Failure(AuthSignInFailureReason.EMAIL_NOT_VERIFIED)),
+            ),
+        )
+        val initialState = registrationState()
+        val fixture = fixture(scope = this, state = initialState, authProvider = authProvider)
+        val formActions = SessionFormActions(fixture.state) { error("Unexpected form message") }
+
+        assertTrue(fixture.actions.signUp("secret123", "secret123"))
+        advanceUntilIdle()
+
+        val confirmed = fixture.state.value
+        assertTrue(confirmed.showRegisterSuccessDialog)
+        assertFalse(confirmed.isRegistering)
+        assertEquals(SessionMode.SignedOut, confirmed.mode)
+        assertEquals(initialState.registerEmailInput, confirmed.registerEmailInput)
+        assertEquals(null, confirmed.registerEmailErrorRes)
+        assertEquals(null, confirmed.registerPasswordErrorRes)
+        assertEquals(null, confirmed.registerRepeatPasswordErrorRes)
+        assertFalse(fixture.actions.signUp("secret123", "secret123"))
+        assertEquals(1, authProvider.signUpRequests.size)
+
+        formActions.dismissRegisterSuccessDialog()
+        assertEquals(confirmed.copy(showRegisterSuccessDialog = false), fixture.state.value)
+    }
+
+    @Test
+    fun `completed registration cannot show its confirmation after the form is reopened`() = runTest {
+        val signUpResult = CompletableDeferred<AuthSignInResult>()
+        val authProvider = ControlledAuthSessionProvider(signUpResults = listOf(signUpResult))
+        val initialState = registrationState()
+        val fixture = fixture(scope = this, state = initialState, authProvider = authProvider)
+        val formActions = SessionFormActions(fixture.state) { error("Unexpected form message") }
+
+        assertTrue(fixture.actions.signUp("secret123", "secret123"))
+        runCurrent()
+        assertEquals(1, authProvider.signUpRequests.size)
+        formActions.clearRegisterForm()
+        formActions.onRegisterEmailChanged(initialState.registerEmailInput)
+        val reopenedForm = fixture.state.value
+
+        signUpResult.complete(AuthSignInResult.Failure(AuthSignInFailureReason.EMAIL_NOT_VERIFIED))
+        advanceUntilIdle()
+
+        assertEquals(reopenedForm, fixture.state.value)
+        assertFalse(fixture.state.value.showRegisterSuccessDialog)
+    }
+
+    @Test
+    fun `password reset network failure preserves the email and dismissal allows another attempt`() = runTest {
+        val email = "socia@example.test"
+        val authProvider = ControlledAuthSessionProvider(
+            passwordResetResults = listOf(
+                CompletableDeferred(AuthPasswordResetResult.Failure(AuthSignInFailureReason.NETWORK)),
+                CompletableDeferred(AuthPasswordResetResult.Failure(AuthSignInFailureReason.INVALID_EMAIL)),
+            ),
+        )
+        val fixture = fixture(scope = this, state = signedOutState().copy(recoverEmailInput = email), authProvider = authProvider)
+        val forms = SessionFormActions(fixture.state) { error("Unexpected form message") }
+
+        fixture.actions.sendPasswordReset()
+        advanceUntilIdle()
+
+        val failure = fixture.state.value
+        assertTrue(failure.showRecoverNetworkFailureDialog)
+        assertFalse(failure.showRecoverSuccessDialog)
+        assertFalse(failure.isRecoveringPassword)
+        assertEquals(email, failure.recoverEmailInput)
+        assertEquals(null, failure.recoverEmailErrorRes)
+        assertEquals(listOf(email), authProvider.passwordResetRequests)
+
+        forms.dismissRecoverNetworkFailureDialog()
+        assertEquals(failure.copy(showRecoverNetworkFailureDialog = false), fixture.state.value)
+        assertEquals(listOf(email), authProvider.passwordResetRequests)
+
+        fixture.actions.sendPasswordReset()
+        advanceUntilIdle()
+
+        assertEquals(listOf(email, email), authProvider.passwordResetRequests)
+        assertFalse(fixture.state.value.showRecoverNetworkFailureDialog)
+        assertEquals(com.reguerta.user.R.string.feedback_email_invalid, fixture.state.value.recoverEmailErrorRes)
+    }
+
+    @Test
+    fun `late password reset failure cannot alter the reopened form or finish its active attempt`() = runTest {
+        val email = "socia@example.test"
+        val oldResult = CompletableDeferred<AuthPasswordResetResult>()
+        val newResult = CompletableDeferred<AuthPasswordResetResult>()
+        val authProvider = ControlledAuthSessionProvider(passwordResetResults = listOf(oldResult, newResult))
+        val fixture = fixture(scope = this, state = signedOutState().copy(recoverEmailInput = email), authProvider = authProvider)
+        val forms = SessionFormActions(fixture.state) { error("Unexpected form message") }
+
+        fixture.actions.sendPasswordReset()
+        runCurrent()
+        assertEquals(listOf(email), authProvider.passwordResetRequests)
+        forms.clearRecoverForm()
+        forms.onRecoverEmailChanged(email)
+        fixture.actions.sendPasswordReset()
+        runCurrent()
+        val reopenedForm = fixture.state.value
+        assertTrue(reopenedForm.isRecoveringPassword)
+        assertEquals(listOf(email, email), authProvider.passwordResetRequests)
+
+        oldResult.complete(AuthPasswordResetResult.Failure(AuthSignInFailureReason.NETWORK))
+        runCurrent()
+
+        assertEquals(reopenedForm, fixture.state.value)
+        newResult.complete(AuthPasswordResetResult.Success)
+        advanceUntilIdle()
+        assertTrue(fixture.state.value.showRecoverSuccessDialog)
+        assertFalse(fixture.state.value.showRecoverNetworkFailureDialog)
     }
 
     @Test
@@ -617,12 +1021,11 @@ class SessionAuthActionsConcurrencyTest {
         val secondResult = CompletableDeferred<AuthSignInResult>()
         val authProvider = ControlledAuthSessionProvider(signInResults = listOf(firstResult, secondResult))
         val fixture = fixture(scope = this, authProvider = authProvider)
+        val forms = SessionFormActions(fixture.state) { error("Unexpected form message") }
 
         assertTrue(fixture.actions.signIn("secret123"))
         runCurrent()
-        fixture.state.value = fixture.state.value.copy(
-            emailInput = "new@reguerta.app",
-        )
+        forms.onEmailChanged("new@reguerta.app")
         assertFalse(fixture.actions.signIn("new-secret"))
         runCurrent()
 
@@ -630,6 +1033,7 @@ class SessionAuthActionsConcurrencyTest {
         firstResult.complete(AuthSignInResult.Failure(AuthSignInFailureReason.NETWORK))
         advanceUntilIdle()
 
+        assertEquals(null, fixture.state.value.loginFailureNotice)
         assertTrue(fixture.actions.signIn("new-secret"))
         runCurrent()
         secondResult.complete(AuthSignInResult.Success(principal("new")))
@@ -788,17 +1192,14 @@ class SessionAuthActionsConcurrencyTest {
         val finalResult = CompletableDeferred<AuthSignInResult>()
         val authProvider = ControlledAuthSessionProvider(signInResults = listOf(firstResult, finalResult))
         val fixture = fixture(scope = this, authProvider = authProvider)
+        val forms = SessionFormActions(fixture.state) { error("Unexpected form message") }
 
         assertTrue(fixture.actions.signIn("secret123"))
         runCurrent()
-        fixture.state.value = fixture.state.value.copy(
-            emailInput = "middle@reguerta.app",
-        )
+        forms.onEmailChanged("middle@reguerta.app")
         assertFalse(fixture.actions.signIn("middle-secret"))
         runCurrent()
-        fixture.state.value = fixture.state.value.copy(
-            emailInput = "final@reguerta.app",
-        )
+        forms.onEmailChanged("final@reguerta.app")
         assertFalse(fixture.actions.signIn("final-secret"))
         runCurrent()
 
@@ -807,6 +1208,7 @@ class SessionAuthActionsConcurrencyTest {
         firstResult.complete(AuthSignInResult.Failure(AuthSignInFailureReason.NETWORK))
         advanceUntilIdle()
 
+        assertEquals(null, fixture.state.value.loginFailureNotice)
         assertTrue(fixture.actions.signIn("final-secret"))
         runCurrent()
         assertEquals(listOf("member", "final"), authProvider.signInRequests.map { it.email.substringBefore('@') })
@@ -2072,6 +2474,7 @@ private class ControlledAuthSessionProvider(
     private val signInResults: List<CompletableDeferred<AuthSignInResult>> = emptyList(),
     private val lateSignInError: CompletableDeferred<Throwable>? = null,
     private val signUpResults: List<CompletableDeferred<AuthSignInResult>> = emptyList(),
+    private val passwordResetResults: List<CompletableDeferred<AuthPasswordResetResult>> = emptyList(),
     refreshResult: CompletableDeferred<AuthSessionRefreshResult>? = null,
     private val refreshResults: List<CompletableDeferred<AuthSessionRefreshResult>> = refreshResult?.let(::listOf)
         ?: listOf(CompletableDeferred(AuthSessionRefreshResult.NoSession)),
@@ -2086,6 +2489,7 @@ private class ControlledAuthSessionProvider(
 
     val signInRequests = mutableListOf<SignInRequest>()
     val signUpRequests = mutableListOf<SignInRequest>()
+    val passwordResetRequests = mutableListOf<String>()
     var refreshRequests = 0
     var signOutRequests = 0
 
@@ -2105,8 +2509,11 @@ private class ControlledAuthSessionProvider(
         return withContext(NonCancellable) { result.await() }
     }
 
-    override suspend fun sendPasswordReset(email: String): AuthPasswordResetResult =
-        error("Unexpected sendPasswordReset")
+    override suspend fun sendPasswordReset(email: String): AuthPasswordResetResult {
+        val result = passwordResetResults[passwordResetRequests.size]
+        passwordResetRequests += email
+        return result.await()
+    }
 
     override suspend fun refreshCurrentSession(): AuthSessionRefreshResult {
         val result = refreshResults[refreshRequests]
@@ -2244,7 +2651,9 @@ private class ControlledAuthorizedMemberResolver(
 
 private object EmptyNewsRepository : NewsRepository {
     override suspend fun getNewsFor(member: Member): List<NewsArticle> = emptyList()
-    override suspend fun upsertNews(article: NewsArticle): NewsArticle = article
+    override suspend fun upsertNews(article: NewsArticle, preserveVisibility: Boolean): NewsArticle = article
+    override suspend fun setNewsActive(newsId: String, active: Boolean): Unit =
+        throw AssertionError("Unexpected call to setNewsActive")
     override suspend fun deleteNews(newsId: String): Boolean = false
 }
 

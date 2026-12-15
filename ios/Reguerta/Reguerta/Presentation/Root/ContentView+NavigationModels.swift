@@ -3,8 +3,10 @@ enum HomeDestination: String, Sendable {
     case myOrder
     case myOrders
     case shifts
+    case shiftCoverage
     case bylaws
     case shiftSwapRequest
+    case shiftSwapSubmissionStatus
     case news
     case notifications
     case profile
@@ -24,8 +26,10 @@ extension HomeDestination {
         case .myOrder: AccessL10nKey.myOrderListTitle
         case .myOrders: AccessL10nKey.myOrders
         case .shifts: AccessL10nKey.shifts
+        case .shiftCoverage: "coverage.title"
         case .bylaws: AccessL10nKey.homeShellActionBylaws
         case .shiftSwapRequest: AccessL10nKey.shifts
+        case .shiftSwapSubmissionStatus: AccessL10nKey.shiftSwapSubmissionStatusTitle
         case .news: AccessL10nKey.homeShellActionNews
         case .notifications: AccessL10nKey.homeShellNotifications
         case .profile: AccessL10nKey.homeShellActionProfile
@@ -45,8 +49,9 @@ extension HomeDestination {
         case .myOrder: AccessL10nKey.homePlaceholderMyOrder
         case .myOrders: AccessL10nKey.homePlaceholderMyOrders
         case .shifts: AccessL10nKey.homePlaceholderShifts
+        case .shiftCoverage: AccessL10nKey.homePlaceholderShifts
         case .bylaws: AccessL10nKey.bylawsSubtitle
-        case .shiftSwapRequest: AccessL10nKey.homePlaceholderShifts
+        case .shiftSwapRequest, .shiftSwapSubmissionStatus: AccessL10nKey.homePlaceholderShifts
         case .news: AccessL10nKey.newsListSubtitle
         case .notifications: AccessL10nKey.notificationsListSubtitle
         case .profile: AccessL10nKey.homePlaceholderProfile

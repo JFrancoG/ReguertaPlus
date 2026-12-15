@@ -29,7 +29,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import com.reguerta.user.R
 import com.reguerta.user.ui.components.auth.ReguertaButton
 import com.reguerta.user.ui.components.auth.ReguertaButtonVariant
-import com.reguerta.user.ui.components.auth.ReguertaFullButton
 import com.reguerta.user.ui.components.auth.ReguertaInputField
 import com.reguerta.user.ui.theme.ReguertaAdaptive
 import com.reguerta.user.ui.theme.ReguertaThemeTokens
@@ -75,11 +74,12 @@ internal fun RecoverPasswordCard(
                 liveValidationErrorMessage = stringResource(R.string.feedback_email_invalid),
                 liveValidation = ::isValidEmail,
                 showClearAction = true,
+                uppercaseLabel = false,
             )
             Spacer(modifier = Modifier.height((96f * controlScale).dp))
         }
 
-        ReguertaFullButton(
+        ReguertaButton(
             label = stringResource(
                 if (state.isRecoveringPassword) {
                     R.string.recover_action_sending
@@ -91,10 +91,10 @@ internal fun RecoverPasswordCard(
                 focusManager.clearFocus(force = true)
                 onSendReset()
             },
+            variant = ReguertaButtonVariant.PRIMARY,
             enabled = canSubmit,
             loading = state.isRecoveringPassword,
             fullWidth = true,
-            textStyle = MaterialTheme.typography.headlineSmall,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth(),
@@ -105,7 +105,7 @@ internal fun RecoverPasswordCard(
 @Composable
 internal fun SignInCard(
     state: SessionUiState,
-    onSignIn: (password: String) -> Boolean,
+    onSignIn: (password: String, onRejectedCredentials: (String) -> Unit) -> Boolean,
     onOpenRecover: () -> Unit,
     onEmailChanged: (String) -> Unit,
     onPasswordEdited: () -> Unit,
@@ -115,8 +115,10 @@ internal fun SignInCard(
     val spacing = ReguertaThemeTokens.spacing
     val focusManager = LocalFocusManager.current
     var passwordInput by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     var passwordValidationRevision by remember { mutableStateOf(0) }
     val canSubmit = !state.isAuthenticating &&
+        !state.isLoginRetryBlockedDuringCleanup &&
         isValidEmail(state.emailInput) &&
         isValidPassword(passwordInput) &&
         state.emailErrorRes == null &&
@@ -141,27 +143,35 @@ internal fun SignInCard(
                     onEmailChanged(it)
                 },
                 placeholder = stringResource(R.string.common_input_tap_to_type),
+                enabled = !state.isAuthenticating,
                 keyboardType = androidx.compose.ui.text.input.KeyboardType.Email,
                 errorMessage = state.emailErrorRes?.let { stringResource(it) },
                 liveValidationErrorMessage = stringResource(R.string.feedback_email_invalid),
                 liveValidation = ::isValidEmail,
                 showClearAction = true,
+                uppercaseLabel = false,
             )
             ReguertaInputField(
                 label = stringResource(R.string.common_input_password_label),
                 value = passwordInput,
-                onValueChange = {
-                    passwordInput = it
-                    onPasswordEdited()
+                onValueChange = { value ->
+                    if (value != passwordInput) {
+                        passwordInput = value
+                        onPasswordEdited()
+                    }
                 },
                 placeholder = stringResource(R.string.common_input_tap_to_type),
+                enabled = !state.isAuthenticating,
                 keyboardType = androidx.compose.ui.text.input.KeyboardType.Password,
                 isPassword = true,
                 showPasswordToggle = true,
+                passwordVisible = passwordVisible,
+                onPasswordVisibilityChange = { passwordVisible = it },
                 errorMessage = state.passwordErrorRes?.let { stringResource(it) },
                 liveValidationErrorMessage = stringResource(R.string.feedback_password_invalid_length),
                 liveValidation = ::isValidPassword,
                 liveValidationRevision = passwordValidationRevision,
+                uppercaseLabel = false,
             )
 
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -176,7 +186,7 @@ internal fun SignInCard(
             Spacer(modifier = Modifier.height((96f * controlScale).dp))
         }
 
-        ReguertaFullButton(
+        ReguertaButton(
             label = stringResource(
                 if (state.isAuthenticating) {
                     R.string.access_action_signing_in
@@ -187,17 +197,22 @@ internal fun SignInCard(
             onClick = {
                 focusManager.clearFocus(force = true)
                 val passwordSnapshot = passwordInput
-                val submissionAccepted = onSignIn(passwordSnapshot)
-                passwordInput = retainedAuthSecretAfterSubmission(passwordSnapshot, submissionAccepted)
-                passwordValidationRevision = nextAuthSecretValidationRevision(
-                    currentRevision = passwordValidationRevision,
-                    submissionAccepted = submissionAccepted,
-                )
+                passwordInput = ""
+                val submissionAccepted = onSignIn(passwordSnapshot) { rejectedPassword ->
+                    passwordVisible = false
+                    passwordInput = rejectedPassword
+                }
+                if (submissionAccepted) {
+                    passwordVisible = false
+                    passwordValidationRevision++
+                } else {
+                    passwordInput = passwordSnapshot
+                }
             },
+            variant = ReguertaButtonVariant.PRIMARY,
             enabled = canSubmit,
             loading = state.isAuthenticating,
             fullWidth = true,
-            textStyle = MaterialTheme.typography.headlineSmall,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth(),
@@ -255,6 +270,7 @@ internal fun SignUpCard(
                 liveValidationErrorMessage = stringResource(R.string.feedback_email_invalid),
                 liveValidation = ::isValidEmail,
                 showClearAction = true,
+                uppercaseLabel = false,
             )
             ReguertaInputField(
                 label = stringResource(R.string.common_input_password_label),
@@ -273,6 +289,7 @@ internal fun SignUpCard(
                 liveValidationErrorMessage = stringResource(R.string.feedback_password_invalid_length),
                 liveValidation = ::isValidPassword,
                 liveValidationRevision = passwordValidationRevision,
+                uppercaseLabel = false,
             )
             ReguertaInputField(
                 label = stringResource(R.string.register_repeat_password_label),
@@ -289,6 +306,7 @@ internal fun SignUpCard(
                 onPasswordVisibilityChange = { registerPasswordVisible = it },
                 errorMessage = state.registerRepeatPasswordErrorRes?.let { stringResource(it) },
                 liveValidationRevision = passwordValidationRevision,
+                uppercaseLabel = false,
                 liveValidationErrorProvider = { repeatedPassword ->
                     when {
                         repeatedPassword.isBlank() -> repeatRequiredMessage
@@ -301,7 +319,7 @@ internal fun SignUpCard(
             Spacer(modifier = Modifier.height((96f * controlScale).dp))
         }
 
-        ReguertaFullButton(
+        ReguertaButton(
             label = stringResource(
                 if (state.isRegistering) {
                     R.string.register_action_creating
@@ -327,10 +345,10 @@ internal fun SignUpCard(
                     submissionAccepted = submissionAccepted,
                 )
             },
+            variant = ReguertaButtonVariant.PRIMARY,
             enabled = canSubmit,
             loading = state.isRegistering,
             fullWidth = true,
-            textStyle = MaterialTheme.typography.headlineSmall,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth(),

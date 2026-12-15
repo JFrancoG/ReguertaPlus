@@ -3,6 +3,7 @@ package com.reguerta.user.presentation.settings
 import com.reguerta.user.presentation.shifts.effectiveDateMillis
 import com.reguerta.user.presentation.shifts.toLocalizedDateOnly
 import com.reguerta.user.presentation.shifts.toWeekKey
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
@@ -30,6 +31,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,12 +48,12 @@ import androidx.compose.ui.unit.dp
 import com.reguerta.user.R
 import com.reguerta.user.domain.access.Member
 import com.reguerta.user.domain.calendar.DeliveryCalendarOverride
+import com.reguerta.user.domain.calendar.DeliveryCalendarZoneId
 import com.reguerta.user.domain.calendar.DeliveryWeekday
 import com.reguerta.user.domain.shifts.ShiftAssignment
 import com.reguerta.user.ui.components.auth.ReguertaButton
 import java.time.DayOfWeek
 import java.time.Instant
-import java.time.ZoneId
 import java.time.format.TextStyle
 import java.util.Locale
 
@@ -62,14 +64,20 @@ internal fun DeliveryCalendarWeekPickerDialog(
     futureWeeks: List<ShiftAssignment>,
     overrides: List<DeliveryCalendarOverride>,
     defaultDeliveryDayOfWeek: DeliveryWeekday,
+    nowMillis: Long,
     isSaving: Boolean,
+    isLoading: Boolean,
     onDismiss: () -> Unit,
     onSaveOverride: (String, DeliveryWeekday, String, onSuccess: () -> Unit) -> Unit,
 ) {
-    val initialSelection = futureWeeks.firstOrNull()?.dateMillis?.toWeekKey().orEmpty()
-    var selectedWeekKey by rememberSaveable(futureWeeks) { mutableStateOf(initialSelection) }
-    var isMenuExpanded by rememberSaveable { mutableStateOf(false) }
-    val selectedShift = futureWeeks.firstOrNull { it.dateMillis.toWeekKey() == selectedWeekKey }
+    var selectedWeekKey by rememberSaveable(futureWeeks) {
+        val offeredWeekKeys = futureWeeks.map { it.dateMillis.toWeekKey(DeliveryCalendarZoneId) }
+        mutableStateOf(defaultDeliveryCalendarWeekKey(offeredWeekKeys, nowMillis))
+    }
+    val canSelectWeek = !isSaving
+    var isMenuExpanded by rememberSaveable(canSelectWeek) { mutableStateOf(false) }
+    val showWeekMenu = canSelectWeek && isMenuExpanded
+    val selectedShift = futureWeeks.firstOrNull { it.dateMillis.toWeekKey(DeliveryCalendarZoneId) == selectedWeekKey }
     val selectedOverride = overrides.firstOrNull { it.weekKey == selectedWeekKey }
     val originalWeekday = selectedOverride?.deliveryDateMillis?.toDeliveryWeekday()
         ?: defaultDeliveryDayOfWeek
@@ -79,8 +87,13 @@ internal fun DeliveryCalendarWeekPickerDialog(
 
     ModalBottomSheet(
         onDismissRequest = { if (!isSaving) onDismiss() },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
         dragHandle = null,
     ) {
+        BackHandler(enabled = isSaving) {
+            // Keep the pending save visible until it finishes.
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -109,42 +122,38 @@ internal fun DeliveryCalendarWeekPickerDialog(
                 }
             }
             Text(
-                text = stringResource(
-                    if (selectedOverride == null) {
-                        R.string.delivery_calendar_week_picker_subtitle
-                    } else {
-                        R.string.delivery_calendar_week_picker_override_subtitle
-                    },
-                ),
+                text = stringResource(R.string.delivery_calendar_week_picker_subtitle),
                 style = MaterialTheme.typography.bodyMedium,
             )
             ExposedDropdownMenuBox(
-                expanded = isMenuExpanded,
-                onExpandedChange = { isMenuExpanded = !isMenuExpanded },
+                expanded = showWeekMenu,
+                onExpandedChange = { isMenuExpanded = canSelectWeek && it },
             ) {
                 OutlinedTextField(
                     value = selectedShift?.let {
-                        "${it.dateMillis.toWeekKey()} · ${it.effectiveDateMillis(overrides).toLocalizedDateOnly()}"
+                        "$selectedWeekKey · ${it.deliveryCalendarDateLabel(overrides)}"
                     }.orEmpty(),
                     onValueChange = {},
+                    enabled = canSelectWeek,
                     readOnly = true,
                     label = { Text(stringResource(R.string.delivery_calendar_week_picker_field_week)) },
                     trailingIcon = {
-                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = isMenuExpanded)
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = showWeekMenu)
                     },
                     modifier = Modifier
-                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = canSelectWeek)
                         .fillMaxWidth(),
                 )
                 ExposedDropdownMenu(
-                    expanded = isMenuExpanded,
+                    expanded = showWeekMenu,
                     onDismissRequest = { isMenuExpanded = false },
                 ) {
                     futureWeeks.forEach { shift ->
-                        val weekKey = shift.dateMillis.toWeekKey()
+                        val weekKey = shift.dateMillis.toWeekKey(DeliveryCalendarZoneId)
                         DropdownMenuItem(
+                            enabled = canSelectWeek,
                             text = {
-                                Text("${weekKey} · ${shift.effectiveDateMillis(overrides).toLocalizedDateOnly()}")
+                                Text("$weekKey · ${shift.deliveryCalendarDateLabel(overrides)}")
                             },
                             onClick = {
                                 selectedWeekKey = weekKey
@@ -154,23 +163,41 @@ internal fun DeliveryCalendarWeekPickerDialog(
                     }
                 }
             }
+            Text(
+                text = stringResource(R.string.delivery_calendar_week_picker_day_help),
+                style = MaterialTheme.typography.bodyMedium,
+            )
             DeliveryDayNavigationControl(
                 selectedWeekday = selectedWeekday,
                 isSaving = isSaving,
                 onSelectedWeekdayChange = { selectedWeekday = it },
             )
+            if (selectedOverride != null) {
+                Text(
+                    text = stringResource(R.string.delivery_calendar_week_picker_remove_override_help),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
             ReguertaButton(
                 label = stringResource(R.string.delivery_calendar_editor_action_save_exception),
                 onClick = {
                     onSaveOverride(selectedWeekKey, selectedWeekday, currentMember.id, onDismiss)
                 },
-                enabled = selectedWeekKey.isNotBlank() && selectedWeekday != originalWeekday && !isSaving,
+                enabled = selectedWeekKey.isNotBlank() && selectedWeekday != originalWeekday && !isSaving && !isLoading,
                 loading = isSaving,
                 fullWidth = true,
             )
         }
     }
 }
+
+internal fun defaultDeliveryCalendarWeekKey(offeredWeekKeys: List<String>, nowMillis: Long): String {
+    val currentWeekKey = nowMillis.toWeekKey(DeliveryCalendarZoneId)
+    return offeredWeekKeys.firstOrNull { it > currentWeekKey } ?: offeredWeekKeys.firstOrNull().orEmpty()
+}
+
+private fun ShiftAssignment.deliveryCalendarDateLabel(overrides: List<DeliveryCalendarOverride>): String =
+    effectiveDateMillis(overrides, DeliveryCalendarZoneId).toLocalizedDateOnly(DeliveryCalendarZoneId)
 
 @Composable
 private fun DeliveryDayNavigationControl(
@@ -267,7 +294,7 @@ private fun DeliveryDayNavigationButton(
 }
 
 private fun Long.toDeliveryWeekday(): DeliveryWeekday =
-    when (Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate().dayOfWeek) {
+    when (Instant.ofEpochMilli(this).atZone(DeliveryCalendarZoneId).dayOfWeek) {
         DayOfWeek.MONDAY -> DeliveryWeekday.MONDAY
         DayOfWeek.TUESDAY -> DeliveryWeekday.TUESDAY
         DayOfWeek.WEDNESDAY -> DeliveryWeekday.WEDNESDAY

@@ -6,17 +6,18 @@ import Testing
 @Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct ReguertaOrdersViewModelTests {
-    @Test func myOrderViewModelUsesLocalizedOrderActions() {
+    @Test func newAndEditedOrdersUseTheSameCheckoutTitle() {
         let viewModel = makeMyOrderViewModel()
+        let expectedTitle = Bundle.main.preferredLocalizations.first == "es" ? "Finalizar pedido" : "Finish order"
 
-        #expect(viewModel.finalizeCheckoutTitle == l10n(AccessL10nKey.myOrderFinalizeAction))
+        #expect(viewModel.finalizeCheckoutTitle == expectedTitle)
 
         viewModel.confirmedQuantities = ["tomato": 1]
 
-        #expect(viewModel.finalizeCheckoutTitle == l10n(AccessL10nKey.myOrderFinalizeUpdateAction))
+        #expect(viewModel.finalizeCheckoutTitle == expectedTitle)
     }
 
-    @Test func myOrderDynamicCopyResolvesFromTheLocalizationCatalog() {
+    @Test func myOrderDynamicCopyResolvesFromTheLocalizationCatalog() throws {
         let total = l10n(AccessL10nKey.myOrderConfirmedTotalFormat, "€4.63")
         let remaining = l10n(AccessL10nKey.myOrderStockRemainingFormat, "3")
         let editableNote = l10n(AccessL10nKey.myOrderEditableUntilSundayNote)
@@ -26,7 +27,10 @@ struct ReguertaOrdersViewModelTests {
         #expect(remaining != AccessL10nKey.myOrderStockRemainingFormat)
         #expect(remaining.contains("3"))
         #expect(editableNote != AccessL10nKey.myOrderEditableUntilSundayNote)
-        #expect(editableNote.hasPrefix("*"))
+        let spanishURL = try #require(Bundle.main.url(forResource: "es", withExtension: "lproj"))
+        let spanish = try #require(Bundle(url: spanishURL))
+        let deadline = NSLocalizedString(AccessL10nKey.myOrderEditableUntilSundayNote, bundle: spanish, comment: "")
+        #expect(deadline == "Pedido modificable hasta el domingo a las 23:59")
     }
 
     @Test func myOrderPackagingLineKeepsContainerAndMeasureQuantitiesSeparate() {
@@ -101,38 +105,41 @@ struct ReguertaOrdersViewModelTests {
 
     @Test func activeProductPackagingLineKeepsContainerAndMeasureQuantitiesSeparate() {
         let viewModel = makeMyOrderViewModel()
-        func product(packContainerQty: Double) -> Product {
-            Product(
-                id: "eggs",
-                vendorId: "producer_even",
-                companyName: "Yemaya",
-                name: "Huevos media docena",
-                description: "",
-                productImageUrl: nil,
-                price: 2.25,
-                pricingMode: .fixed,
-                unitName: "unidad",
-                unitAbbreviation: nil,
-                unitPlural: "ud(s).",
-                unitQty: 6,
-                packContainerName: "Caja",
-                packContainerAbbreviation: nil,
-                packContainerPlural: "Cajas",
-                packContainerQty: packContainerQty,
-                isAvailable: true,
-                stockMode: .infinite,
-                stockQty: nil,
-                isEcoBasket: false,
-                isCommonPurchase: false,
-                commonPurchaseType: nil,
-                archived: false,
-                createdAtMillis: 1,
-                updatedAtMillis: 1
-            )
-        }
+        let fraction = activeOrderPackagingProduct(packContainerQty: 0.5)
+        let single = activeOrderPackagingProduct(packContainerQty: 1, unitQuantity: 1)
+        let pluralContainers = activeOrderPackagingProduct(packContainerQty: 2)
+        let noPlural = activeOrderPackagingProduct(packContainerQty: 2, containerPlural: " ")
+        let noMeasure = activeOrderPackagingProduct(packContainerQty: 1, unitName: "", unitPlural: "")
 
-        #expect(viewModel.packContainerLine(for: product(packContainerQty: 1)) == "Caja 6 ud(s).")
-        #expect(viewModel.packContainerLine(for: product(packContainerQty: 2)) == "2 Caja 6 ud(s).")
+        #expect(viewModel.packContainerLine(for: fraction) == "Caja 6 ud(s).")
+        #expect(viewModel.packContainerLine(for: single) == "Caja 1 unidad")
+        #expect(viewModel.packContainerLine(for: pluralContainers) == "2 Cajas 6 ud(s).")
+        #expect(viewModel.packContainerLine(for: noPlural) == "2 Caja 6 ud(s).")
+        #expect(viewModel.packContainerLine(for: noMeasure) == "Caja")
+    }
+
+    @Test func activeProductPackagingLineLocalizesBothQuantities() {
+        let viewModel = makeMyOrderViewModel()
+        let product = activeOrderPackagingProduct(packContainerQty: 1.5, unitQuantity: 0.75, unitAbbreviation: " kg ")
+        let spanish = viewModel.packContainerLine(for: product, locale: Locale(identifier: "es_ES"))
+        let english = viewModel.packContainerLine(for: product, locale: Locale(identifier: "en_US"))
+
+        #expect(spanish == "1,5 Cajas 0,75 kg")
+        #expect(english == "1.5 Cajas 0.75 kg")
+    }
+
+    @Test func activeCatalogShowsAnEquivalentPackagingDescriptionOnce() {
+        let viewModel = makeMyOrderViewModel()
+        let duplicate = activeOrderPackagingProduct(packContainerQty: 2, description: "  2  CAJAS\n6 ud(s). ")
+        let detail = "2 Cajas 6 ud(s). · De corral"
+        let descriptive = activeOrderPackagingProduct(packContainerQty: 2, description: " \(detail) ")
+        let blank = activeOrderPackagingProduct(packContainerQty: 1, description: "  \t ")
+
+        let copy = viewModel.catalogProductCopy(for: duplicate)
+        #expect(copy.description == nil)
+        #expect(copy.packagingLine == "2 Cajas 6 ud(s).")
+        #expect(viewModel.catalogProductCopy(for: descriptive).description == detail)
+        #expect(viewModel.catalogProductCopy(for: blank).description == nil)
     }
 
     @Test func receivedOrdersCopyResolvesFromTheLocalizationCatalog() {
@@ -143,16 +150,20 @@ struct ReguertaOrdersViewModelTests {
             AccessL10nKey.receivedOrdersWindowClosedBody,
             AccessL10nKey.receivedOrdersEmptyTitle,
             AccessL10nKey.receivedOrdersStatusPermissionDenied,
-            AccessL10nKey.receivedOrdersStatusFailure
+            AccessL10nKey.receivedOrdersStatusFailure,
+            AccessL10nKey.receivedOrdersStatusSaveError,
+            AccessL10nKey.receivedOrdersMarkPrepared,
+            AccessL10nKey.receivedOrdersMarkDelivered,
+            AccessL10nKey.receivedOrdersReturnToReceived,
+            AccessL10nKey.receivedOrdersStatusReceived,
+            AccessL10nKey.receivedOrdersStatusMarkPreparedFailure,
+            AccessL10nKey.receivedOrdersStatusMarkDeliveredFailure,
+            AccessL10nKey.receivedOrdersStatusMarkReceivedFailure
         ]
 
         for key in keys {
             #expect(l10n(key) != key)
         }
-
-        let emptyBody = l10n(AccessL10nKey.receivedOrdersEmptyBodyFormat, "2026-W28")
-        #expect(emptyBody != AccessL10nKey.receivedOrdersEmptyBodyFormat)
-        #expect(emptyBody.contains("2026-W28"))
     }
 }
 
@@ -223,9 +234,10 @@ extension ReguertaOrdersViewModelTests {
         let repository = InMemoryOrdersRepository()
         let cartStore = InMemoryMyOrderCartStore()
         let product = regularProduct(id: "tomato", vendorId: "producer_even", name: "Tomates")
-        let viewModel = makeMyOrderViewModel(repository: repository, cartStore: cartStore)
+        let nowMillis = testMillis(year: 2026, month: 5, day: 15)
+        let viewModel = makeMyOrderViewModel(repository: repository, cartStore: cartStore, nowMillis: nowMillis)
 
-        await viewModel.appear(context: myOrderContext(products: [product]))
+        await viewModel.appear(context: myOrderContext(products: [product], nowMillis: nowMillis))
         viewModel.increase(product)
         await viewModel.validateCheckout()
 
@@ -375,9 +387,9 @@ extension ReguertaOrdersViewModelTests {
             return
         }
         #expect(loadedSnapshot.byProductRows.first?.productName == "Tomates")
-        #expect(loadedSnapshot.byProductRows.first?.totalMeasureLabel() == "3 kg")
+        #expect(loadedSnapshot.byProductRows.first?.quantityUnitLabel() == "cajas")
         #expect(loadedSnapshot.byMemberGroups.first?.consumerDisplayName == "Carmen")
-        #expect(loadedSnapshot.byMemberGroups.first?.lines.first?.totalMeasureLabel() == "3 kg")
+        #expect(loadedSnapshot.byMemberGroups.first?.lines.first?.quantityUnitLabel() == "cajas")
         #expect(loadedSnapshot.generalTotal == 6.0)
     }
 
@@ -453,32 +465,6 @@ extension ReguertaOrdersViewModelTests {
         }
         #expect(loadedSnapshot.byMemberGroups.first?.producerStatus == .prepared)
         #expect(viewModel.statusWriteFeedback == nil)
-    }
-
-    @Test func receivedOrdersViewModelShowsFeedbackWhenStatusUpdateFails() async {
-        let repository = InMemoryOrdersRepository()
-        await repository.setReceivedOrdersSnapshot(
-            receivedOrdersSnapshot(status: .read),
-            producerId: "producer_even",
-            weekKey: "2026-W19"
-        )
-        await repository.setUpdateResult(.permissionDenied, forOrderId: "order_1")
-        let viewModel = makeReceivedOrdersViewModel(repository: repository)
-        await viewModel.appear(
-            context: receivedOrdersContext(
-                currentMember: producer(id: "producer_even", parity: .even),
-                nowMillis: testMillis(year: 2026, month: 5, day: 11)
-            )
-        )
-
-        await viewModel.updateProducerStatus(orderId: "order_1", status: .prepared)
-
-        guard case .loaded(let loadedSnapshot) = viewModel.loadState else {
-            Issue.record("Expected loaded received orders snapshot")
-            return
-        }
-        #expect(loadedSnapshot.byMemberGroups.first?.producerStatus == .read)
-        #expect(viewModel.statusWriteFeedback == .permissionDenied)
     }
 
     @Test func previewEnvironmentUsesInMemoryOrdersDependenciesAndSharesRootSession() {

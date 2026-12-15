@@ -1,18 +1,13 @@
 package com.reguerta.user.presentation.orders
 
-import com.reguerta.user.presentation.formatting.toEuroCurrencyText
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -22,17 +17,22 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.reguerta.user.R
+import com.reguerta.user.domain.products.ProductMeasureOption
+import com.reguerta.user.presentation.formatting.toEuroCurrencyText
+import com.reguerta.user.ui.theme.ReguertaThemeTokens
 
 internal data class PersonalOrderSummaryLineUi(
     val productName: String,
     val packagingLine: String,
     val quantityLabel: String,
     val subtotal: Double,
+    val note: String? = null,
 )
 
 @Composable
@@ -82,7 +82,17 @@ internal fun PersonalOrderSummaryProducerCard(
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.30f))
 
             lines.forEach { line ->
-                PersonalOrderSummaryLineRow(line = line)
+                Column(verticalArrangement = Arrangement.spacedBy(ReguertaThemeTokens.spacing.xs)) {
+                    PersonalOrderSummaryLineRow(line = line)
+                    line.note?.let { note ->
+                        Text(
+                            text = note,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.30f))
@@ -101,65 +111,82 @@ internal fun PersonalOrderSummaryProducerCard(
 
 @Composable
 private fun PersonalOrderSummaryLineRow(line: PersonalOrderSummaryLineUi) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = line.productName,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = line.packagingLine,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    val spacing = ReguertaThemeTokens.spacing
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val stackAmounts = maxWidth < 220.dp || LocalDensity.current.fontScale >= 1.3f
+        if (stackAmounts) {
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                PersonalOrderSummaryProductDescription(line = line)
+                PersonalOrderSummaryLineAmounts(line = line, modifier = Modifier.fillMaxWidth())
+            }
+        } else {
+            val maximumAmountsWidth = maxWidth * 0.4f
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                verticalAlignment = Alignment.Top,
+            ) {
+                PersonalOrderSummaryProductDescription(line = line, modifier = Modifier.weight(1f))
+                PersonalOrderSummaryLineAmounts(line = line, modifier = Modifier.widthIn(max = maximumAmountsWidth))
+            }
         }
+    }
+}
 
-        PersonalOrderSummaryColumnDivider()
+@Composable
+private fun PersonalOrderSummaryProductDescription(
+    line: PersonalOrderSummaryLineUi,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(ReguertaThemeTokens.spacing.xs),
+    ) {
+        Text(
+            text = line.productName,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = localizedPersonalOrderPackagingLine(
+                line.packagingLine,
+                singleUnitLabel = stringResource(R.string.my_order_quantity_single),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
 
+@Composable
+private fun PersonalOrderSummaryLineAmounts(line: PersonalOrderSummaryLineUi, modifier: Modifier) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(ReguertaThemeTokens.spacing.xs),
+    ) {
         Text(
             text = line.quantityLabel,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .width(56.dp)
-                .padding(horizontal = 8.dp),
+            textAlign = TextAlign.End,
         )
-
-        PersonalOrderSummaryColumnDivider()
-
         Text(
             text = line.subtotal.toEuroCurrencyText(),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.End,
-            modifier = Modifier
-                .width(80.dp)
-                .padding(start = 10.dp),
         )
     }
 }
 
-@Composable
-private fun PersonalOrderSummaryColumnDivider() {
-    Box(
-        modifier = Modifier
-            .fillMaxHeight()
-            .width(1.dp)
-            .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.30f)),
-    )
-}
+internal fun localizedPersonalOrderPackagingLine(line: String, singleUnitLabel: String): String =
+    line.replace(singularPackagingMeasure) { singleUnitLabel }
+
+private val singularPackagingMeasure = Regex(
+    pattern = """(?<!\S)1\s+${Regex.escape(ProductMeasureOption.UNIT.abbreviation)}\s*$""",
+    option = RegexOption.IGNORE_CASE,
+)

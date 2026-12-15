@@ -28,6 +28,7 @@ Implement this story incrementally, following Clean Architecture and reusing exi
 - Unit tests for impacted business rules.
 - Integration tests for relevant repository/data paths.
 - End-to-end manual validation of acceptance criteria.
+- Verify the empty notice and the failed lookup followed by a retry in both apps. Confirm the retry reads the same week and the action remains usable with larger text. [Previous order evidence](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#empty-and-error-notices-in-the-previous-order).
 
 ## 5. Rollout and functional validation
 - Validate changes in develop environment.

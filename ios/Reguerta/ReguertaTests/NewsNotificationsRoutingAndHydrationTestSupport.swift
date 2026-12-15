@@ -22,7 +22,15 @@ actor ReviewHydrationNewsRepository: NewsRepository {
     }
 
     func allNews(environment _: SessionEnvironment) async throws -> [NewsArticle] { [] }
-    func upsert(article: NewsArticle, environment _: SessionEnvironment) async throws -> NewsArticle { article }
+    func upsert(
+        article: NewsArticle,
+        environment _: SessionEnvironment,
+        preserveVisibility _: Bool
+    ) async throws -> NewsArticle { article }
+    func setActive(newsId _: String, active _: Bool, environment _: SessionEnvironment) async throws {
+        fatalError("Unexpected call to setActive")
+    }
+
     func delete(newsId _: String, environment _: SessionEnvironment) async throws -> Bool { true }
 
     func waitForRequestCount(_ count: Int) async {

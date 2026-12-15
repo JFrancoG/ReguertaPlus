@@ -32,6 +32,8 @@ extension SessionOperationInvalidationTests {
     @Test("El timeout recupera la UI y bloquea nuevas sesiones hasta limpiar el proveedor tardío")
     func signInTimeoutFailsClosedUntilProviderDrains() async throws {
         let scenario = makeSessionTimeoutScenario()
+        let root = makeAuthFlowAccessRootViewModel(sessionViewModel: scenario.viewModel)
+        root.shellState = AuthShellState(backStack: [.welcome, .login])
         guard let operation = try await expireSignIn(in: scenario) else { return }
         let viewModel = scenario.viewModel
         let provider = scenario.provider
@@ -42,8 +44,19 @@ extension SessionOperationInvalidationTests {
         #expect(viewModel.sessionOperationTask != nil)
         #expect(viewModel.showSessionExpiredDialog == false)
         #expect(viewModel.showUnauthorizedDialog == false)
-        #expect(viewModel.feedbackCenter.messageKey == AccessL10nKey.authErrorNetwork)
+        #expect(root.visibleSignInFailureDialog == .timeout)
+        #expect(viewModel.feedbackCenter.messageKey == nil)
+        #expect(viewModel.emailInput == scenario.member.normalizedEmail)
+        #expect(viewModel.passwordInput.isEmpty)
+        #expect(viewModel.emailErrorKey == nil)
+        #expect(viewModel.passwordErrorKey == nil)
         #expect(provider.isAuthenticated == false)
+
+        viewModel.dismissSignInFailureDialog()
+        #expect(root.visibleSignInFailureDialog == nil)
+        #expect(viewModel.emailInput == scenario.member.normalizedEmail)
+        #expect(viewModel.passwordInput.isEmpty)
+        #expect(provider.signInRequestCount == 1)
 
         populateValidAccessDrafts(in: viewModel, member: scenario.member)
         #expect(viewModel.canSubmitSignIn == false)
@@ -63,19 +76,53 @@ extension SessionOperationInvalidationTests {
         #expect(provider.isAuthenticated == false)
         #expect(provider.signOutCallCount == 2)
 
-        viewModel.emailInput = scenario.member.normalizedEmail
-        viewModel.passwordInput = "secret12"
         viewModel.signIn()
-        guard await provider.waitForSignInRequestCount(2) else { return }
+        try #require(await provider.waitForSignInRequestCount(2))
         try await scenario.sleeper.waitForRequestCount(2)
-        guard let retry = viewModel.sessionOperationTask else {
-            Issue.record("El reintento posterior al drenaje no tiene propietario")
-            return
-        }
+        let retry = try #require(viewModel.sessionOperationTask)
         provider.completeSignIn(at: 1, with: .success(scenario.principal))
         await retry.value
         #expect(viewModel.mode.isAuthenticatedSession)
         #expect(provider.isAuthenticated)
+    }
+
+    @Test(arguments: [true, false])
+    func staleSignInTimeoutPreservesTheCurrentDraft(reopensLogin: Bool) async throws {
+        let scenario = makeSessionTimeoutScenario()
+        let session = scenario.viewModel
+        let root = makeAuthFlowAccessRootViewModel(sessionViewModel: session)
+        root.shellState = AuthShellState(backStack: [.welcome, .login])
+        session.emailInput = scenario.member.normalizedEmail
+        session.passwordInput = "secret12"
+
+        root.submitSignIn()
+        try #require(await scenario.provider.waitForSignInRequestCount(1))
+        try await scenario.sleeper.waitForRequestCount(1)
+        let operation = try #require(session.sessionOperationTask)
+        let deadline = try #require(session.sessionOperationTimeoutTask)
+
+        if reopensLogin {
+            root.dispatchShell(.back)
+            root.dispatchShell(.continueFromWelcome)
+            session.emailInput = scenario.member.normalizedEmail
+            session.passwordInput = "secret12"
+        } else {
+            session.passwordInput = "corrected123"
+        }
+
+        await scenario.sleeper.completeRequest(at: 0)
+        await deadline.value
+
+        #expect(root.visibleSignInFailureDialog == nil)
+        #expect(session.feedbackCenter.messageKey == nil)
+        #expect(session.emailInput == scenario.member.normalizedEmail)
+        #expect(session.passwordInput == (reopensLogin ? "secret12" : "corrected123"))
+        #expect(session.isSessionOperationDraining)
+
+        scenario.provider.completeSignIn(with: .failure(.network))
+        await operation.value
+        #expect(session.canSubmitSignIn)
+        #expect(scenario.provider.signInRequestCount == 1)
     }
 
     @Test("El timeout de refresh expulsa la sesión sin diálogo y descarta el resultado tardío")

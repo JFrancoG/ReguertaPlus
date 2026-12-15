@@ -1,16 +1,23 @@
 import SwiftUI
 
-private enum HomeDrawerLayout {
-    static let avatarSize: CGFloat = 76
+private struct HomeDrawerScrollGeometry: Equatable {
+    var viewportHeight: CGFloat = 0
+    var offset: CGFloat = 0
 }
 
 struct HomeDrawerContentView: View {
+    @State private var profileHeights = HomeDrawerProfileHeights()
+    @State private var navigationHeight: CGFloat = 0
+    @State private var navigationGeometry = HomeDrawerScrollGeometry()
+    @State private var navigationPosition = ScrollPosition(edge: .top)
+
     let tokens: ReguertaDesignTokens
     let currentMember: Member?
     let sharedProfile: SharedProfile?
     let currentDestination: HomeDestination
     let installedVersion: String
     let isDevelopBuild: Bool
+    var isOpen = true
     let onNavigate: (HomeDestination) -> Void
     let onCloseDrawer: () -> Void
     let onSignOut: () -> Void
@@ -36,20 +43,7 @@ struct HomeDrawerContentView: View {
             homeDrawerHeader
                 .padding(.bottom, tokens.spacing.xs)
 
-            homeDrawerProfile
-                .padding(.bottom, tokens.spacing.sm)
-
-            Divider()
-                .overlay(tokens.colors.borderSubtle.opacity(0.55))
-
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: tokens.spacing.xs) {
-                    homeDrawerNavigationSections
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, tokens.spacing.sm)
-            }
-            .accessibilityIdentifier("home.drawer.navigationScroll")
+            homeDrawerNavigation
 
             Divider()
                 .overlay(tokens.colors.borderSubtle.opacity(0.55))
@@ -57,6 +51,74 @@ struct HomeDrawerContentView: View {
             homeDrawerFooter
                 .padding(.top, tokens.spacing.sm)
         }
+    }
+
+    private var homeDrawerNavigation: some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: profileHeights.reserved).accessibilityHidden(true)
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: profileHeights.expansion).accessibilityHidden(true)
+                    // Slight overflow must leave enough travel to consume the whole profile spacer.
+                    homeDrawerNavigationOptions
+                        .frame(minHeight: navigationOverflows ? navigationGeometry.viewportHeight : 0, alignment: .top)
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .scrollPosition($navigationPosition)
+            .onScrollGeometryChange(for: HomeDrawerScrollGeometry.self) { geometry in
+                HomeDrawerScrollGeometry(
+                    viewportHeight: geometry.containerSize.height,
+                    offset: max(0, geometry.contentOffset.y + geometry.contentInsets.top)
+                )
+            } action: { _, geometry in
+                navigationGeometry = geometry
+            }
+            .accessibilityIdentifier("home.drawer.navigationScroll")
+        }
+        .overlay(alignment: .top) {
+            HomeDrawerProfileView(
+                tokens: tokens,
+                member: currentMember,
+                sharedProfile: sharedProfile,
+                collapseProgress: profileCollapseProgress,
+                heights: $profileHeights
+            )
+            .background(tokens.colors.surfacePrimary)
+            .overlay(alignment: .bottom) {
+                Divider().overlay(tokens.colors.borderSubtle.opacity(0.55))
+            }
+            .allowsHitTesting(false)
+        }
+        .onChange(of: isOpen) {
+            guard navigationGeometry.offset > 0 else { return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                navigationPosition.scrollTo(edge: .top)
+                navigationGeometry.offset = 0
+            }
+        }
+    }
+
+    private var homeDrawerNavigationOptions: some View {
+        VStack(alignment: .leading, spacing: tokens.spacing.xs) {
+            homeDrawerNavigationSections
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, tokens.spacing.sm)
+        .fixedSize(horizontal: false, vertical: true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { navigationHeight = $0 }
+    }
+
+    private var navigationOverflows: Bool {
+        navigationGeometry.viewportHeight > 0 &&
+            navigationHeight + profileHeights.expansion > navigationGeometry.viewportHeight + 0.5
+    }
+
+    private var profileCollapseProgress: CGFloat {
+        guard isOpen, navigationOverflows, profileHeights.expansion > 0 else { return 0 }
+        return min(1, navigationGeometry.offset / profileHeights.expansion)
     }
 
     private var homeDrawerHeader: some View {
@@ -70,63 +132,6 @@ struct HomeDrawerContentView: View {
                 )
             )
             Spacer()
-        }
-    }
-
-    @ViewBuilder
-    private var homeDrawerProfile: some View {
-        VStack(spacing: tokens.spacing.md) {
-            homeDrawerAvatar
-
-            if let currentMember {
-                Text(
-                    sharedProfile?.familyNames.isEmpty == false
-                        ? sharedProfile!.familyNames
-                        : currentMember.displayName
-                )
-                    .font(tokens.typography.titleCard)
-                    .foregroundStyle(
-                        tokens.colors.textPrimary
-                    )
-                    .multilineTextAlignment(.center)
-                    .lineLimit(1)
-                Text(currentMember.normalizedEmail)
-                    .font(tokens.typography.label)
-                    .foregroundStyle(tokens.colors.textSecondary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(1)
-            }
-        }
-        .frame(maxWidth: .infinity)
-    }
-
-    @ViewBuilder
-    private var homeDrawerAvatar: some View {
-        if let rawUrl = sharedProfile?.photoUrl, let url = URL(string: rawUrl), rawUrl.isEmpty == false {
-            AsyncImage(url: url) { image in
-                image
-                    .resizable()
-                    .scaledToFill()
-            } placeholder: {
-                Image("brand_logo")
-                    .resizable()
-                    .scaledToFit()
-                    .padding(tokens.spacing.sm)
-            }
-            .frame(width: HomeDrawerLayout.avatarSize, height: HomeDrawerLayout.avatarSize)
-            .clipShape(Circle())
-            .overlay(Circle().stroke(tokens.colors.actionPrimary.opacity(0.36), lineWidth: 1))
-            .accessibilityLabel(localizedKey(AccessL10nKey.homeShellProfilePlaceholder))
-        } else {
-            Image("brand_logo")
-                .resizable()
-                .scaledToFit()
-                .padding(tokens.spacing.sm)
-                .frame(width: HomeDrawerLayout.avatarSize, height: HomeDrawerLayout.avatarSize)
-                .background(tokens.colors.actionPrimary.opacity(0.14))
-                .clipShape(Circle())
-                .overlay(Circle().stroke(tokens.colors.actionPrimary.opacity(0.36), lineWidth: 1))
-                .accessibilityLabel(localizedKey(AccessL10nKey.homeShellProfilePlaceholder))
         }
     }
 

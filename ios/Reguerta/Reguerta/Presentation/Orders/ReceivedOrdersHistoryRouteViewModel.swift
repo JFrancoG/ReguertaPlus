@@ -69,11 +69,6 @@ final class ReceivedOrdersHistoryRouteViewModel {
             ?? orderHistoryWeekOption(weekKey: selectedWeekKey)
     }
 
-    var selectedTitle: String? {
-        guard let selectedWeek else { return nil }
-        return "Pedidos recibidos \(selectedWeek.rangeLabel)"
-    }
-
     var canGoPrevious: Bool {
         guard let index = selectedWeekIndex else { return false }
         return index > availableWeeks.startIndex
@@ -101,11 +96,13 @@ final class ReceivedOrdersHistoryRouteViewModel {
     }
 
     func retry() async {
+        guard loadState != .loading else { return }
         let operation = beginLoadOperation()
         loadedWeekKey = nil
-        if availableWeeks.isEmpty {
+        // A failed index load can leave provisional weeks for browsing.
+        if loadedHistoryIdentity != operation.context.identity || availableWeeks.isEmpty {
             loadedHistoryIdentity = nil
-            await loadHistoryIfNeeded(force: true, operation: operation)
+            await loadHistoryIfNeeded(force: true, operation: operation, retainedWeekKey: selectedWeekKey)
         } else {
             await loadSelectedWeek(force: true, operation: operation)
         }
@@ -157,7 +154,11 @@ final class ReceivedOrdersHistoryRouteViewModel {
         await loadSelectedWeek(force: force, operation: operation)
     }
 
-    private func loadHistoryIfNeeded(force: Bool = false, operation: LoadOperation) async {
+    private func loadHistoryIfNeeded(
+        force: Bool = false,
+        operation: LoadOperation,
+        retainedWeekKey: String? = nil
+    ) async {
         guard isCurrent(operation) else { return }
         let operationContext = operation.context
         guard operationContext.currentMember?.canAccessReceivedOrders == true else {
@@ -174,7 +175,7 @@ final class ReceivedOrdersHistoryRouteViewModel {
         loadedHistoryIdentity = operationContext.identity
         historyLoadOwnerGeneration = operation.generation
         let preferredWeekKey = orderHistoryPreviousIsoWeekKey(nowMillis: operationContext.nowMillis)
-        selectedWeekKey = preferredWeekKey
+        selectedWeekKey = retainedWeekKey ?? preferredWeekKey
         loadedWeekKey = nil
         weekLoadOwnerGeneration = nil
         loadState = .loading
@@ -187,26 +188,30 @@ final class ReceivedOrdersHistoryRouteViewModel {
             try Task.checkCancellation()
             guard canPublishHistoryLoad(operation) else { return }
             finishHistoryLoad(operation, completed: true)
-            availableWeeks = orderHistoryBrowsableWeekOptions(
-                realWeekKeys: realWeekKeys,
-                oldestOrderWeekKey: realWeekKeys.min(),
-                preferredWeekKey: preferredWeekKey
-            )
-            if availableWeeks.isEmpty, let fallback = orderHistoryWeekOption(weekKey: preferredWeekKey) {
-                availableWeeks = [fallback]
-            }
+            updateAvailableWeeks(realWeekKeys: realWeekKeys, preferredWeekKey: preferredWeekKey)
             await loadSelectedWeek(force: true, operation: operation)
         } catch is CancellationError {
             finishHistoryLoad(operation, completed: false)
             return
         } catch {
             guard canPublishHistoryLoad(operation) else { return }
-            availableWeeks = orderHistoryBrowsableWeekOptions(
-                realWeekKeys: [],
-                preferredWeekKey: preferredWeekKey
-            )
+            updateAvailableWeeks(realWeekKeys: [], preferredWeekKey: preferredWeekKey)
             loadState = .error
             finishHistoryLoad(operation, completed: false)
+        }
+    }
+
+    private func updateAvailableWeeks(realWeekKeys: [String], preferredWeekKey: String) {
+        availableWeeks = orderHistoryBrowsableWeekOptions(
+            realWeekKeys: realWeekKeys,
+            oldestOrderWeekKey: realWeekKeys.min(),
+            preferredWeekKey: preferredWeekKey
+        )
+        if availableWeeks.isEmpty, let fallback = orderHistoryWeekOption(weekKey: preferredWeekKey) {
+            availableWeeks = [fallback]
+        }
+        if selectedWeekIndex == nil {
+            selectedWeekKey = preferredWeekKey
         }
     }
 

@@ -21,15 +21,10 @@ func receivedOrderLineRecord(from data: [String: Any], fallbackDocumentID: Strin
     guard data["subtotal"] == nil || explicitSubtotal != nil else { return nil }
     let subtotal = explicitSubtotal ?? quantity * (priceAtOrder ?? 0)
     guard subtotal.isFinite, subtotal >= 0 else { return nil }
-    let quantityUnitSingular = receivedOrderString(from: data["packContainerName"])
-        ?? receivedOrderString(from: data["unitName"])
-        ?? "ud."
-    let quantityUnitPlural = receivedOrderString(from: data["packContainerPlural"])
-        ?? receivedOrderString(from: data["unitPlural"])
-        ?? quantityUnitSingular
+    let container = receivedOrderContainer(from: data)
     let measureQuantityPerUnit = receivedOrderMeasureQuantityPerUnit(from: data)
     let measureUnitSingular = receivedOrderString(from: data["unitName"])
-        ?? quantityUnitSingular
+        ?? container.singular
     let measureUnitPlural = receivedOrderString(from: data["unitPlural"])
         ?? measureUnitSingular
     let measureUnitAbbreviation = receivedOrderString(from: data["unitAbbreviation"])
@@ -45,36 +40,63 @@ func receivedOrderLineRecord(from data: [String: Any], fallbackDocumentID: Strin
         productName: productName,
         productImageUrl: productImageUrl,
         companyName: companyName,
-        packagingLine: receivedOrderPackagingLine(from: data),
+        packagingLine: receivedOrderPackagingLine(from: data, container: container),
         quantity: quantity,
-        quantityUnitSingular: quantityUnitSingular,
-        quantityUnitPlural: quantityUnitPlural,
+        quantityUnitSingular: container.singular,
+        quantityUnitPlural: container.plural,
+        containerQuantity: container.quantity,
         measureQuantityPerUnit: measureQuantityPerUnit,
         measureUnitSingular: measureUnitSingular,
         measureUnitPlural: measureUnitPlural,
         measureUnitAbbreviation: measureUnitAbbreviation,
         isWeightPricing: pricingMode == ProductPricingMode.weight.rawValue,
-        subtotal: subtotal
+        isBulkContainer: container.option == .bulk,
+        subtotal: subtotal,
+        skipsEcoBasketPickup: orderLineSkipsEcoBasketPickup(from: data)
     )
 }
 
-private func receivedOrderPackagingLine(from data: [String: Any]) -> String {
-    let containerName = receivedOrderString(from: data["packContainerName"])
-        ?? receivedOrderString(from: data["unitName"])
-        ?? ""
-    let quantity = receivedOrderMeasureQuantityPerUnit(from: data)
-    let unitName = receivedOrderString(from: data["unitName"]) ?? ""
-    let unitPlural = receivedOrderString(from: data["unitPlural"]) ?? unitName
-    let unitLabel = receivedOrdersMeasureLabel(
-        quantity: quantity,
-        singular: unitName,
-        plural: unitPlural,
-        abbreviation: receivedOrderString(from: data["unitAbbreviation"])
-            ?? receivedOrderString(from: data["packContainerAbbreviation"]),
-        prefersAbbreviation: false
-    )
+private struct ReceivedOrderContainer {
+    let name: String?
+    let singular: String
+    let plural: String
+    let quantity: Double
+    let option: ProductContainerOption?
+}
 
-    return [containerName, unitLabel]
+private func receivedOrderContainer(from data: [String: Any]) -> ReceivedOrderContainer {
+    let containerName = receivedOrderString(from: data["packContainerName"])
+    let containerOption = containerName.flatMap(ProductContainerOption.matching(name:))
+    let quantityUnitSingular = containerName ?? receivedOrderString(from: data["unitName"]) ?? "ud."
+    let quantityUnitPlural = receivedOrderString(from: data["packContainerPlural"])
+        ?? containerOption?.plural
+        ?? containerName
+        ?? receivedOrderString(from: data["unitPlural"])
+        ?? quantityUnitSingular
+    let savedContainerQuantity = receivedOrderDouble(from: data["packContainerQty"]) ?? 1
+    let containerQuantity = savedContainerQuantity > 0 ? savedContainerQuantity : 1
+    return ReceivedOrderContainer(
+        name: containerName,
+        singular: quantityUnitSingular,
+        plural: quantityUnitPlural,
+        quantity: containerQuantity,
+        option: containerOption
+    )
+}
+
+private func receivedOrderPackagingLine(from data: [String: Any], container: ReceivedOrderContainer) -> String {
+    let unitName = receivedOrderString(from: data["unitName"]) ?? ""
+    let savedMeasure = receivedOrderDouble(from: data["unitQty"])
+    let containerLabel: String
+    if container.name != nil, container.quantity > 1, let savedMeasure, savedMeasure > 0 {
+        containerLabel = "\(container.quantity.myOrderUiDecimal) \(container.plural)"
+    } else {
+        containerLabel = container.name ?? unitName
+    }
+    let quantity = receivedOrderMeasureQuantityPerUnit(from: data)
+    let unitPlural = receivedOrderString(from: data["unitPlural"]) ?? unitName
+    let unit = receivedOrdersIsApproximatelyOne(quantity) ? unitName : unitPlural
+    return [containerLabel, quantity.myOrderUiDecimal, unit]
         .filter(\.isNotEmpty)
         .joined(separator: " ")
 }
@@ -92,7 +114,7 @@ private func receivedOrderString(from value: Any?) -> String? {
     return trimmed.isEmpty ? nil : trimmed
 }
 
-private func receivedOrderDouble(from value: Any?) -> Double? {
+func receivedOrderDouble(from value: Any?) -> Double? {
     if let number = value as? NSNumber {
         guard CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
         let parsed = number.doubleValue

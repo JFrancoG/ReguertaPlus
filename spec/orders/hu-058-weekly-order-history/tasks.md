@@ -27,6 +27,9 @@
 - [x] Run Android unit tests and lint.
 - [x] Run iOS xcodebuild tests.
 - [x] Check connected Android test availability.
+- [x] Keep the selected week visible below **Mi pedido de la semana** and match the empty and failed-read cards on both apps. [Personal history review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#personal-order-history-notices--avisos-de-mi-pedido-semanal).
+- [x] Share the week picker and keep the selected range legible at enlarged text sizes. [Picker review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-order-history-week-selector).
+- [x] Verify that retry restores navigation after a failed first read and preserves the selected week after a failed order read. [Retry evidence](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#weekly-order-history-retry).
 
 ## 6. Documentation
 - [x] Update issue mirror with implementation notes and validation evidence.

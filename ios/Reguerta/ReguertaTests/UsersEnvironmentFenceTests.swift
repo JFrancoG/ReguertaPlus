@@ -157,14 +157,14 @@ struct UsersEnvironmentFenceTests {
     }
 }
 
-private struct UsersEnvironmentScenario {
+struct UsersEnvironmentScenario {
     let viewModel: UsersFeatureViewModel
     let admin: Member
     let target: Member
 }
 
 @MainActor
-private func makeUsersEnvironmentScenario(
+func makeUsersEnvironmentScenario(
     repository: any MemberRepository,
     upserter: any MemberAdminUpserting
 ) -> UsersEnvironmentScenario {
@@ -214,7 +214,7 @@ private func usersFenceMember(id: String, displayName: String) -> Member {
     )
 }
 
-private final class ControlledUsersMemberRepository: MemberRepository, Sendable {
+final class ControlledUsersMemberRepository: MemberRepository, Sendable {
     private struct PendingRead {
         let id: UUID
         let continuation: CheckedContinuation<[Member], any Error>
@@ -294,12 +294,19 @@ private final class ControlledUsersMemberRepository: MemberRepository, Sendable 
     }
 
     func completeRead(at index: Int, with members: [Member]) {
-        let continuation = state.withLock { state -> CheckedContinuation<[Member], any Error>? in
+        takeRead(at: index)?.resume(returning: members)
+    }
+
+    func failRead(at index: Int) {
+        takeRead(at: index)?.resume(throwing: URLError(.notConnectedToInternet))
+    }
+
+    private func takeRead(at index: Int) -> CheckedContinuation<[Member], any Error>? {
+        state.withLock { state -> CheckedContinuation<[Member], any Error>? in
             guard state.reads.indices.contains(index), let pending = state.reads[index] else { return nil }
             state.reads[index] = nil
             return pending.continuation
         }
-        continuation?.resume(returning: members)
     }
 
     func recordedEnvironments() -> [SessionEnvironment] {
@@ -343,11 +350,11 @@ private final class ControlledUsersMemberRepository: MemberRepository, Sendable 
     }
 }
 
-private struct ImmediateUsersMemberUpserter: MemberAdminUpserting {
+struct ImmediateUsersMemberUpserter: MemberAdminUpserting {
     func execute(target: Member, environment _: SessionEnvironment) async -> Member { target }
 }
 
-private final class ControlledUsersMemberUpserter: MemberAdminUpserting, Sendable {
+final class ControlledUsersMemberUpserter: MemberAdminUpserting, Sendable {
     private struct PendingWrite {
         let id: UUID
         let member: Member
@@ -419,13 +426,16 @@ private final class ControlledUsersMemberUpserter: MemberAdminUpserting, Sendabl
         }
     }
 
-    func completeWrite(at index: Int) {
+    func completeWrite(at index: Int, failure: (any Error)? = nil) {
         let pending = state.withLock { state -> PendingWrite? in
             guard state.writes.indices.contains(index), let pending = state.writes[index] else { return nil }
             state.writes[index] = nil
             return pending
         }
-        if let pending {
+        guard let pending else { return }
+        if let failure {
+            pending.continuation.resume(throwing: failure)
+        } else {
             pending.continuation.resume(returning: pending.member)
         }
     }

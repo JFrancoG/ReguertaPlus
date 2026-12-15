@@ -67,17 +67,12 @@ extension MyOrderRouteView {
     }
 
     var cartOverlay: some View {
-        ZStack(alignment: .bottom) {
+        VStack(spacing: tokens.spacing.sm) {
             VStack(alignment: .leading, spacing: tokens.spacing.md) {
                 cartOverlayHeader
                 cartOverlayProductsList
-
-                Spacer(minLength: 0)
             }
-            .padding(.top, 0)
-            .padding(.bottom, tokens.spacing.md)
             .padding(.horizontal, tokens.spacing.lg)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
             cartOverlayCheckoutFooter
         }
@@ -114,17 +109,19 @@ extension MyOrderRouteView {
                     selectedProductCard(product)
                 }
             }
-            .padding(
-                .bottom,
-                tokens.layout.minimumTouchTarget + tokens.spacing.xxl + tokens.spacing.xl
-            )
         }
-        .ignoresSafeArea(.container, edges: .bottom)
     }
 
     @ViewBuilder
     var cartOverlayCheckoutFooter: some View {
         if !viewModel.isReadOnlyConfirmedView {
+            if !viewModel.isCheckoutWindowOpen {
+                Text("my_order.checkout.order_window_closed")
+                    .font(tokens.typography.bodySecondary)
+                    .foregroundStyle(tokens.colors.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, tokens.spacing.lg)
+            }
             reguertaFloatingActionButton(
                 verbatim: viewModel.finalizeCheckoutTitle,
                 isEnabled: viewModel.canSubmitCheckout,
@@ -145,53 +142,45 @@ extension MyOrderRouteView {
 
     @ViewBuilder func selectedProductCard(_ product: Product) -> some View {
         let quantity = viewModel.quantity(for: product)
-        let selectedOption = viewModel.selectedEcoBasketOption(for: product)
 
         reguertaListItemCard {
-            VStack(alignment: .leading, spacing: 0) {
-                Spacer().frame(height: tokens.spacing.lg)
-                HStack(alignment: .top, spacing: tokens.spacing.sm) {
-                    productImage(product)
-                    VStack(alignment: .leading, spacing: tokens.spacing.xs) {
-                        Text(product.name)
-                            .font(tokens.typography.body.weight(.semibold))
-                            .foregroundStyle(tokens.colors.textPrimary)
-                            .lineLimit(2)
-                        Text(
-                            l10n(
-                                AccessL10nKey.myOrderPricePerUnitFormat,
-                                product.price.euroCurrencyText(locale: presentationLocale)
-                            )
-                        )
-                            .font(tokens.typography.bodySecondary)
-                            .foregroundStyle(tokens.colors.textSecondary)
-                    }
-                    Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: tokens.spacing.md) {
+                HStack(alignment: .center, spacing: tokens.spacing.md) {
+                    productImage(product, size: OrderAdaptiveLayoutMetrics.cartProductImageSize)
+                    selectedProductDetails(product, quantity: quantity)
                 }
-                .padding(.horizontal, tokens.spacing.md)
-
-                Spacer().frame(height: tokens.spacing.md)
-
-                quantityControls(
-                    product: product,
-                    quantity: quantity,
-                    isEditable: !viewModel.isReadOnlyMode
-                )
-                .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.horizontal, tokens.spacing.md)
-
                 if product.isEcoBasket, quantity > 0, !viewModel.isReadOnlyMode {
-                    Spacer().frame(height: tokens.spacing.md)
-                    ecoBasketOptionSelector(
-                        selectedOption: selectedOption,
-                        onOptionSelected: { option in
-                            viewModel.selectEcoBasketOption(productId: product.id, option: option)
-                        }
-                    )
-                    .padding(.horizontal, tokens.spacing.md)
+                    ecoBasketNoPickupToggle(for: product)
                 }
-                Spacer().frame(height: tokens.spacing.lg)
             }
+            .padding(.horizontal, tokens.spacing.md)
+            .padding(.vertical, tokens.spacing.lg)
+        }
+    }
+
+    private func selectedProductDetails(_ product: Product, quantity: Int) -> some View {
+        VStack(alignment: .leading, spacing: tokens.spacing.md) {
+            VStack(alignment: .leading, spacing: tokens.spacing.xs) {
+                Text(product.name)
+                    .font(tokens.typography.body.weight(.semibold))
+                    .foregroundStyle(tokens.colors.textPrimary)
+                    .lineLimit(2)
+                Text(
+                    l10n(
+                        AccessL10nKey.myOrderPricePerUnitFormat,
+                        product.price.euroCurrencyText(locale: presentationLocale)
+                    )
+                )
+                .font(tokens.typography.bodySecondary)
+                .foregroundStyle(tokens.colors.textSecondary)
+            }
+            quantityControls(
+                product: product,
+                quantity: quantity,
+                isEditable: !viewModel.isReadOnlyMode,
+                stacksWhenConstrained: true
+            )
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
     }
 
@@ -217,6 +206,10 @@ extension MyOrderRouteView {
                 title: l10n(AccessL10nKey.myOrderCheckoutEcoPriceTitle),
                 message: l10n(AccessL10nKey.myOrderCheckoutEcoPriceMessage)
             )
+        case .ecocestaPriceChanged:
+            ecocestaPriceChangedDialog(onDismiss: viewModel.dismissCheckoutAlert)
+        case .orderWindowClosed:
+            orderWindowClosedDialog(onDismiss: viewModel.dismissCheckoutAlert)
         case .submitFailed:
             checkoutErrorDialog(
                 title: l10n(AccessL10nKey.myOrderCheckoutSubmitErrorTitle),
@@ -275,70 +268,49 @@ extension MyOrderRouteView {
         )
     }
 
-    @ViewBuilder
-    func ecoBasketOptionSelector(
-        selectedOption: String,
-        onOptionSelected: @escaping (String) -> Void
-    ) -> some View {
-        VStack(alignment: .leading, spacing: tokens.spacing.xs) {
-            Text(LocalizedStringKey(AccessL10nKey.myOrderEcoBasketOptionLabel))
-                .font(tokens.typography.label.weight(.semibold))
-                .foregroundStyle(tokens.colors.textPrimary)
-
-            HStack(spacing: tokens.spacing.sm) {
-                ecoBasketOptionButton(
-                    title: LocalizedStringKey(AccessL10nKey.myOrderEcoBasketOptionPickup),
-                    isSelected: selectedOption == ecoBasketOptionPickup,
-                    onTap: { onOptionSelected(ecoBasketOptionPickup) }
-                )
-                ecoBasketOptionButton(
-                    title: LocalizedStringKey(AccessL10nKey.myOrderEcoBasketOptionNoPickup),
-                    isSelected: selectedOption == ecoBasketOptionNoPickup,
-                    onTap: { onOptionSelected(ecoBasketOptionNoPickup) }
-                )
-            }
-        }
-    }
-
-    @ViewBuilder
-    func ecoBasketOptionButton(
-        title: LocalizedStringKey,
-        isSelected: Bool,
-        onTap: @escaping () -> Void
-    ) -> some View {
-        Button(action: onTap) {
-            HStack(spacing: tokens.spacing.xs) {
-                if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .accessibilityHidden(true)
+    private func ecoBasketNoPickupToggle(for product: Product) -> some View {
+        Toggle(
+            isOn: Binding(
+                get: { viewModel.selectedEcoBasketOption(for: product) == ecoBasketOptionNoPickup },
+                set: { cannotPickUp in
+                    viewModel.selectEcoBasketOption(
+                        productId: product.id,
+                        option: cannotPickUp ? ecoBasketOptionNoPickup : ecoBasketOptionPickup
+                    )
                 }
-                Text(title)
-            }
-                .font(tokens.typography.bodySecondary.weight(.semibold))
-                .foregroundStyle(isSelected ? tokens.colors.actionPrimary : tokens.colors.textSecondary)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: tokens.layout.minimumTouchTarget)
-                .padding(.vertical, tokens.spacing.xs)
-                .background(
-                    RoundedRectangle(cornerRadius: tokens.radius.sm)
-                        .fill(
-                            isSelected
-                                ? tokens.colors.actionPrimary.opacity(0.14)
-                                : tokens.colors.surfacePrimary
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: tokens.radius.sm)
-                        .stroke(
-                            isSelected
-                                ? tokens.colors.actionPrimary
-                                : tokens.colors.borderSubtle,
-                            lineWidth: 1
-                        )
-                )
+            )
+        ) {
+            Text(LocalizedStringKey(AccessL10nKey.myOrderEcoBasketNoPickupToggle))
+                .font(tokens.typography.labelRegular)
+                .foregroundStyle(tokens.colors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .tint(tokens.colors.controlAccent)
+        .frame(minHeight: tokens.layout.minimumTouchTarget)
+        .disabled(viewModel.isSubmittingCheckout)
+        .accessibilityIdentifier("myOrder.ecoBasket.noPickup.\(product.id)")
     }
 
+}
+
+@MainActor
+func orderWindowClosedDialog(onDismiss: @escaping () -> Void) -> some View {
+    reguertaDialog(
+        type: .info,
+        title: l10n("my_order.checkout.order_window_closed"),
+        message: l10n("my_order.checkout.order_window_closed_message"),
+        primaryAction: ReguertaDialogAction(title: l10n(AccessL10nKey.commonAccept), action: onDismiss),
+        onDismiss: onDismiss
+    )
+}
+
+@MainActor
+func ecocestaPriceChangedDialog(onDismiss: @escaping () -> Void) -> some View {
+    reguertaDialog(
+        type: .info,
+        title: l10n("my_order.checkout.ecocesta_price_changed"),
+        message: l10n("my_order.checkout.ecocesta_price_changed_message"),
+        primaryAction: ReguertaDialogAction(title: l10n(AccessL10nKey.commonAccept), action: onDismiss),
+        onDismiss: onDismiss
+    )
 }

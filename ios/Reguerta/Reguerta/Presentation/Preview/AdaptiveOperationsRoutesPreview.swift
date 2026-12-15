@@ -60,7 +60,6 @@ struct AdaptiveOperationsRoutesPreview: View {
                 context: fixture.myOrderContext,
                 cartOpenRequests: 0,
                 onCartUnitsChange: { _ in },
-                onReadOnlyModeChange: { _ in },
                 onCheckoutSuccessAcknowledge: {}
             )
 
@@ -68,8 +67,7 @@ struct AdaptiveOperationsRoutesPreview: View {
             MyOrdersHistoryRouteView(
                 tokens: matrix.tokens,
                 viewModel: fixture.myOrdersHistoryViewModel,
-                context: fixture.myOrdersHistoryContext,
-                onTitleChanged: { _ in }
+                context: fixture.myOrdersHistoryContext
             )
 
         case .receivedOrders, .receivedOrdersWide, .receivedOrdersFailure:
@@ -83,15 +81,25 @@ struct AdaptiveOperationsRoutesPreview: View {
             ReceivedOrdersHistoryRouteView(
                 tokens: matrix.tokens,
                 viewModel: fixture.receivedOrdersHistoryViewModel,
-                context: fixture.receivedOrdersHistoryContext,
-                onTitleChanged: { _ in }
+                context: fixture.receivedOrdersHistoryContext
             )
 
         case .shiftsPlanning:
             ShiftsRouteView(
                 tokens: matrix.tokens,
                 viewModel: fixture.shiftsViewModel,
-                onStartSwapRequestForShift: { _ in }
+                onStartSwapRequestForShift: { _ in },
+                onRespondToSwap: { requestId, candidateShiftId, response in
+                    _ = fixture.shiftsViewModel.respondToShiftSwapRequest(
+                        requestId: requestId, candidateShiftId: candidateShiftId, responseStatus: response
+                    )
+                },
+                onConfirmSwap: { requestId, candidate in
+                    fixture.shiftsViewModel.confirmShiftSwapRequest(requestId: requestId, candidate: candidate)
+                },
+                onCancelSwap: { requestId in
+                    _ = fixture.shiftsViewModel.startCancellingShiftSwapRequest(requestId: requestId)
+                }
             )
 
         case .settings:
@@ -108,6 +116,7 @@ struct AdaptiveOperationsRoutesPreview: View {
                 onSetNowOverrideMillis: { _ in },
                 onShiftNowByDays: { _ in }
             )
+            .shiftPlanningConfirmation(shifts: fixture.shiftsViewModel) { fixture.session }
 
         case .deliveryCalendarSheet:
             DeliveryCalendarWeekPickerSheet(

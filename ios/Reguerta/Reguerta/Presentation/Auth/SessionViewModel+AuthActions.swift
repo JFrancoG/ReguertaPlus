@@ -1,8 +1,18 @@
 import Foundation
 
+enum SignInFailureDialog: Equatable {
+    case network
+    case timeout
+    case accountData
+
+    var resetsFieldValidation: Bool { self != .network }
+}
+
 extension SessionViewModel {
     func signIn() {
-        guard sessionOperationState == .idle else { return }
+        guard sessionOperationState == .idle,
+              signInFailureDialog == nil,
+              passwordErrorKey != AccessL10nKey.authErrorInvalidCredentials else { return }
         let email = normalizeAccessEmail(emailInput)
         let password = passwordInput
         feedbackCenter.clear()
@@ -12,15 +22,16 @@ extension SessionViewModel {
         guard validateSignInInputs(email: email, password: password) else { return }
 
         guard let operation = beginSessionOperation(principalEmail: email) else { return }
+        let draftRevision = signInDraftRevision
         let provider = authSessionProvider
         isAuthenticating = true
-        sessionOperationTask = Task { @MainActor [weak self, provider] in
+        let performSignIn: @MainActor () async -> Void = { [weak self, provider] in
             defer {
                 self?.finishSessionOperationAfterProviderReturn(operation.generation)
             }
             await operation.predecessor?.value
             guard self?.isCurrentSessionOperation(operation.generation) == true else { return }
-            self?.startSessionOperationTimeout(operation.generation)
+            self?.startSessionOperationTimeout(operation.generation, signInDraftRevision: draftRevision)
 
             let authResult = await provider.signIn(email: email, password: password)
             guard let self else {
@@ -34,11 +45,21 @@ extension SessionViewModel {
                 return
             }
 
-            await applySignInResult(
-                authResult,
-                generation: operation.generation
-            )
+            if case .failure(let reason) = authResult, reason == .invalidCredentials || reason == .network {
+                guard isAuthenticating, email == normalizeAccessEmail(emailInput), password == passwordInput else {
+                    return
+                }
+            }
+
+            await applySignInResult(authResult, generation: operation.generation, draftRevision: draftRevision)
         }
+        #if DEBUG
+        sessionOperationTask = Task {
+            await AccessDiagnosticContext.$attempt.withValue(UUID(), operation: performSignIn)
+        }
+        #else
+        sessionOperationTask = Task(operation: performSignIn)
+        #endif
     }
 
     func signUp() {
@@ -80,18 +101,23 @@ extension SessionViewModel {
         }
     }
 
-    private func applySignInResult(_ result: AuthSignInResult, generation: UInt64) async {
+    private func applySignInResult(_ result: AuthSignInResult, generation: UInt64, draftRevision: UInt64) async {
         switch result {
         case .success(let principal):
-            await applyAuthorizedSession(principal: principal, generation: generation)
-        case .emailVerificationRequired(let email, let verificationResent, let signedOut):
-            applyEmailVerificationRequiredSession(
-                email: email,
-                firebaseSignOutSucceeded: signedOut,
-                feedbackMessageKey: verificationResent
-                    ? AccessL10nKey.authInfoVerificationResent
-                    : AccessL10nKey.authInfoVerificationPending
+            await applyAuthorizedSession(
+                principal: principal,
+                generation: generation,
+                signInDraftRevision: draftRevision
             )
+        case .emailVerificationRequired(let email, let verificationResent, let signedOut):
+            applyVerificationResendResult(
+                email: email,
+                verificationResent: verificationResent,
+                signedOut: signedOut,
+                signInDraftRevision: draftRevision
+            )
+        case .failure(.network):
+            signInFailureDialog = .network
         case .failure(let reason):
             applySignInFailure(reason)
         case .failureAfterAuthenticationMutation(let reason, let signedOut):
@@ -216,6 +242,16 @@ extension SessionViewModel {
         emailErrorKey = nil
         passwordErrorKey = nil
         isAuthenticating = false
+        invalidateSignInDraft()
+    }
+
+    func invalidateSignInDraft() {
+        signInDraftRevision &+= 1
+        dismissSignInFailureDialog()
+    }
+
+    func dismissSignInFailureDialog() {
+        signInFailureDialog = nil
     }
 
     func resetSignUpDraft() {

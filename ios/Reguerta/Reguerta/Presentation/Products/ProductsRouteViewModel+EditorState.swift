@@ -47,6 +47,26 @@ extension ProductsRouteViewModel {
         set { updateDraft { $0.commonPurchaseType = newValue } }
     }
 
+    var containerOptions: [ProductContainerOption] {
+        ProductContainerOption.allCases.filter { $0 != .ecoBasket || canManageEcoBasket }
+    }
+
+    var selectedContainerOption: ProductContainerOption? {
+        guard let option = ProductContainerOption.matching(name: draft.packContainerName),
+              containerOptions.contains(option) else { return nil }
+        return option
+    }
+
+    var selectedMeasureOption: ProductMeasureOption? {
+        ProductMeasureOption.matching(name: draft.unitName)
+    }
+
+    var canSubmitEditor: Bool {
+        guard !isSaving, !isUploadingImage, let container = selectedContainerOption else { return false }
+        if container == .ecoBasket, editorEcocestaPrice.cents == nil { return false }
+        return container == .bulk || selectedMeasureOption != nil
+    }
+
     func setUnlimitedStock(_ isUnlimited: Bool) {
         updateDraft { draft in
             draft.stockMode = isUnlimited ? .infinite : .finite
@@ -63,6 +83,9 @@ extension ProductsRouteViewModel {
     }
 
     func selectContainer(_ option: ProductContainerOption?) {
+        if selectedContainerOption != option {
+            invalidateEditorEcocestaPrice()
+        }
         updateDraft { draft in
             let wasBulk = ProductContainerOption.matching(name: draft.packContainerName) == .bulk
             draft.packContainerName = option?.singular ?? ""

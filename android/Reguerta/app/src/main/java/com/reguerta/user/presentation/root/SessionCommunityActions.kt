@@ -28,6 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 internal class SessionCommunityActions(
@@ -60,9 +61,10 @@ internal class SessionCommunityActions(
     private var newsRetryJob: Job? = null
     private var nextNotificationsRefreshToken = 0L
     private var activeNotificationsRefresh: ActiveCommunityOperation? = null
-    private var notificationsRetryJob: Job? = null
+    private var notificationsRetry: NotificationsRetry? = null
     private var nextNotificationDetailToken = 0L
     private var activeNotificationDetail: ActiveCommunityOperation? = null
+    private var notificationsInboxVisit: NotificationsInboxVisit? = null
     private var nextNewsMutationToken = 0L
     private var activeNewsMutation: ActiveNewsMutation? = null
     private var nextNotificationMutationToken = 0L
@@ -70,53 +72,64 @@ internal class SessionCommunityActions(
     private var nextNewsUploadToken = 0L
     private var activeNewsUpload: ActiveNewsUpload? = null
 
-    fun refreshSharedProfiles() {
+    private var latestSharedProfilesReadToken = 0L
+
+    fun refreshSharedProfiles(onLoaded: () -> Unit = {}, onFailure: () -> Boolean = { false }): Job? {
         val initialState = uiState.value
-        val mode = initialState.mode as? SessionMode.Authorized ?: return
+        val mode = initialState.mode as? SessionMode.Authorized ?: return null
         val context = ProfileSessionContext.from(initialState, mode)
         val editorRevision = initialState.sharedProfileEditorRevision
         val profilesRevision = initialState.sharedProfilesRevision
-        scope.launch {
+        return scope.launch {
             if (!updateProfileStateIfCurrent(context) { it.copy(isLoadingSharedProfiles = true) }) return@launch
-            try {
-                val profiles = sharedProfileRepository.getAllSharedProfiles()
-                currentCoroutineContext().ensureActive()
-                updateProfileStateIfCurrent(context) { state ->
-                    val canApplyProfiles = state.sharedProfilesRevision == profilesRevision
-                    val canApplyDraft = canApplyProfiles &&
-                        state.sharedProfileEditorRevision == editorRevision
-                    val ownProfile = profiles.firstOrNull { it.userId == mode.member.id }
-                    state.copy(
-                        sharedProfiles = if (canApplyProfiles) {
-                            profiles.filter(SharedProfile::hasVisibleContent)
-                        } else {
-                            state.sharedProfiles
-                        },
-                        sharedProfileDraft = if (canApplyDraft) {
-                            ownProfile?.toDraft() ?: SharedProfileDraft()
-                        } else {
-                            state.sharedProfileDraft
-                        },
-                        sharedProfileEditorRevision = if (canApplyDraft) {
-                            state.sharedProfileEditorRevision + 1
-                        } else {
-                            state.sharedProfileEditorRevision
-                        },
-                        isLoadingSharedProfiles = false,
-                    )
-                }
+            val readToken = ++latestSharedProfilesReadToken
+            val profiles = try {
+                sharedProfileRepository.getAllSharedProfiles()
+                    .also { currentCoroutineContext().ensureActive() }
             } catch (cancellation: CancellationException) {
-                updateProfileStateIfCurrent(context) { it.copy(isLoadingSharedProfiles = false) }
+                if (readToken == latestSharedProfilesReadToken) {
+                    updateProfileStateIfCurrent(context) { it.copy(isLoadingSharedProfiles = false) }
+                }
                 throw cancellation
             } catch (_: Exception) {
-                if (updateProfileStateIfCurrent(context) { it.copy(isLoadingSharedProfiles = false) }) {
+                if (readToken != latestSharedProfilesReadToken) return@launch
+                val applied = updateProfileStateIfCurrent(context) { it.copy(isLoadingSharedProfiles = false) }
+                currentCoroutineContext().ensureActive()
+                if (applied && !onFailure()) {
                     emitMessage(R.string.feedback_unable_load_data)
                 }
+                return@launch
             }
+            if (readToken != latestSharedProfilesReadToken) return@launch
+            val applied = updateProfileStateIfCurrent(context) { state ->
+                val canApplyProfiles = state.sharedProfilesRevision == profilesRevision
+                val canApplyDraft = canApplyProfiles &&
+                    state.sharedProfileEditorRevision == editorRevision
+                val ownProfile = profiles.firstOrNull { it.userId == mode.member.id }
+                state.copy(
+                    sharedProfiles = if (canApplyProfiles) {
+                        profiles.filter(SharedProfile::hasVisibleContent)
+                    } else {
+                        state.sharedProfiles
+                    },
+                    sharedProfileDraft = if (canApplyDraft) {
+                        ownProfile?.toDraft() ?: SharedProfileDraft()
+                    } else {
+                        state.sharedProfileDraft
+                    },
+                    sharedProfileEditorRevision = if (canApplyDraft) {
+                        state.sharedProfileEditorRevision + 1
+                    } else {
+                        state.sharedProfileEditorRevision
+                    },
+                    isLoadingSharedProfiles = false,
+                )
+            }
+            if (applied) onLoaded()
         }
     }
 
-    fun saveSharedProfile(onSuccess: () -> Unit = {}) {
+    fun saveSharedProfile(onFailure: () -> Boolean = { false }, onSuccess: () -> Unit = {}) {
         val initialState = uiState.value
         val mode = initialState.mode as? SessionMode.Authorized ?: return
         val context = ProfileSessionContext.from(initialState, mode)
@@ -148,10 +161,11 @@ internal class SessionCommunityActions(
                 finishProfileMutation(context, token)
                 throw cancellation
             } catch (_: Exception) {
-                if (isCurrentProfileEditor(context, editorRevision)) {
+                finishProfileMutation(context, token)
+                currentCoroutineContext().ensureActive()
+                if (isCurrentProfileEditor(context, editorRevision) && !onFailure()) {
                     emitMessage(R.string.feedback_unable_save_changes)
                 }
-                finishProfileMutation(context, token)
                 return@launch
             }
             if (!isCurrentProfileMutation(context, token)) return@launch
@@ -177,9 +191,15 @@ internal class SessionCommunityActions(
         }
     }
 
-    fun deleteSharedProfile(onSuccess: () -> Unit = {}) {
+    fun deleteSharedProfile(
+        expectedMemberId: String? = null,
+        expectedSessionEpoch: Long? = null,
+        onResult: (SharedProfileDeletionResult) -> Boolean = { false },
+    ) {
         val initialState = uiState.value
         val mode = initialState.mode as? SessionMode.Authorized ?: return
+        if (expectedMemberId != null && mode.member.id != expectedMemberId) return
+        if (expectedSessionEpoch != null && initialState.sessionEpoch != expectedSessionEpoch) return
         val context = ProfileSessionContext.from(initialState, mode)
         if (initialState.isUploadingSharedProfileImage ||
             initialState.isSavingSharedProfile ||
@@ -195,21 +215,21 @@ internal class SessionCommunityActions(
                 finishProfileMutation(context, token)
                 throw cancellation
             } catch (_: Exception) {
-                if (isCurrentProfileMutation(context, token)) {
-                    emitMessage(R.string.feedback_shared_profile_delete_failed)
-                }
+                false
+            }
+            if (!isCurrentProfileMutation(context, token)) {
                 finishProfileMutation(context, token)
                 return@launch
             }
-            if (!deleted || !isCurrentProfileMutation(context, token)) {
-                if (!deleted && isCurrentProfileMutation(context, token)) {
+            if (!deleted) {
+                finishProfileMutation(context, token)
+                if (isCurrentProfileSession(context) && !onResult(SharedProfileDeletionResult.FAILED)) {
                     emitMessage(R.string.feedback_shared_profile_delete_failed)
                 }
-                finishProfileMutation(context, token)
                 return@launch
             }
             val editorIsCurrent = isCurrentProfileEditor(context, editorRevision)
-            updateProfileStateIfCurrent(context) { state ->
+            val didApply = updateProfileStateIfCurrent(context) { state ->
                 state.copy(
                     sharedProfiles = state.sharedProfiles.filterNot { it.userId == mode.member.id },
                     sharedProfileDraft = if (editorIsCurrent) SharedProfileDraft() else state.sharedProfileDraft,
@@ -221,22 +241,32 @@ internal class SessionCommunityActions(
                     sharedProfilesRevision = state.sharedProfilesRevision + 1,
                 )
             }
-            emitMessage(R.string.feedback_shared_profile_deleted)
             finishProfileMutation(context, token)
-            onSuccess()
+            if (didApply && isCurrentProfileSession(context) && !onResult(SharedProfileDeletionResult.DELETED)) {
+                emitMessage(R.string.feedback_shared_profile_deleted)
+            }
         }
     }
 
     fun refreshNews() = startNewsRefreshCycle(shouldEmitFailureFeedback = { true })
 
-    private fun startNewsRefreshCycle(shouldEmitFailureFeedback: (SessionUiState) -> Boolean) {
+    fun refreshNewsForList(onTerminalFailure: (Long) -> Unit) = startNewsRefreshCycle(
+        onTerminalFailure = onTerminalFailure,
+        shouldEmitFailureFeedback = { true },
+    )
+
+    private fun startNewsRefreshCycle(
+        onTerminalFailure: ((Long) -> Unit)? = null,
+        shouldEmitFailureFeedback: (SessionUiState) -> Boolean,
+    ) {
         newsRetryJob?.cancel()
         newsRetryJob = null
-        refreshNewsAttempt(shouldEmitFailureFeedback, retryOnFailure = true)
+        refreshNewsAttempt(shouldEmitFailureFeedback, onTerminalFailure, retryOnFailure = true)
     }
 
     private fun refreshNewsAttempt(
         shouldEmitFailureFeedback: (SessionUiState) -> Boolean,
+        onTerminalFailure: ((Long) -> Unit)?,
         retryOnFailure: Boolean,
     ) {
         val initialState = uiState.value
@@ -266,28 +296,68 @@ internal class SessionCommunityActions(
                 throw cancellation
             } catch (_: Exception) {
                 if (!finishNewsRefresh(context, token)) return@launch
-                if (retryOnFailure && scheduleNewsRetry(context, shouldEmitFailureFeedback)) return@launch
+                currentCoroutineContext().ensureActive()
+                if (retryOnFailure && scheduleNewsRetry(context, shouldEmitFailureFeedback, onTerminalFailure)) return@launch
                 if (shouldEmitFailureFeedback(uiState.value)) {
-                    emitMessage(R.string.feedback_unable_load_data)
+                    if (onTerminalFailure == null) emitMessage(R.string.feedback_unable_load_data)
+                    else onTerminalFailure(token)
                 }
             }
         }
     }
 
     fun refreshNotifications() {
-        startNotificationsRefreshCycle(
-            prepareRoute = false,
-            openingEventId = null,
-            shouldEmitFailureFeedback = { true },
-        )
+        if (shouldDeferBackgroundNotificationsRefresh()) return
+        startNotificationsRefreshCycle()
     }
 
     fun prepareNotificationsRoute(openingEventId: String? = null) {
-        startNotificationsRefreshCycle(
-            prepareRoute = true,
-            openingEventId = openingEventId,
-            shouldEmitFailureFeedback = { true },
-        )
+        val state = uiState.value
+        val mode = state.mode as? SessionMode.Authorized ?: return
+        if (openingEventId == null && currentNotificationsInboxVisit() != null &&
+            state.notificationInboxLoadState != NotificationInboxLoadState.IDLE
+        ) return
+        val visit = NotificationsInboxVisit(CommunitySessionContext.from(state, mode), openingEventId)
+        notificationsInboxVisit = visit
+        startNotificationsRefreshCycle(visit = visit)
+    }
+
+    fun retryNotificationsRoute() {
+        val visit = currentNotificationsInboxVisit() ?: return
+        if (uiState.value.notificationInboxLoadState != NotificationInboxLoadState.FAILED) return
+        startNotificationsRefreshCycle(visit = visit, retryOnFailure = false)
+    }
+
+    fun toggleNotificationDetail(eventId: String) {
+        val state = uiState.value
+        if (
+            state.loadingNotificationDetailEventId != eventId &&
+            state.notificationShiftDetail?.eventId != eventId
+        ) {
+            openNotificationDetail(eventId)
+            return
+        }
+        val mode = state.mode as? SessionMode.Authorized ?: return
+        val context = CommunitySessionContext.from(state, mode)
+        if (!isCurrentCommunitySession(context)) return
+        activeNotificationDetail = null
+        updateCommunityStateIfCurrent(context) {
+            it.copy(
+                notificationShiftDetail = null,
+                loadingNotificationDetailEventId = null,
+                notificationDetailFailureToken = null,
+            )
+        }
+    }
+
+    fun dismissNotificationDetailFailure(token: Long) {
+        uiState.update { state ->
+            if (state.notificationDetailFailureToken == token) {
+                state.copy(notificationDetailFailureToken = null)
+            } else {
+                state
+            }
+        }
     }
 
     fun openNotificationDetail(eventId: String) {
@@ -309,6 +379,7 @@ internal class SessionCommunityActions(
                 it.copy(
                     notificationShiftDetail = null,
                     loadingNotificationDetailEventId = event.id,
+                    notificationDetailFailureToken = null,
                 )
             }
         ) {
@@ -316,17 +387,16 @@ internal class SessionCommunityActions(
             return
         }
         scope.launch {
+            if (activeNotificationDetail != operation || !isCurrentCommunitySession(context)) return@launch
             try {
                 val detail = shiftNotificationDetailRepository.getCurrentDetail(
                     eventId = event.id,
                     memberId = mode.member.id,
                 )
                 currentCoroutineContext().ensureActive()
-                if (
-                    activeNotificationDetail != operation ||
-                    detail.eventId != event.id ||
-                    mode.member.id !in detail.shift.assignedUserIds
-                ) {
+                if (activeNotificationDetail != operation) return@launch
+                if (detail.eventId != event.id || mode.member.id !in detail.shift.assignedUserIds) {
+                    finishNotificationDetail(operation)
                     return@launch
                 }
                 activeNotificationDetail = null
@@ -354,31 +424,23 @@ internal class SessionCommunityActions(
                 finishNotificationDetail(operation)
                 throw cancellation
             } catch (_: Exception) {
-                if (finishNotificationDetail(operation)) {
-                    emitMessage(R.string.feedback_unable_load_data)
-                }
+                finishNotificationDetail(operation, failedEventId = event.id)
             }
         }
     }
 
     private fun startNotificationsRefreshCycle(
-        prepareRoute: Boolean,
-        openingEventId: String?,
-        shouldEmitFailureFeedback: (SessionUiState) -> Boolean,
+        visit: NotificationsInboxVisit? = null,
+        shouldEmitFailureFeedback: (SessionUiState) -> Boolean = { true },
+        retryOnFailure: Boolean = true,
     ) {
-        notificationsRetryJob?.cancel()
-        notificationsRetryJob = null
-        refreshNotificationsAttempt(
-            prepareRoute = prepareRoute,
-            openingEventId = openingEventId,
-            shouldEmitFailureFeedback = shouldEmitFailureFeedback,
-            retryOnFailure = true,
-        )
+        notificationsRetry?.job?.cancel()
+        notificationsRetry = null
+        refreshNotificationsAttempt(visit, shouldEmitFailureFeedback, retryOnFailure)
     }
 
     private fun refreshNotificationsAttempt(
-        prepareRoute: Boolean,
-        openingEventId: String?,
+        visit: NotificationsInboxVisit?,
         shouldEmitFailureFeedback: (SessionUiState) -> Boolean,
         retryOnFailure: Boolean,
     ) {
@@ -386,7 +448,8 @@ internal class SessionCommunityActions(
         val mode = initialState.mode as? SessionMode.Authorized ?: return
         val context = CommunitySessionContext.from(initialState, mode)
         val readRevision = initialState.notificationReadRevision
-        val token = beginNotificationsRefresh(context, prepareRoute) ?: return
+        if (visit != null && !isCurrentNotificationsInboxVisit(visit, initialState)) return
+        val token = beginNotificationsRefresh(context, visit) ?: return
         scope.launch {
             if (!isCurrentCommunitySession(context)) return@launch
             try {
@@ -396,13 +459,16 @@ internal class SessionCommunityActions(
                 val readNotificationIds = notificationRepository.getReadNotificationIds(mode.member.id)
                 currentCoroutineContext().ensureActive()
                 if (!isCurrentCommunitySession(context)) return@launch
-                val isPermissionActive = if (prepareRoute) {
+                val shouldCheckPermission = visit?.needsPermissionCheck == true && isCurrentNotificationsInboxVisit(visit)
+                val isPermissionActive = if (shouldCheckPermission) {
                     pushNotificationPermissionProvider.isPushNotificationPermissionActive()
                 } else {
                     null
                 }
                 currentCoroutineContext().ensureActive()
                 val didComplete = completeNotificationsRefresh(context, token) { state ->
+                    val hasCurrentInbox = currentNotificationsInboxVisit(state) != null
+                    val inboxPermission = isPermissionActive.takeIf { isCurrentNotificationsInboxVisit(visit, state) }
                     val visibleNotifications = allNotifications.filter { event ->
                         event.isVisibleTo(mode.member)
                     }
@@ -429,30 +495,49 @@ internal class SessionCommunityActions(
                         pendingNotificationAcknowledgements = pendingNotifications,
                         pendingReadNotificationIds = pendingReadIds,
                         isLoadingNotifications = false,
-                        isPushNotificationPermissionActive = isPermissionActive
-                            ?: state.isPushNotificationPermissionActive,
-                        showPushNotificationPermissionDialog = isPermissionActive?.not()
-                            ?: state.showPushNotificationPermissionDialog,
+                        notificationInboxLoadState = if (hasCurrentInbox) {
+                            NotificationInboxLoadState.LOADED
+                        } else {
+                            state.notificationInboxLoadState
+                        },
+                        isPushNotificationPermissionActive = inboxPermission ?: state.isPushNotificationPermissionActive,
+                        showPushNotificationPermissionDialog = inboxPermission?.not() ?: state.showPushNotificationPermissionDialog,
                     )
                 }
-                if (didComplete && openingEventId != null) {
-                    openNotificationDetail(openingEventId)
+                if (didComplete && visit != null && isCurrentNotificationsInboxVisit(visit)) {
+                    val openingEventId = visit.openingEventId
+                    visit.openingEventId = null
+                    visit.needsPermissionCheck = false
+                    openingEventId?.let(::openNotificationDetail)
                 }
             } catch (cancellation: CancellationException) {
-                finishNotificationsRefresh(context, token)
+                finishCancelledNotificationsRefresh(context, token, visit)
                 throw cancellation
             } catch (_: Exception) {
-                if (!finishNotificationsRefresh(context, token)) return@launch
-                if (
-                    retryOnFailure &&
-                    scheduleNotificationsRetry(
-                        context = context,
-                        prepareRoute = prepareRoute,
-                        openingEventId = openingEventId,
-                        shouldEmitFailureFeedback = shouldEmitFailureFeedback,
+                if (!currentCoroutineContext().isActive) {
+                    finishCancelledNotificationsRefresh(context, token, visit)
+                    return@launch
+                }
+                val retryDelayMillis = automaticLoadRetryDelayMillis?.takeIf {
+                    retryOnFailure && (visit == null || isCurrentNotificationsInboxVisit(visit))
+                }
+                val didFinish = completeNotificationsRefresh(context, token) { state ->
+                    val isCurrentInbox = isCurrentNotificationsInboxVisit(visit, state)
+                    state.copy(
+                        isLoadingNotifications = isCurrentInbox && retryDelayMillis != null,
+                        notificationInboxLoadState = if (isCurrentInbox && retryDelayMillis == null) {
+                            NotificationInboxLoadState.FAILED
+                        } else {
+                            state.notificationInboxLoadState
+                        },
                     )
-                ) return@launch
-                if (shouldEmitFailureFeedback(uiState.value)) {
+                }
+                if (!didFinish) return@launch
+                if (retryDelayMillis != null) {
+                    scheduleNotificationsRetry(context, visit, shouldEmitFailureFeedback, retryDelayMillis)
+                } else if (visit == null && currentNotificationsInboxVisit() == null &&
+                    shouldEmitFailureFeedback(uiState.value)
+                ) {
                     emitMessage(R.string.feedback_unable_load_data)
                 }
             }
@@ -462,10 +547,20 @@ internal class SessionCommunityActions(
     fun markVisibleNotificationsReadOnExit() {
         val initialState = uiState.value
         activeNotificationDetail = null
+        val visit = currentNotificationsInboxVisit()
+        val cancelsRetry = visit != null && notificationsRetry?.visit === visit
+        notificationsInboxVisit = null
+        if (cancelsRetry) {
+            notificationsRetry?.job?.cancel()
+            notificationsRetry = null
+        }
         uiState.update {
             it.copy(
+                notificationInboxLoadState = NotificationInboxLoadState.IDLE,
+                isLoadingNotifications = it.isLoadingNotifications && !cancelsRetry,
                 notificationShiftDetail = null,
                 loadingNotificationDetailEventId = null,
+                notificationDetailFailureToken = null,
             )
         }
         val mode = initialState.mode as? SessionMode.Authorized ?: return
@@ -513,7 +608,10 @@ internal class SessionCommunityActions(
         emitEvent(SessionUiEvent.OpenPushNotificationSettings)
     }
 
-    fun saveNews(onSuccess: (NewsSaveResult) -> Unit = {}) {
+    fun saveNews(
+        onFailure: ((EditorConfirmationIdentity) -> Unit)? = null,
+        onSuccess: (NewsSaveResult) -> Unit = {},
+    ) {
         val initialState = uiState.value
         val mode = initialState.mode as? SessionMode.Authorized ?: return
         val context = CommunitySessionContext.from(initialState, mode)
@@ -530,11 +628,12 @@ internal class SessionCommunityActions(
         }
 
         val draft = initialState.newsDraft
-        if (draft.title.trim().isBlank() || draft.body.trim().isBlank()) {
+        if (!draft.hasRequiredFields) {
             emitMessage(R.string.feedback_news_title_body_required)
             return
         }
         val existing = initialState.newsFeed.firstOrNull { it.id == initialState.editingNewsId }
+        val activeAtSubmit = existing?.active ?: draft.active
         val editorOwnership = NewsEditorOwnership(
             editingNewsId = initialState.editingNewsId,
             editorGeneration = initialState.newsEditorRevision,
@@ -555,11 +654,12 @@ internal class SessionCommunityActions(
                         id = initialState.editingNewsId.orEmpty(),
                         title = draft.title.trim(),
                         body = draft.body.trim(),
-                        active = draft.active,
+                        active = activeAtSubmit,
                         publishedBy = existing?.publishedBy ?: mode.member.displayName,
                         publishedAtMillis = existing?.publishedAtMillis ?: nowMillis,
                         urlImage = draft.urlImage.trim().ifBlank { null },
                     ),
+                    preserveVisibility = initialState.editingNewsId != null,
                 ).also { currentCoroutineContext().ensureActive() }
             } catch (cancellation: CancellationException) {
                 finishNewsMutation(operation)
@@ -568,7 +668,12 @@ internal class SessionCommunityActions(
                 val shouldEmitFeedback = isCurrentNewsMutationEditor(operation)
                 finishNewsMutation(operation)
                 if (shouldEmitFeedback) {
-                    emitMessage(R.string.feedback_unable_save_changes)
+                    currentCoroutineContext().ensureActive()
+                    if (onFailure == null) {
+                        emitMessage(R.string.feedback_unable_save_changes)
+                    } else {
+                        onFailure(editorOwnership.toConfirmationIdentity())
+                    }
                 }
                 return@launch
             }
@@ -579,9 +684,14 @@ internal class SessionCommunityActions(
             var postAcknowledgementOwnership: NewsEditorOwnership? = null
             val applied = completeNewsMutation(operation) { state ->
                 editorWasCurrent = editorOwnership.matches(state)
+                val latestActive = state.newsFeed
+                    .firstOrNull { it.id == initialState.editingNewsId }
+                    ?.active
+                    ?.takeIf { it != activeAtSubmit }
+                val acknowledged = if (latestActive == null) saved else saved.copy(active = latestActive)
                 val allNews = buildList {
                     addAll(state.newsFeed.filterNot { article -> article.id == saved.id })
-                    add(saved)
+                    add(acknowledged)
                 }.sortedByDescending(NewsArticle::publishedAtMillis)
                 state.copy(
                     latestNews = allNews.filter(NewsArticle::active).take(3),
@@ -595,7 +705,7 @@ internal class SessionCommunityActions(
                             title = saved.title,
                             body = saved.body,
                             urlImage = saved.urlImage.orEmpty(),
-                            active = saved.active,
+                            active = acknowledged.active,
                         )
                     } else {
                         state.newsDraft
@@ -640,8 +750,77 @@ internal class SessionCommunityActions(
         }
     }
 
-    fun uploadNewsImageFromUri(sourceUri: Uri) {
-        uploadNewsImage { initialState, mode ->
+    fun setNewsActive(request: NewsVisibilityRequest, onVisibilityOutcome: (NewsVisibilityOutcome) -> Unit) {
+        val initialState = uiState.value
+        val mode = initialState.mode as? SessionMode.Authorized ?: return
+        val context = CommunitySessionContext.from(initialState, mode)
+        if (!mode.member.canPublishNews ||
+            !request.matchesOrigin(initialState) ||
+            !request.matchesSavedArticle(initialState)
+        ) return
+        val operation = beginNewsMutation(
+            context = context,
+            kind = NewsMutationKind.SAVE,
+            editorOwnership = NewsEditorOwnership(
+                initialState.editingNewsId, request.editorRevision, initialState.newsDraftRevision,
+            ),
+        ) ?: return
+
+        scope.launch {
+            val currentState = uiState.value
+            if (!isCurrentNewsMutation(operation) ||
+                !request.matchesOrigin(currentState) ||
+                !request.matchesSavedArticle(currentState)
+            ) {
+                finishNewsMutation(operation)
+                return@launch
+            }
+
+            val active = !request.expectedActive
+            try {
+                newsRepository.setNewsActive(request.newsId, active)
+                currentCoroutineContext().ensureActive()
+            } catch (cancellation: CancellationException) {
+                finishNewsMutation(operation)
+                throw cancellation
+            } catch (_: Exception) {
+                val shouldEmitFeedback = isCurrentNewsMutation(operation) && request.matchesOrigin(uiState.value)
+                finishNewsMutation(operation)
+                if (shouldEmitFeedback) {
+                    onVisibilityOutcome(
+                        if (active) NewsVisibilityOutcome.RESTORE_FAILED else NewsVisibilityOutcome.ARCHIVE_FAILED,
+                    )
+                }
+                return@launch
+            }
+
+            if (!isCurrentNewsMutation(operation) || !invalidateNewsRefresh(context)) return@launch
+            val applied = completeNewsMutation(operation) { state ->
+                val allNews = state.newsFeed.map { article ->
+                    if (article.id == request.newsId) article.copy(active = active) else article
+                }
+                val updateDraft = request.fromEditor && request.matchesOrigin(state) && state.newsDraft.active != active
+                state.copy(
+                    latestNews = allNews.filter(NewsArticle::active).take(3),
+                    newsFeed = allNews,
+                    newsDraft = if (updateDraft) state.newsDraft.copy(active = active) else state.newsDraft,
+                    newsDraftRevision = if (updateDraft) state.newsDraftRevision + 1 else state.newsDraftRevision,
+                )
+            }
+            if (!applied) return@launch
+            if (request.matchesOrigin(uiState.value)) {
+                onVisibilityOutcome(
+                    if (active) NewsVisibilityOutcome.RESTORED else NewsVisibilityOutcome.ARCHIVED,
+                )
+            }
+            startNewsRefreshCycle { state ->
+                request.matchesOrigin(state) && isCurrentCommunitySession(context, state)
+            }
+        }
+    }
+
+    fun uploadNewsImageFromUri(sourceUri: Uri, editorRevision: Long, onFailure: () -> Unit) {
+        uploadNewsImage(editorRevision, onFailure) { initialState, mode ->
             imagePipelineManager.processAndUpload(
                 sourceUri = sourceUri,
                 ownerId = mode.member.id,
@@ -653,9 +832,12 @@ internal class SessionCommunityActions(
     }
 
     internal fun uploadNewsImage(
+        editorRevision: Long = uiState.value.newsEditorRevision,
+        onFailure: () -> Unit = {},
         processAndUpload: suspend (SessionUiState, SessionMode.Authorized) -> ImageUploadResult?,
     ) {
         val initialState = uiState.value
+        if (initialState.newsEditorRevision != editorRevision) return
         val mode = initialState.mode as? SessionMode.Authorized ?: return
         val context = CommunitySessionContext.from(initialState, mode)
         val imageOwnership = NewsImageOwnership(
@@ -674,19 +856,22 @@ internal class SessionCommunityActions(
             imageOwnership = imageOwnership,
         ) ?: return
         scope.launch {
+            var failed = false
             try {
-                if (!isCurrentNewsUpload(operation)) {
-                    return@launch
+                if (!isCurrentNewsUpload(operation)) return@launch
+                val uploaded = try {
+                    processAndUpload(initialState, mode)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    null
                 }
-                val uploaded = processAndUpload(initialState, mode)
-                    .also { currentCoroutineContext().ensureActive() }
+                currentCoroutineContext().ensureActive()
                 if (uploaded == null) {
-                    if (isCurrentNewsUpload(operation)) {
-                        emitMessage(R.string.feedback_news_image_upload_failed)
-                    }
+                    failed = true
                     return@launch
                 }
-                val applied = updateNewsImageIfCurrent(
+                updateNewsImageIfCurrent(
                     context = context,
                     imageOwnership = imageOwnership,
                 ) { state ->
@@ -697,16 +882,9 @@ internal class SessionCommunityActions(
                         isUploadingNewsImage = false,
                     )
                 }
-                if (!applied) return@launch
-                emitMessage(R.string.feedback_news_image_uploaded)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                if (isCurrentNewsUpload(operation)) {
-                    emitMessage(R.string.feedback_news_image_upload_failed)
-                }
             } finally {
-                finishNewsUpload(operation)
+                val finished = finishNewsUpload(operation)
+                if (failed && finished && currentCoroutineContext().isActive) onFailure()
             }
         }
     }
@@ -722,7 +900,7 @@ internal class SessionCommunityActions(
         }
     }
 
-    fun uploadSharedProfileImageFromUri(sourceUri: Uri) {
+    fun uploadSharedProfileImageFromUri(sourceUri: Uri, onFailure: () -> Boolean) {
         val initialState = uiState.value
         val mode = initialState.mode as? SessionMode.Authorized ?: return
         val context = ProfileSessionContext.from(initialState, mode)
@@ -745,17 +923,16 @@ internal class SessionCommunityActions(
                 finishProfileUpload(context, token)
                 throw cancellation
             } catch (_: Exception) {
-                if (isCurrentProfileEditor(context, editorRevision)) {
-                    emitMessage(R.string.feedback_shared_profile_image_upload_failed)
-                }
+                null
+            }
+            if (!isCurrentProfileUpload(context, token, editorRevision)) {
                 finishProfileUpload(context, token)
                 return@launch
             }
-            if (uploaded == null || !isCurrentProfileUpload(context, token, editorRevision)) {
-                if (uploaded == null && isCurrentProfileEditor(context, editorRevision)) {
-                    emitMessage(R.string.feedback_shared_profile_image_upload_failed)
-                }
+            if (uploaded == null) {
                 finishProfileUpload(context, token)
+                currentCoroutineContext().ensureActive()
+                if (!onFailure()) emitMessage(R.string.feedback_shared_profile_image_upload_failed)
                 return@launch
             }
             updateProfileStateIfCurrent(context) {
@@ -781,6 +958,7 @@ internal class SessionCommunityActions(
     fun deleteNews(
         newsId: String,
         requestRevision: Long,
+        onFailure: () -> Unit = {},
         onSuccess: () -> Unit = {},
     ) {
         val initialState = uiState.value
@@ -794,8 +972,12 @@ internal class SessionCommunityActions(
         val deletionOwnership = NewsDeletionOwnership(
             newsId = newsId,
             requestRevision = requestRevision,
+            editorRevision = initialState.newsDeletionEditorRevision,
         )
-        if (!deletionOwnership.matchesRequest(initialState)) return
+        if (!deletionOwnership.matchesRequest(initialState) ||
+            !deletionOwnership.matchesOrigin(initialState) ||
+            initialState.newsFeed.none { it.id == newsId }
+        ) return
         val operation = beginNewsMutation(
             context = context,
             kind = NewsMutationKind.DELETE,
@@ -804,33 +986,44 @@ internal class SessionCommunityActions(
 
         scope.launch {
             if (!isCurrentNewsMutation(operation)) return@launch
+            if (!isCurrentNewsDeletionRequest(operation) || uiState.value.newsFeed.none { it.id == newsId }) {
+                finishNewsMutation(operation)
+                return@launch
+            }
             val deleted = try {
-                newsRepository.deleteNews(newsId).also { currentCoroutineContext().ensureActive() }
+                newsRepository.deleteNews(newsId)
             } catch (cancellation: CancellationException) {
                 finishNewsMutation(operation)
                 throw cancellation
             } catch (_: Exception) {
-                val shouldEmitFeedback = isCurrentNewsDeletionRequest(operation)
+                false
+            }
+            val operationContext = currentCoroutineContext()
+            if (!operationContext.isActive) {
                 finishNewsMutation(operation)
-                if (shouldEmitFeedback) {
-                    emitMessage(R.string.feedback_news_delete_failed)
-                }
-                return@launch
+                operationContext.ensureActive()
             }
             if (!deleted) {
-                val shouldEmitFeedback = isCurrentNewsDeletionRequest(operation)
-                finishNewsMutation(operation)
-                if (shouldEmitFeedback) {
-                    emitMessage(R.string.feedback_news_delete_failed)
+                var requestWasCurrent = false
+                val applied = completeNewsMutation(operation) { state ->
+                    requestWasCurrent = deletionOwnership.matchesRequest(state) && deletionOwnership.matchesOrigin(state)
+                    if (requestWasCurrent) {
+                        state.copy(pendingNewsDeletionId = null, newsDeletionEditorRevision = null)
+                    } else {
+                        state
+                    }
                 }
+                if (applied && requestWasCurrent) onFailure()
                 return@launch
             }
             if (!isCurrentNewsMutation(operation)) return@launch
             if (!invalidateNewsRefresh(context)) return@launch
             var requestWasCurrent = false
+            var originWasCurrent = false
             val applied = completeNewsMutation(operation) { state ->
                 requestWasCurrent = deletionOwnership.matchesRequest(state)
-                val deletedArticleWasBeingEdited = state.editingNewsId == newsId
+                originWasCurrent = deletionOwnership.matchesOrigin(state)
+                val deletedArticleWasBeingEdited = deletionOwnership.editorRevision != null && originWasCurrent
                 val remainingNews = state.newsFeed.filterNot { article -> article.id == newsId }
                 state.copy(
                     latestNews = remainingNews.filter(NewsArticle::active).take(3),
@@ -862,21 +1055,24 @@ internal class SessionCommunityActions(
                     } else {
                         state.pendingNewsDeletionId
                     },
+                    newsDeletionEditorRevision = if (requestWasCurrent) null else state.newsDeletionEditorRevision,
                 )
             }
             if (!applied) return@launch
-            if (requestWasCurrent) {
-                emitMessage(R.string.feedback_news_deleted)
+            if (requestWasCurrent && originWasCurrent) {
                 onSuccess()
             }
             startNewsRefreshCycle { state ->
-                deletionOwnership.matchesGeneration(state) &&
+                originWasCurrent && deletionOwnership.matchesGeneration(state) &&
                     isCurrentCommunitySession(context, state)
             }
         }
     }
 
-    fun sendNotification(onSuccess: (NotificationSendResult) -> Unit = {}) {
+    fun sendNotification(
+        onFailure: ((EditorConfirmationIdentity) -> Unit)? = null,
+        onSuccess: (NotificationSendResult) -> Unit = {},
+    ) {
         val initialState = uiState.value
         val mode = initialState.mode as? SessionMode.Authorized ?: return
         val context = CommunitySessionContext.from(initialState, mode)
@@ -888,10 +1084,7 @@ internal class SessionCommunityActions(
 
         if (initialState.isSendingNotification) return
         val draft = initialState.notificationDraft
-        if (draft.title.trim().isBlank() || draft.body.trim().isBlank()) {
-            emitMessage(R.string.feedback_notification_title_body_required)
-            return
-        }
+        if (!draft.hasRequiredFields) return
         val editorOwnership = NotificationEditorOwnership(
             editorGeneration = initialState.notificationEditorRevision,
             draftRevision = initialState.notificationDraftRevision,
@@ -924,14 +1117,18 @@ internal class SessionCommunityActions(
                 throw cancellation
             } catch (_: Exception) {
                 val shouldEmitFeedback = isCurrentNotificationMutationEditor(operation)
-                finishNotificationMutation(operation)
-                if (shouldEmitFeedback) {
-                    emitMessage(R.string.feedback_unable_save_changes)
+                if (finishNotificationMutation(operation) && shouldEmitFeedback) {
+                    currentCoroutineContext().ensureActive()
+                    if (onFailure == null) {
+                        emitMessage(R.string.feedback_unable_save_changes)
+                    } else {
+                        onFailure(editorOwnership.toConfirmationIdentity())
+                    }
                 }
                 return@launch
             }
             if (!isCurrentNotificationMutation(operation)) return@launch
-            if (!invalidateNotificationsRefresh(context)) return@launch
+            if (!shouldDeferBackgroundNotificationsRefresh() && !invalidateNotificationsRefresh(context)) return@launch
             var editorWasCurrent = false
             var postAcknowledgementOwnership: NotificationEditorOwnership? = null
             val applied = completeNotificationMutation(operation) { state ->
@@ -988,20 +1185,21 @@ internal class SessionCommunityActions(
                     ),
                 )
             }
-            startNotificationsRefreshCycle(
-                prepareRoute = false,
-                openingEventId = null,
-                shouldEmitFailureFeedback = { state ->
-                    postAcknowledgementOwnership?.matches(state) == true &&
-                        isCurrentCommunitySession(context, state)
-                },
-            )
+            if (!shouldDeferBackgroundNotificationsRefresh()) {
+                startNotificationsRefreshCycle(
+                    shouldEmitFailureFeedback = { state ->
+                        postAcknowledgementOwnership?.matches(state) == true &&
+                            isCurrentCommunitySession(context, state)
+                    },
+                )
+            }
         }
     }
 
     private fun scheduleNewsRetry(
         context: CommunitySessionContext,
         shouldEmitFailureFeedback: (SessionUiState) -> Boolean,
+        onTerminalFailure: ((Long) -> Unit)?,
     ): Boolean {
         val retryDelayMillis = automaticLoadRetryDelayMillis ?: return false
         lateinit var retryJob: Job
@@ -1010,7 +1208,7 @@ internal class SessionCommunityActions(
             if (newsRetryJob !== retryJob) return@launch
             newsRetryJob = null
             if (!isCurrentCommunitySession(context)) return@launch
-            refreshNewsAttempt(shouldEmitFailureFeedback, retryOnFailure = false)
+            refreshNewsAttempt(shouldEmitFailureFeedback, onTerminalFailure, retryOnFailure = false)
         }
         newsRetryJob?.cancel()
         newsRetryJob = retryJob
@@ -1020,28 +1218,21 @@ internal class SessionCommunityActions(
 
     private fun scheduleNotificationsRetry(
         context: CommunitySessionContext,
-        prepareRoute: Boolean,
-        openingEventId: String?,
+        visit: NotificationsInboxVisit?,
         shouldEmitFailureFeedback: (SessionUiState) -> Boolean,
-    ): Boolean {
-        val retryDelayMillis = automaticLoadRetryDelayMillis ?: return false
+        retryDelayMillis: Long,
+    ) {
         lateinit var retryJob: Job
         retryJob = scope.launch(start = CoroutineStart.LAZY) {
             delay(retryDelayMillis)
-            if (notificationsRetryJob !== retryJob) return@launch
-            notificationsRetryJob = null
+            if (notificationsRetry?.job !== retryJob) return@launch
+            notificationsRetry = null
             if (!isCurrentCommunitySession(context)) return@launch
-            refreshNotificationsAttempt(
-                prepareRoute = prepareRoute,
-                openingEventId = openingEventId,
-                shouldEmitFailureFeedback = shouldEmitFailureFeedback,
-                retryOnFailure = false,
-            )
+            refreshNotificationsAttempt(visit, shouldEmitFailureFeedback, retryOnFailure = false)
         }
-        notificationsRetryJob?.cancel()
-        notificationsRetryJob = retryJob
+        notificationsRetry?.job?.cancel()
+        notificationsRetry = NotificationsRetry(visit, retryJob)
         retryJob.start()
-        return true
     }
 
     private fun beginNewsMutation(
@@ -1101,7 +1292,9 @@ internal class SessionCommunityActions(
 
     private fun isCurrentNewsDeletionRequest(operation: ActiveNewsMutation): Boolean =
         isCurrentNewsMutation(operation) &&
-            operation.deletionOwnership?.matchesRequest(uiState.value) == true
+            operation.deletionOwnership?.let {
+                it.matchesRequest(uiState.value) && it.matchesOrigin(uiState.value)
+            } == true
 
     private fun completeNewsMutation(
         operation: ActiveNewsMutation,
@@ -1185,7 +1378,10 @@ internal class SessionCommunityActions(
         nextNewsRefreshToken += 1
         val operation = ActiveCommunityOperation(context, nextNewsRefreshToken)
         activeNewsRefresh = operation
-        if (!updateCommunityStateIfCurrent(context) { it.copy(isLoadingNews = true) }) {
+        if (!updateCommunityStateIfCurrent(context) {
+                it.copy(isLoadingNews = true, newsReadRevision = operation.token)
+            }
+        ) {
             if (activeNewsRefresh == operation) activeNewsRefresh = null
             return null
         }
@@ -1210,24 +1406,46 @@ internal class SessionCommunityActions(
         return updateCommunityStateIfCurrent(context) { it.copy(isLoadingNews = false) }
     }
 
+    private fun currentNotificationsInboxVisit(state: SessionUiState = uiState.value): NotificationsInboxVisit? =
+        notificationsInboxVisit?.takeIf { isCurrentCommunitySession(it.context, state) }
+
+    private fun shouldDeferBackgroundNotificationsRefresh(): Boolean {
+        val state = uiState.value
+        val visit = currentNotificationsInboxVisit(state) ?: return false
+        // A background read must not replace a claimed load or consume a pending deep link.
+        return state.notificationInboxLoadState == NotificationInboxLoadState.LOADING || visit.openingEventId != null
+    }
+
+    private fun isCurrentNotificationsInboxVisit(
+        visit: NotificationsInboxVisit?,
+        state: SessionUiState = uiState.value,
+    ): Boolean = visit != null && notificationsInboxVisit === visit && isCurrentCommunitySession(visit.context, state)
+
     private fun beginNotificationsRefresh(
         context: CommunitySessionContext,
-        prepareRoute: Boolean,
+        visit: NotificationsInboxVisit?,
     ): Long? {
         if (!isCurrentCommunitySession(context)) return null
         nextNotificationsRefreshToken += 1
-        activeNotificationDetail = null
+        if (visit != null || currentNotificationsInboxVisit() == null) activeNotificationDetail = null
         val operation = ActiveCommunityOperation(context, nextNotificationsRefreshToken)
         activeNotificationsRefresh = operation
-        if (!updateCommunityStateIfCurrent(context) {
-                it.copy(
+        if (!updateCommunityStateIfCurrent(context) { state ->
+                val keepInboxDetail = visit == null && currentNotificationsInboxVisit(state) != null
+                state.copy(
                     isLoadingNotifications = true,
-                    notificationShiftDetail = null,
-                    loadingNotificationDetailEventId = null,
-                    showPushNotificationPermissionDialog = if (prepareRoute) {
+                    notificationInboxLoadState = if (isCurrentNotificationsInboxVisit(visit, state)) {
+                        NotificationInboxLoadState.LOADING
+                    } else {
+                        state.notificationInboxLoadState
+                    },
+                    notificationShiftDetail = state.notificationShiftDetail.takeIf { keepInboxDetail },
+                    loadingNotificationDetailEventId = state.loadingNotificationDetailEventId.takeIf { keepInboxDetail },
+                    notificationDetailFailureToken = state.notificationDetailFailureToken.takeIf { keepInboxDetail },
+                    showPushNotificationPermissionDialog = if (visit?.needsPermissionCheck == true) {
                         false
                     } else {
-                        it.showPushNotificationPermissionDialog
+                        state.showPushNotificationPermissionDialog
                     },
                 )
             }
@@ -1249,20 +1467,32 @@ internal class SessionCommunityActions(
         return updateCommunityStateIfCurrent(context, transform)
     }
 
-    private fun finishNotificationsRefresh(context: CommunitySessionContext, token: Long): Boolean {
-        val operation = ActiveCommunityOperation(context, token)
-        if (activeNotificationsRefresh != operation) return false
-        activeNotificationsRefresh = null
-        return updateCommunityStateIfCurrent(context) { it.copy(isLoadingNotifications = false) }
+    private fun finishCancelledNotificationsRefresh(
+        context: CommunitySessionContext,
+        token: Long,
+        visit: NotificationsInboxVisit?,
+    ) {
+        completeNotificationsRefresh(context, token) { state ->
+            state.copy(
+                isLoadingNotifications = false,
+                notificationInboxLoadState = if (isCurrentNotificationsInboxVisit(visit, state)) {
+                    NotificationInboxLoadState.IDLE
+                } else {
+                    state.notificationInboxLoadState
+                },
+            )
+        }
     }
 
-    private fun finishNotificationDetail(operation: ActiveCommunityOperation): Boolean {
-        if (activeNotificationDetail != operation) return false
+    private fun finishNotificationDetail(operation: ActiveCommunityOperation, failedEventId: String? = null) {
+        if (activeNotificationDetail != operation) return
         activeNotificationDetail = null
-        return updateCommunityStateIfCurrent(operation.context) {
-            it.copy(
+        updateCommunityStateIfCurrent(operation.context) { state ->
+            val showsFailure = failedEventId != null && state.loadingNotificationDetailEventId == failedEventId
+            state.copy(
                 notificationShiftDetail = null,
                 loadingNotificationDetailEventId = null,
+                notificationDetailFailureToken = operation.token.takeIf { showsFailure },
             )
         }
     }
@@ -1311,10 +1541,10 @@ internal class SessionCommunityActions(
         activeNewsUpload == operation &&
             isCurrentNewsImage(operation.context, operation.imageOwnership)
 
-    private fun finishNewsUpload(operation: ActiveNewsUpload) {
-        if (activeNewsUpload != operation) return
+    private fun finishNewsUpload(operation: ActiveNewsUpload): Boolean {
+        if (activeNewsUpload != operation) return false
         activeNewsUpload = null
-        updateNewsImageIfCurrent(operation.context, operation.imageOwnership) {
+        return updateNewsImageIfCurrent(operation.context, operation.imageOwnership) {
             it.copy(isUploadingNewsImage = false)
         }
     }
@@ -1560,6 +1790,14 @@ private data class ProfileSessionContext(
     }
 }
 
+private class NotificationsInboxVisit(
+    val context: CommunitySessionContext,
+    var openingEventId: String?,
+    var needsPermissionCheck: Boolean = true,
+)
+
+private data class NotificationsRetry(val visit: NotificationsInboxVisit?, val job: Job)
+
 private data class CommunitySessionContext(
     val epoch: Long,
     val environment: String?,
@@ -1654,6 +1892,7 @@ private data class NotificationEditorOwnership(
 private data class NewsDeletionOwnership(
     val newsId: String,
     val requestRevision: Long,
+    val editorRevision: Long?,
 ) {
     fun matchesRequest(state: SessionUiState): Boolean =
         state.pendingNewsDeletionId == newsId &&
@@ -1661,6 +1900,9 @@ private data class NewsDeletionOwnership(
 
     fun matchesGeneration(state: SessionUiState): Boolean =
         state.newsDeletionRequestRevision == requestRevision
+
+    fun matchesOrigin(state: SessionUiState): Boolean =
+        editorRevision == null || (state.editingNewsId == newsId && state.newsEditorRevision == editorRevision)
 }
 
 private data class ActiveProfileMutation(

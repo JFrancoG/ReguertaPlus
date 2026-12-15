@@ -53,8 +53,11 @@ struct PasswordRecoveryOperationOwnershipTests {
         #expect(feedbackCenter.messageKey == nil)
     }
 
-    @Test("Un fallo anterior no pisa una reentrada en recuperacion")
-    func staleFailureDoesNotOverwriteReentry() async throws {
+    @Test(
+        "Un fallo anterior no pisa una reentrada en recuperacion",
+        arguments: [AuthSignInFailureReason.invalidEmail, .network]
+    )
+    func staleFailureDoesNotOverwriteReentry(reason: AuthSignInFailureReason) async throws {
         let provider = ControlledPasswordRecoveryAuthProvider()
         defer { provider.cancelAll() }
         let feedbackCenter = GlobalFeedbackCenter()
@@ -73,16 +76,50 @@ struct PasswordRecoveryOperationOwnershipTests {
         try await provider.waitForPasswordResetRequestCount(2)
         let successorOperation = try #require(viewModel.passwordRecoveryOperationTask)
 
-        provider.completePasswordReset(at: 0, with: .failure(.invalidEmail))
+        provider.completePasswordReset(at: 0, with: .failure(reason))
         await staleOperation.value
 
         #expect(viewModel.recoverEmailInput == "second@example.com")
         #expect(viewModel.recoverEmailErrorKey == nil)
+        #expect(viewModel.showsPasswordRecoveryNetworkFailure == false)
         #expect(viewModel.isRecoveringPassword)
         #expect(feedbackCenter.messageKey == nil)
 
         provider.completePasswordReset(at: 1, with: .success)
         await successorOperation.value
+    }
+
+    @Test("El dialogo de red conserva el email y deja reintentar al cerrarlo")
+    func networkFailureRetainsEmailAndAllowsRetryAfterDismissal() async throws {
+        let provider = ControlledPasswordRecoveryAuthProvider()
+        defer { provider.cancelAll() }
+        let feedbackCenter = GlobalFeedbackCenter()
+        let session = SessionViewModel(feedbackCenter: feedbackCenter, authSessionProvider: provider)
+        let root = makeAuthFlowAccessRootViewModel(sessionViewModel: session)
+        root.shellState = AuthShellState(backStack: [.welcome, .login, .recoverPassword])
+        session.recoverEmailInput = "socia@example.test"
+
+        session.sendPasswordReset()
+        try await provider.waitForPasswordResetRequestCount(1)
+        let operation = try #require(session.passwordRecoveryOperationTask)
+        provider.completePasswordReset(at: 0, with: .failure(.network))
+        await operation.value
+
+        #expect(root.showsRecoverNetworkFailureDialog)
+        #expect(session.recoverEmailErrorKey == nil)
+        #expect(feedbackCenter.messageKey == nil)
+        #expect(session.canSubmitPasswordReset == false)
+        session.sendPasswordReset()
+        #expect(session.passwordRecoveryOperationTask == nil)
+
+        session.dismissPasswordRecoveryNetworkFailure()
+
+        #expect(root.showsRecoverNetworkFailureDialog == false)
+        #expect(root.shellState.currentRoute == .recoverPassword)
+        #expect(session.recoverEmailInput == "socia@example.test")
+        #expect(session.canSubmitPasswordReset)
+        #expect(provider.requestedPasswordResetEmails == ["socia@example.test"])
+        #expect(feedbackCenter.messageKey == nil)
     }
 
     @Test("El exito actual se publica una sola vez")
@@ -117,7 +154,7 @@ struct PasswordRecoveryOperationOwnershipTests {
             feedbackCenter: feedbackCenter,
             authSessionProvider: provider
         )
-        let rootViewModel = makePasswordRecoveryAccessRootViewModel(sessionViewModel: sessionViewModel)
+        let rootViewModel = makeAuthFlowAccessRootViewModel(sessionViewModel: sessionViewModel)
         rootViewModel.shellState = AuthShellState(backStack: [.welcome, .login, .recoverPassword])
         sessionViewModel.recoverEmailInput = "member@example.com"
 

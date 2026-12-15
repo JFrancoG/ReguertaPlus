@@ -215,10 +215,10 @@ extension ReguertaTests {
         #expect(reduced.canGoBack == false)
     }
 
-    @Test func inMemoryNewsRepositoryReturnsNewestFirst() async {
+    @Test func inMemoryNewsRepositoryReturnsNewestFirst() async throws {
         let repository = InMemoryNewsRepository()
 
-        _ = await repository.upsert(
+        _ = try await repository.upsert(
             article: NewsArticle(
                 id: "news_002",
                 title: "Nueva noticia",

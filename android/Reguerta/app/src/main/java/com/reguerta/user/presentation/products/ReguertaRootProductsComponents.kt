@@ -13,11 +13,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -28,11 +32,15 @@ import coil3.compose.AsyncImage
 import com.reguerta.user.R
 import com.reguerta.user.domain.products.Product
 import com.reguerta.user.domain.products.ProductStockMode
-import com.reguerta.user.ui.components.auth.ReguertaDeleteListActionButton
 import com.reguerta.user.ui.components.auth.ReguertaEditListActionButton
+import com.reguerta.user.ui.components.auth.ReguertaListActionIconButton
 import com.reguerta.user.ui.components.auth.ReguertaListItemCard
+import com.reguerta.user.ui.components.auth.archiveActionButtonColors
 import java.text.DecimalFormatSymbols
 import java.util.Locale
+
+private val ArchivedProductSurfaceLight = Color(0xFFE7E7E7)
+private val ArchivedProductSurfaceDark = Color(0xFF343434)
 
 private fun Double.toUiDecimal(): String =
     if (isFinite() && this % 1.0 == 0.0 && this >= Long.MIN_VALUE.toDouble() && this <= Long.MAX_VALUE.toDouble()) {
@@ -46,9 +54,20 @@ internal fun ProductListItem(
     product: Product,
     isHighlighted: Boolean,
     onEdit: () -> Unit,
-    onArchive: () -> Unit,
+    onArchive: (() -> Unit)?,
+    modifier: Modifier = Modifier,
 ) {
-    ReguertaListItemCard(isHighlighted = isHighlighted) {
+    val archivedContainerColor = if (product.archived) {
+        if (MaterialTheme.colorScheme.surface.luminance() > 0.5f) ArchivedProductSurfaceLight else ArchivedProductSurfaceDark
+    } else {
+        null
+    }
+    ReguertaListItemCard(
+        modifier = modifier,
+        isHighlighted = isHighlighted,
+        containerColor = archivedContainerColor,
+        outlineHighlightOnly = true,
+    ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -66,9 +85,13 @@ internal fun ProductListItem(
                         contentDescription = stringResource(R.string.products_edit_action),
                         onClick = onEdit,
                     )
-                    if (!product.archived) {
-                        ReguertaDeleteListActionButton(
+                    if (onArchive != null && !product.archived) {
+                        val archiveColors = archiveActionButtonColors()
+                        ReguertaListActionIconButton(
+                            icon = Icons.Default.Delete,
                             contentDescription = stringResource(R.string.products_archive_action),
+                            containerColor = archiveColors.containerColor,
+                            contentColor = archiveColors.contentColor,
                             onClick = onArchive,
                         )
                     }

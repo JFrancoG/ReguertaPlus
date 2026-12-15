@@ -1,7 +1,12 @@
 package com.reguerta.user
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -30,6 +35,7 @@ class NewsFeedRouteTest {
                     isAdmin = true,
                     onCreateNews = {},
                     onEditNews = {},
+                    onRequestNewsVisibilityChange = {},
                     onRequestDeleteNews = {},
                 )
             }
@@ -38,6 +44,7 @@ class NewsFeedRouteTest {
         composeRule.onNodeWithText("Published by Ana Admin").assertIsDisplayed()
         composeRule.onNodeWithText("Archived").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Edit news").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Restore article").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Delete news").assertIsDisplayed()
         composeRule.onNodeWithText("New news").assertIsDisplayed()
     }
@@ -52,14 +59,54 @@ class NewsFeedRouteTest {
                     isAdmin = false,
                     onCreateNews = {},
                     onEditNews = {},
+                    onRequestNewsVisibilityChange = {},
                     onRequestDeleteNews = {},
                 )
             }
         }
 
         composeRule.onAllNodesWithContentDescription("Edit news").assertCountEquals(0)
+        composeRule.onAllNodesWithContentDescription("Archive article").assertCountEquals(0)
         composeRule.onAllNodesWithContentDescription("Delete news").assertCountEquals(0)
         composeRule.onAllNodesWithText("New news").assertCountEquals(0)
+    }
+
+    @Test
+    fun refreshKeepsLoadedNewsVisibleWithoutEnablingItsActions() {
+        val article = newsArticle(active = false)
+        var articles by mutableStateOf(emptyList<NewsArticle>())
+        var isLoading by mutableStateOf(true)
+        composeRule.setContent {
+            ReguertaTheme {
+                NewsFeedRoute(
+                    articles = articles,
+                    isLoading = isLoading,
+                    isAdmin = true,
+                    onCreateNews = {},
+                    onEditNews = {},
+                    onRequestNewsVisibilityChange = {},
+                    onRequestDeleteNews = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Loading news…").assertIsDisplayed()
+        composeRule.runOnIdle {
+            articles = listOf(article)
+            isLoading = false
+        }
+        composeRule.onNodeWithContentDescription("Edit news").assertIsEnabled()
+
+        composeRule.runOnIdle { isLoading = true }
+        composeRule.onNodeWithText(article.title).assertIsDisplayed()
+        composeRule.onAllNodesWithText("Loading news…").assertCountEquals(0)
+        composeRule.onNodeWithContentDescription("Edit news").assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription("Restore article").assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription("Delete news").assertIsNotEnabled()
+        composeRule.onNodeWithText("New news").assertIsEnabled()
+
+        composeRule.runOnIdle { isLoading = false }
+        composeRule.onNodeWithContentDescription("Edit news").assertIsEnabled()
     }
 
     private fun newsArticle(active: Boolean = true): NewsArticle =

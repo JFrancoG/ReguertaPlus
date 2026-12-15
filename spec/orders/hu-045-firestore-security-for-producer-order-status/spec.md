@@ -45,19 +45,21 @@ As an admin I want strict Firestore rules for producer status updates so only au
   - `{env}/plus-collections/orders/{orderId}`
   - `env`: `develop` and `production`.
 - Producer status mutation contract:
-  - Producer writes must include `producerStatusUpdatedBy` and match the authenticated producer identity.
-  - Producer can only mutate `producerStatusesByVendor.{selfMemberId}` plus legacy mirror `producerStatus`.
+  - Read and prepared writes authenticate `producerStatusUpdatedBy`. Delivery authenticates `producerStatusDeliveryUpdatedBy` and leaves the previous actor for the legacy mirror.
+  - Producer writes target `producerStatusesByVendor.{selfMemberId}`. Read and prepared writes maintain the legacy mirror `producerStatus`. Delivery preserves the mirror, its original actor and every other vendor entry. A legacy correction whose author gains their first scoped entry on delivery retains that author in `producerStatusLegacyGlobalActor`.
   - Producer mutation is only allowed when order contains `totalsByVendor.{selfMemberId}`.
 - Admin correction contract:
   - Admin writes must include `producerStatusUpdatedBy` and match authenticated admin identity.
   - Admin can correct legacy top-level `producerStatus` without mutating `producerStatusesByVendor`.
 - Transition policy for producer self-updates:
-  - `unread -> read|prepared|delivered`
-  - `read -> read|prepared|delivered`
+  - `unread -> read|prepared`
+  - `read -> read|prepared`
   - `prepared -> read|prepared|delivered`
   - `delivered -> delivered`
 - App write alignment:
-  - Producer status writes now include `producerStatusUpdatedBy`.
+  - Delivery writes use the producer-specific map and `producerStatusDeliveryUpdatedBy`. Read and prepared writes keep the previous fields.
+  - Readers use the current producer's status when present. A missing entry starts at `unread` when the legacy author has a scoped status and no recorded global attribution. The legacy status remains the fallback for imported orders and global administrative corrections.
+  - Opening a current order marks it as read only after an atomic check that the vendor status is still `unread`.
   - Consumer checkout payloads no longer persist producer status fields directly.
   - Android/iOS show explicit feedback when write is denied by rules.
 

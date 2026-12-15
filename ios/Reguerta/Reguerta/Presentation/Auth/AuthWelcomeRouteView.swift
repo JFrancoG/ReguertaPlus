@@ -6,6 +6,7 @@ private enum AuthWelcomeLayout {
 }
 
 struct AuthWelcomeRouteView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let tokens: ReguertaDesignTokens
@@ -32,7 +33,7 @@ struct AuthWelcomeRouteView: View {
 
             Spacer()
 
-            Image("brand_logo")
+            Image(colorScheme == .light ? "brand_logo_welcome_light" : "brand_logo")
                 .resizable()
                 .scaledToFit()
                 .frame(width: AuthWelcomeLayout.logoSize, height: AuthWelcomeLayout.logoSize)

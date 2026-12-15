@@ -10,7 +10,9 @@ struct ReguertaCardView<Content: View>: View {
         content()
             .padding(tokens.spacing.lg)
             .frame(maxWidth: configuration.maxWidth, alignment: configuration.alignment)
-            .background(tokens.colors.surfacePrimary)
+            .background(
+                configuration.usesSecondarySurface ? tokens.colors.surfaceSecondary : tokens.colors.surfacePrimary
+            )
             .overlay(
                 RoundedRectangle(cornerRadius: tokens.radius.md)
                     .stroke(tokens.colors.borderSubtle, lineWidth: 1)

@@ -45,6 +45,7 @@ struct ReguertaHeaderAction {
     private let storedAccessibilityIdentifier: String?
     let isEnabled: Bool
     let badge: ReguertaHeaderBadge?
+    let isArchiveAction: Bool
     let action: () -> Void
 
     var accessibilityIdentifier: String? { storedAccessibilityIdentifier }
@@ -54,7 +55,10 @@ struct ReguertaHeaderAction {
     }
 
     func iconColor(tokens: ReguertaDesignTokens) -> Color {
-        isEnabled ? tokens.colors.textPrimary : tokens.colors.textSecondary
+        if isArchiveAction {
+            return tokens.colors.archiveActionForeground
+        }
+        return isEnabled ? tokens.colors.textPrimary : tokens.colors.textSecondary
     }
 }
 
@@ -65,6 +69,7 @@ extension ReguertaHeaderAction {
         accessibilityIdentifier: String? = nil,
         isEnabled: Bool = true,
         badge: ReguertaHeaderBadge? = nil,
+        isArchiveAction: Bool = false,
         action: @escaping () -> Void
     ) {
         self.systemImageName = systemImageName
@@ -72,6 +77,7 @@ extension ReguertaHeaderAction {
         self.storedAccessibilityIdentifier = accessibilityIdentifier
         self.isEnabled = isEnabled
         self.badge = badge
+        self.isArchiveAction = isArchiveAction
         self.action = action
     }
 }
@@ -81,6 +87,8 @@ struct ReguertaScreenHeaderConfiguration {
     let leadingAction: ReguertaHeaderAction?
     let leadingText: ReguertaHeaderText?
     let trailingAction: ReguertaHeaderAction?
+    let secondTrailingAction: ReguertaHeaderAction?
+    let allowsUnlimitedTitleLines: Bool
 
     var title: ReguertaHeaderText? { storedTitle }
 }
@@ -90,22 +98,29 @@ extension ReguertaScreenHeaderConfiguration {
         title: ReguertaHeaderText? = nil,
         leadingAction: ReguertaHeaderAction? = nil,
         leadingText: ReguertaHeaderText? = nil,
-        trailingAction: ReguertaHeaderAction? = nil
+        trailingAction: ReguertaHeaderAction? = nil,
+        secondTrailingAction: ReguertaHeaderAction? = nil,
+        allowsUnlimitedTitleLines: Bool = false
     ) {
         self.storedTitle = title
         self.leadingAction = leadingAction
         self.leadingText = leadingText
         self.trailingAction = trailingAction
+        self.secondTrailingAction = secondTrailingAction
+        self.allowsUnlimitedTitleLines = allowsUnlimitedTitleLines
     }
 }
 
 extension View {
-    @ViewBuilder func reguertaHeaderGlassButton(isEnabled: Bool, colorScheme: ColorScheme) -> some View {
+    @ViewBuilder
+    func reguertaHeaderGlassButton(isEnabled: Bool, colorScheme: ColorScheme, fill: Color? = nil) -> some View {
         let shape = Circle()
         let isDarkMode = colorScheme == .dark
         let tint = isDarkMode ? Color.black.opacity(0.36) : Color.white.opacity(0.42)
 
-        if #available(iOS 26.0, *) {
+        if let fill {
+            self.background(fill, in: shape)
+        } else if #available(iOS 26.0, *) {
             self
                 .glassEffect(
                     .regular

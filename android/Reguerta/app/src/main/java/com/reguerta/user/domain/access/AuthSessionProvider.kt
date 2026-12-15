@@ -8,6 +8,7 @@ enum class AuthSignInFailureReason {
     USER_NOT_FOUND,
     USER_DISABLED,
     EMAIL_NOT_VERIFIED,
+    VERIFICATION_RESEND_FAILED,
     TOO_MANY_REQUESTS,
     NETWORK,
     UNKNOWN,

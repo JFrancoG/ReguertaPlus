@@ -37,5 +37,7 @@ class ReguertaCurrencyFormattingTest {
         assertEquals("0.125", 0.125.toQuantityText(Locale.US))
         assertEquals("0.124", 0.1236.toQuantityText(Locale.US))
         assertEquals("0,5", 0.5.toQuantityText(Locale.forLanguageTag("es-ES")))
+        assertEquals("0,3", (0.1 + 0.2).toQuantityText(Locale.forLanguageTag("es-ES")))
+        assertEquals("0,001", 0.001.toQuantityText(Locale.forLanguageTag("es-ES")))
     }
 }

@@ -3,13 +3,16 @@ package com.reguerta.user.presentation.settings
 import com.reguerta.user.presentation.shifts.effectiveDateMillis
 import com.reguerta.user.presentation.shifts.toLocalizedDateTime
 import com.reguerta.user.presentation.shifts.toWeekKey
+import androidx.annotation.StringRes
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -17,7 +20,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldLabelPosition
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,16 +31,26 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.byValue
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.reguerta.user.R
 import com.reguerta.user.domain.access.Member
 import com.reguerta.user.domain.access.isProducer
 import com.reguerta.user.domain.calendar.DeliveryCalendarOverride
+import com.reguerta.user.domain.calendar.DeliveryCalendarZoneId
+import com.reguerta.user.domain.products.EcoBasketPricingWeek
 import com.reguerta.user.domain.calendar.DeliveryWeekday
 import com.reguerta.user.domain.shifts.ShiftAssignment
 import com.reguerta.user.domain.shifts.ShiftPlanningCandidate
@@ -43,16 +59,18 @@ import com.reguerta.user.domain.shifts.ShiftPlanningRequestObservation
 import com.reguerta.user.domain.shifts.ShiftPlanningRequestStatus
 import com.reguerta.user.domain.shifts.ShiftPlanningRequestType
 import com.reguerta.user.domain.shifts.ShiftType
+import com.reguerta.user.ui.components.ReguertaFeedbackCard
 import com.reguerta.user.ui.components.auth.ReguertaDialog
 import com.reguerta.user.ui.components.auth.ReguertaDialogAction
 import com.reguerta.user.ui.components.auth.ReguertaDialogType
 import com.reguerta.user.ui.components.auth.ReguertaButton
 import com.reguerta.user.ui.components.auth.ReguertaFlatButton
 import com.reguerta.user.ui.theme.AppAppearance
+import com.reguerta.user.ui.theme.ReguertaThemeTokens
 import java.util.Locale
 
 @Composable
-fun SettingsRoute(
+internal fun SettingsRoute(
     appAppearance: AppAppearance,
     currentMember: Member?,
     authenticatedMember: Member?,
@@ -61,12 +79,15 @@ fun SettingsRoute(
     deliveryCalendarOverrides: List<DeliveryCalendarOverride>,
     defaultDeliveryDayOfWeek: DeliveryWeekday?,
     isLoadingDeliveryCalendar: Boolean,
+    deliveryCalendarReadRevision: Long,
     isSavingDeliveryCalendar: Boolean,
     isSubmittingShiftPlanningRequest: Boolean,
+    activeShiftPlanningPreviewRequestId: String?,
     shiftPlanningObservation: ShiftPlanningRequestObservation?,
     shiftPlanningCandidate: ShiftPlanningCandidate?,
     isLoadingShiftPlanningCandidate: Boolean,
     isRefreshingShiftsAfterActivation: Boolean,
+    updatedShiftBoardActivationRequestId: String?,
     isUpdatingProducerCatalogVisibility: Boolean,
     isDevelopImpersonationEnabled: Boolean,
     nowOverrideMillis: Long?,
@@ -75,12 +96,30 @@ fun SettingsRoute(
     onSetNowOverrideMillis: (Long?) -> Unit,
     onShiftNowByDays: (Int) -> Unit,
     onAppAppearanceChanged: (AppAppearance) -> Unit,
-    onSetProducerCatalogVisibility: (Boolean, onSuccess: () -> Unit) -> Unit,
+    onSetProducerCatalogVisibility: (Boolean, onFailure: () -> Boolean, onSuccess: () -> Unit) -> Unit,
+    onRefreshDeliveryCalendar: ((Long) -> Boolean) -> Unit,
+    allowCalendarReadFailureDialog: Boolean = true,
     onSaveDeliveryCalendarOverride: (String, DeliveryWeekday, String, onSuccess: () -> Unit) -> Unit,
     onSubmitShiftPlanningRequest: (Int, Int, onSuccess: () -> Unit) -> Unit,
     onStageShiftPlanningPreview: (onSuccess: () -> Unit) -> Unit,
+    sessionEpoch: Long = 0L,
+    onLoadEcoBasketPricingWeeks: (suspend () -> List<EcoBasketPricingWeek>)? = null,
+    onScheduleEcoBasketPrice: (suspend (String, Long) -> List<EcoBasketPricingWeek>)? = null,
 ) {
     var isImpersonationExpanded by rememberSaveable { mutableStateOf(false) }
+    var activeAdminModal by rememberSaveable(currentMember?.id, currentMember?.isAdmin, authenticatedMember?.id, sessionEpoch) {
+        mutableStateOf<SettingsAdminModal?>(null)
+    }
+    val catalogVisibilityVisit = if (currentMember?.isProducer == true) {
+        remember(currentMember.id, authenticatedMember?.id, sessionEpoch) {
+            SettingsVisitNotice<ProducerCatalogVisibilityNotice>()
+        }
+    } else {
+        null
+    }
+    val catalogVisibilityNotice = catalogVisibilityVisit?.notice?.takeIf {
+        it.catalogEnabled == currentMember?.producerCatalogEnabled
+    }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -93,21 +132,85 @@ fun SettingsRoute(
             onAppearanceSelected = onAppAppearanceChanged,
         )
 
-        if (currentMember?.isProducer == true) {
+        if (catalogVisibilityVisit != null && currentMember != null) {
+            DisposableEffect(catalogVisibilityVisit) {
+                catalogVisibilityVisit.isActive = true
+                onDispose { catalogVisibilityVisit.isActive = false }
+            }
+            val catalogEnabled = currentMember.producerCatalogEnabled
+            LaunchedEffect(catalogVisibilityVisit, catalogEnabled) {
+                if (catalogVisibilityVisit.notice?.catalogEnabled != catalogEnabled) catalogVisibilityVisit.notice = null
+            }
             HorizontalDivider()
             SettingsSectionTitle(stringResource(R.string.settings_scope_producer))
             ProducerVacationModeSetting(
-                isVacationModeEnabled = !currentMember.producerCatalogEnabled,
+                isVacationModeEnabled = !catalogEnabled,
                 isSaving = isUpdatingProducerCatalogVisibility,
-                onVacationModeChanged = { enabled ->
-                    onSetProducerCatalogVisibility(!enabled) {}
+                onVacationModeChanged = { vacationEnabled ->
+                    onSetProducerCatalogVisibility(
+                        !vacationEnabled,
+                        {
+                            catalogVisibilityVisit.show(
+                                if (vacationEnabled) ProducerCatalogVisibilityNotice.PAUSE_FAILED
+                                else ProducerCatalogVisibilityNotice.REACTIVATION_FAILED,
+                            )
+                        },
+                    ) {
+                        catalogVisibilityVisit.show(
+                            if (vacationEnabled) {
+                                ProducerCatalogVisibilityNotice.PAUSED
+                            } else {
+                                ProducerCatalogVisibilityNotice.REACTIVATED
+                            },
+                        )
+                    }
                 },
             )
+            catalogVisibilityNotice?.takeIf { activeAdminModal == null }?.let { notice ->
+                ReguertaDialog(
+                    type = notice.dialogType,
+                    title = stringResource(notice.titleRes),
+                    message = stringResource(notice.messageRes),
+                    primaryAction = ReguertaDialogAction(
+                        label = stringResource(R.string.common_action_accept),
+                        onClick = { catalogVisibilityVisit.notice = null },
+                    ),
+                )
+            }
         }
 
         if (currentMember?.isAdmin == true) {
+            val calendarReadVisit = remember(currentMember.id, authenticatedMember?.id, sessionEpoch) {
+                SettingsVisitNotice<Long>()
+            }
+            DisposableEffect(calendarReadVisit) {
+                calendarReadVisit.isActive = true
+                onRefreshDeliveryCalendar(calendarReadVisit::show)
+                onDispose { calendarReadVisit.isActive = false }
+            }
+            LaunchedEffect(calendarReadVisit, deliveryCalendarReadRevision) {
+                calendarReadVisit.notice?.takeIf { it < deliveryCalendarReadRevision }?.let {
+                    calendarReadVisit.notice = null
+                }
+            }
             HorizontalDivider()
             SettingsSectionTitle(stringResource(R.string.settings_scope_admin))
+            if (authenticatedMember?.id == currentMember.id && authenticatedMember.isAdmin &&
+                onLoadEcoBasketPricingWeeks != null && onScheduleEcoBasketPrice != null
+            ) {
+                androidx.compose.runtime.key(sessionEpoch) {
+                    AdminEcoBasketPriceSection(
+                        isSheetVisible = activeAdminModal == SettingsAdminModal.ECO_BASKET_PRICE,
+                        onOpenSheet = { activeAdminModal = SettingsAdminModal.ECO_BASKET_PRICE },
+                        onDismissSheet = {
+                            if (activeAdminModal == SettingsAdminModal.ECO_BASKET_PRICE) activeAdminModal = null
+                        },
+                        onLoadWeeks = onLoadEcoBasketPricingWeeks,
+                        onSchedule = onScheduleEcoBasketPrice,
+                    )
+                }
+                HorizontalDivider()
+            }
             AdminDeliveryCalendarSection(
                 currentMember = currentMember,
                 shifts = shifts,
@@ -116,6 +219,11 @@ fun SettingsRoute(
                 nowMillis = nowOverrideMillis ?: System.currentTimeMillis(),
                 isLoading = isLoadingDeliveryCalendar,
                 isSaving = isSavingDeliveryCalendar,
+                isPickerVisible = activeAdminModal == SettingsAdminModal.DELIVERY_CALENDAR,
+                onOpenPicker = { activeAdminModal = SettingsAdminModal.DELIVERY_CALENDAR },
+                onDismissPicker = {
+                    if (activeAdminModal == SettingsAdminModal.DELIVERY_CALENDAR) activeAdminModal = null
+                },
                 onSaveOverride = onSaveDeliveryCalendarOverride,
             )
             HorizontalDivider()
@@ -123,13 +231,32 @@ fun SettingsRoute(
                 currentMemberId = currentMember.id,
                 members = members,
                 isSubmitting = isSubmittingShiftPlanningRequest,
+                activePreviewRequestId = activeShiftPlanningPreviewRequestId,
                 observation = shiftPlanningObservation,
                 candidate = shiftPlanningCandidate,
                 isLoadingCandidate = isLoadingShiftPlanningCandidate,
                 isRefreshingAfterActivation = isRefreshingShiftsAfterActivation,
+                updatedShiftBoardActivationRequestId = updatedShiftBoardActivationRequestId,
+                activeModal = activeAdminModal,
+                onModalChange = { activeAdminModal = it },
+                onCloseModal = { if (activeAdminModal == it) activeAdminModal = null },
                 onSubmit = onSubmitShiftPlanningRequest,
                 onStage = onStageShiftPlanningPreview,
             )
+            if (allowCalendarReadFailureDialog && calendarReadVisit.notice == deliveryCalendarReadRevision &&
+                !isLoadingDeliveryCalendar &&
+                activeAdminModal == null && catalogVisibilityNotice == null
+            ) {
+                ReguertaDialog(
+                    type = ReguertaDialogType.ERROR,
+                    title = stringResource(R.string.feedback_load_error_title),
+                    message = stringResource(R.string.feedback_unable_load_data),
+                    primaryAction = ReguertaDialogAction(
+                        label = stringResource(R.string.common_action_accept),
+                        onClick = { calendarReadVisit.notice = null },
+                    ),
+                )
+            }
         }
 
         if (isDevelopImpersonationEnabled && currentMember != null && authenticatedMember != null) {
@@ -233,6 +360,41 @@ fun SettingsRoute(
             }
         }
     }
+}
+
+private class SettingsVisitNotice<T> {
+    var isActive = false
+    var notice by mutableStateOf<T?>(null)
+
+    fun show(notice: T): Boolean {
+        if (!isActive) return false
+        this.notice = notice
+        return true
+    }
+}
+
+private enum class SettingsAdminModal { ECO_BASKET_PRICE, DELIVERY_CALENDAR, PLANNING_PREVIEW, PLANNING_STAGE }
+
+private enum class ProducerCatalogVisibilityNotice(
+    val catalogEnabled: Boolean,
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val messageRes: Int,
+    val dialogType: ReguertaDialogType,
+) {
+    PAUSED(false, R.string.settings_catalog_paused_title, R.string.settings_catalog_paused_message, ReguertaDialogType.INFO),
+    REACTIVATED(true, R.string.settings_catalog_enabled_title, R.string.settings_catalog_enabled_message, ReguertaDialogType.INFO),
+    PAUSE_FAILED(
+        true,
+        R.string.settings_catalog_visibility_error_title,
+        R.string.settings_catalog_pause_error_message,
+        ReguertaDialogType.ERROR,
+    ),
+    REACTIVATION_FAILED(
+        false,
+        R.string.settings_catalog_visibility_error_title,
+        R.string.settings_catalog_reactivation_error_message,
+        ReguertaDialogType.ERROR,
+    ),
 }
 
 @Composable
@@ -348,14 +510,21 @@ private fun AdminDeliveryCalendarSection(
     nowMillis: Long,
     isLoading: Boolean,
     isSaving: Boolean,
+    isPickerVisible: Boolean,
+    onOpenPicker: () -> Unit,
+    onDismissPicker: () -> Unit,
     onSaveOverride: (String, DeliveryWeekday, String, onSuccess: () -> Unit) -> Unit,
 ) {
     val futureWeeks = remember(shifts, overrides, nowMillis) {
-        shifts.filter { it.type == ShiftType.DELIVERY && it.effectiveDateMillis(overrides) > nowMillis }
-            .sortedBy { it.effectiveDateMillis(overrides) }
-            .distinctBy { it.dateMillis.toWeekKey() }
+        shifts.filter {
+            it.type == ShiftType.DELIVERY && it.effectiveDateMillis(overrides, DeliveryCalendarZoneId) > nowMillis
+        }
+            .sortedBy { it.effectiveDateMillis(overrides, DeliveryCalendarZoneId) }
+            .distinctBy { it.dateMillis.toWeekKey(DeliveryCalendarZoneId) }
     }
-    var isPickerVisible by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(isPickerVisible, futureWeeks.isEmpty(), isLoading) {
+        if (isPickerVisible && futureWeeks.isEmpty() && !isLoading) onDismissPicker()
+    }
     Text(
         text = stringResource(R.string.settings_delivery_calendar_title),
         style = MaterialTheme.typography.bodyLarge,
@@ -383,42 +552,67 @@ private fun AdminDeliveryCalendarSection(
         ) {
             ReguertaButton(
                 label = stringResource(R.string.settings_delivery_calendar_action_change_day),
-                onClick = { isPickerVisible = true },
+                onClick = onOpenPicker,
                 fullWidth = false,
             )
         }
-        if (isPickerVisible) {
-            DeliveryCalendarWeekPickerDialog(
-                currentMember = currentMember,
-                futureWeeks = futureWeeks,
-                overrides = overrides,
-                defaultDeliveryDayOfWeek = defaultDeliveryDayOfWeek ?: DeliveryWeekday.WEDNESDAY,
-                isSaving = isSaving,
-                onDismiss = { isPickerVisible = false },
-                onSaveOverride = onSaveOverride,
-            )
-        }
+    }
+    if (isPickerVisible && futureWeeks.isNotEmpty()) {
+        DeliveryCalendarWeekPickerDialog(
+            currentMember = currentMember,
+            futureWeeks = futureWeeks,
+            overrides = overrides,
+            defaultDeliveryDayOfWeek = defaultDeliveryDayOfWeek ?: DeliveryWeekday.WEDNESDAY,
+            nowMillis = nowMillis,
+            isSaving = isSaving,
+            isLoading = isLoading,
+            onDismiss = onDismissPicker,
+            onSaveOverride = onSaveOverride,
+        )
     }
 }
 
 @Composable
-private fun AdminShiftPlanningSection(
+private fun ColumnScope.AdminShiftPlanningSection(
     currentMemberId: String,
     members: List<Member>,
     isSubmitting: Boolean,
+    activePreviewRequestId: String?,
     observation: ShiftPlanningRequestObservation?,
     candidate: ShiftPlanningCandidate?,
     isLoadingCandidate: Boolean,
     isRefreshingAfterActivation: Boolean,
+    updatedShiftBoardActivationRequestId: String?,
+    activeModal: SettingsAdminModal?,
+    onModalChange: (SettingsAdminModal) -> Unit,
+    onCloseModal: (SettingsAdminModal) -> Unit,
     onSubmit: (Int, Int, onSuccess: () -> Unit) -> Unit,
     onStage: (onSuccess: () -> Unit) -> Unit,
 ) {
-    var deliverySeasonInput by rememberSaveable { mutableStateOf("") }
-    var marketSeasonInput by rememberSaveable { mutableStateOf("") }
-    var isConfirmingPreview by rememberSaveable { mutableStateOf(false) }
-    var isConfirmingStage by rememberSaveable { mutableStateOf(false) }
-    val deliverySeason = deliverySeasonInput.toIntOrNull()?.takeIf { it in 2000..9998 }
-    val marketSeason = marketSeasonInput.toIntOrNull()?.takeIf { it in 2000..9998 }
+    val deliverySeasonInput = rememberTextFieldState()
+    val marketSeasonInput = rememberTextFieldState()
+    val isConfirmingPreview = activeModal == SettingsAdminModal.PLANNING_PREVIEW
+    val isConfirmingStage = activeModal == SettingsAdminModal.PLANNING_STAGE
+    val deliverySeason = deliverySeasonInput.text.toString().toIntOrNull()?.takeIf { it in 2000..9998 }
+    val marketSeason = marketSeasonInput.text.toString().toIntOrNull()?.takeIf { it in 2000..9998 }
+    val observedPreview = observation?.takeIf {
+        it.requestedByUserId == currentMemberId && it.isPreviewInProgress
+    }
+    val previewStatus = if (activePreviewRequestId != null) {
+        observedPreview?.takeIf { it.id == activePreviewRequestId }?.status ?: ShiftPlanningRequestStatus.REQUESTED
+    } else {
+        observedPreview?.status
+    }
+    val isPreviewInProgress = previewStatus != null
+    val blocksPlanningActions = isPreviewInProgress || isRefreshingAfterActivation
+    val canSubmit = !isSubmitting && !blocksPlanningActions
+    val canPreview = canSubmit && deliverySeason != null && marketSeason != null
+    val spacing = ReguertaThemeTokens.spacing
+
+    LaunchedEffect(blocksPlanningActions) {
+        if (blocksPlanningActions && isConfirmingPreview) onCloseModal(SettingsAdminModal.PLANNING_PREVIEW)
+        if (blocksPlanningActions && isConfirmingStage) onCloseModal(SettingsAdminModal.PLANNING_STAGE)
+    }
 
     Text(
         text = stringResource(R.string.settings_shift_planning_title),
@@ -429,27 +623,23 @@ private fun AdminShiftPlanningSection(
         text = stringResource(R.string.settings_shift_planning_subtitle),
         style = MaterialTheme.typography.bodyMedium,
     )
-    OutlinedTextField(
-        value = deliverySeasonInput,
-        onValueChange = { deliverySeasonInput = it.filter(Char::isDigit).take(4) },
-        label = { Text(stringResource(R.string.settings_shift_planning_delivery_season)) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = Modifier.fillMaxWidth(),
+    PlanningSeasonField(
+        state = deliverySeasonInput,
+        label = stringResource(R.string.settings_shift_planning_delivery_season),
     )
-    OutlinedTextField(
-        value = marketSeasonInput,
-        onValueChange = { marketSeasonInput = it.filter(Char::isDigit).take(4) },
-        label = { Text(stringResource(R.string.settings_shift_planning_market_season)) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        modifier = Modifier.fillMaxWidth(),
+    PlanningSeasonField(
+        state = marketSeasonInput,
+        label = stringResource(R.string.settings_shift_planning_market_season),
     )
     ReguertaButton(
         label = stringResource(R.string.settings_shift_planning_action_preview),
-        onClick = { isConfirmingPreview = true },
-        modifier = Modifier.fillMaxWidth(),
-        enabled = !isSubmitting && deliverySeason != null && marketSeason != null,
+        onClick = { if (canPreview) onModalChange(SettingsAdminModal.PLANNING_PREVIEW) },
+        modifier = Modifier.align(Alignment.CenterHorizontally).heightIn(min = 48.dp),
+        textStyle = MaterialTheme.typography.titleMedium,
+        horizontalPadding = spacing.lg,
+        verticalPadding = spacing.sm,
+        enabled = canPreview,
+        fullWidth = false,
     )
     if (isSubmitting) {
         Text(
@@ -458,34 +648,45 @@ private fun AdminShiftPlanningSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    observation?.let { request ->
-        val statusResource = when {
-            isRefreshingAfterActivation -> R.string.settings_shift_planning_status_syncing
-            request.status == ShiftPlanningRequestStatus.REQUESTED ->
-                R.string.settings_shift_planning_status_requested
-            request.status == ShiftPlanningRequestStatus.PROCESSING ->
-                R.string.settings_shift_planning_status_processing
-            request.status == ShiftPlanningRequestStatus.COMPLETED ->
-                R.string.settings_shift_planning_status_completed
-            else -> R.string.settings_shift_planning_status_failed
-        }
-        Text(
-            text = stringResource(statusResource),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
+    if (isRefreshingAfterActivation) {
+        ReguertaFeedbackCard(
+            title = stringResource(R.string.settings_shift_planning_syncing_title),
+            message = stringResource(R.string.settings_shift_planning_syncing_message),
         )
+    } else if (previewStatus != null) {
+        ReguertaFeedbackCard(
+            title = stringResource(R.string.settings_shift_planning_preview_in_progress_title),
+            message = stringResource(
+                if (previewStatus == ShiftPlanningRequestStatus.PROCESSING) {
+                    R.string.settings_shift_planning_preview_processing
+                } else {
+                    R.string.settings_shift_planning_preview_queued
+                },
+            ),
+        )
+    }
+    observation.takeIf { !isPreviewInProgress || isRefreshingAfterActivation }?.let { request ->
+        if (!isRefreshingAfterActivation) {
+            ShiftPlanningObservationStatus(
+                request = request,
+                isBoardUpdated = request.id == updatedShiftBoardActivationRequestId,
+            )
+        }
         request.completedSummary?.let { summary ->
+            val deliveryShiftCount = summary.delivery.generatedShiftCount
+            val marketShiftCount = summary.market.generatedShiftCount
             Text(
                 text = stringResource(
                     R.string.settings_shift_planning_summary_format,
-                    summary.delivery.generatedShiftCount,
-                    summary.market.generatedShiftCount,
+                    planningShiftCountLabel(deliveryShiftCount),
+                    planningShiftCountLabel(marketShiftCount),
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
         if (
+            !blocksPlanningActions &&
             request.mode == ShiftPlanningMode.PREVIEW &&
             request.status == ShiftPlanningRequestStatus.COMPLETED &&
             request.requestedByUserId == currentMemberId &&
@@ -493,30 +694,130 @@ private fun AdminShiftPlanningSection(
         ) {
             ReguertaButton(
                 label = stringResource(R.string.settings_shift_planning_action_stage),
-                onClick = { isConfirmingStage = true },
+                onClick = { if (canSubmit) onModalChange(SettingsAdminModal.PLANNING_STAGE) },
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !isSubmitting,
+                enabled = canSubmit,
             )
         }
     }
-    if (isLoadingCandidate) {
-        Text(
-            text = stringResource(R.string.settings_shift_planning_candidate_loading),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+    if (!isPreviewInProgress || isRefreshingAfterActivation) {
+        if (isLoadingCandidate) {
+            Text(
+                text = stringResource(R.string.settings_shift_planning_candidate_loading),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        candidate?.let { stagedCandidate ->
+            PreparedShiftProposal(stagedCandidate, members)
+        }
+    }
+
+    if (isConfirmingPreview && !blocksPlanningActions && deliverySeason != null && marketSeason != null) {
+        ReguertaDialog(
+            type = ReguertaDialogType.INFO,
+            title = stringResource(R.string.settings_shift_planning_alert_title_preview),
+            message = stringResource(R.string.settings_shift_planning_alert_message),
+            primaryAction = ReguertaDialogAction(
+                label = stringResource(R.string.common_action_confirm),
+                enabled = canPreview,
+                onClick = {
+                    if (canPreview) {
+                        onSubmit(deliverySeason, marketSeason) {
+                            onCloseModal(SettingsAdminModal.PLANNING_PREVIEW)
+                        }
+                    }
+                },
+            ),
+            secondaryAction = ReguertaDialogAction(
+                label = stringResource(R.string.common_action_cancel),
+                onClick = { onCloseModal(SettingsAdminModal.PLANNING_PREVIEW) },
+            ),
+            equalWidthActionsAtStandardTextSize = true,
+            onDismissRequest = { onCloseModal(SettingsAdminModal.PLANNING_PREVIEW) },
         )
     }
-    candidate?.let { stagedCandidate ->
+    if (isConfirmingStage && !blocksPlanningActions) {
+        ReguertaDialog(
+            type = ReguertaDialogType.INFO,
+            title = stringResource(R.string.settings_shift_planning_alert_title_stage),
+            message = stringResource(R.string.settings_shift_planning_alert_message_stage),
+            primaryAction = ReguertaDialogAction(
+                label = stringResource(R.string.common_action_confirm),
+                onClick = { if (canSubmit) onStage { onCloseModal(SettingsAdminModal.PLANNING_STAGE) } },
+                enabled = canSubmit,
+            ),
+            secondaryAction = ReguertaDialogAction(
+                label = stringResource(R.string.common_action_cancel),
+                onClick = { onCloseModal(SettingsAdminModal.PLANNING_STAGE) },
+            ),
+            equalWidthActionsAtStandardTextSize = true,
+            onDismissRequest = { onCloseModal(SettingsAdminModal.PLANNING_STAGE) },
+        )
+    }
+}
+
+@Composable
+private fun ShiftPlanningObservationStatus(request: ShiftPlanningRequestObservation, isBoardUpdated: Boolean) {
+    if (request.isCompletedActivation) {
+        val title = if (isBoardUpdated) {
+            R.string.settings_shift_planning_synced_title
+        } else {
+            R.string.settings_shift_planning_activation_completed_title
+        }
+        val message = if (isBoardUpdated) {
+            R.string.settings_shift_planning_synced_message
+        } else {
+            R.string.settings_shift_planning_activation_pending_message
+        }
+        ReguertaFeedbackCard(title = stringResource(title), message = stringResource(message))
+        return
+    }
+    if (request.mode == ShiftPlanningMode.PREVIEW && request.status == ShiftPlanningRequestStatus.FAILED) {
+        val message = when (request.failure?.code) {
+            "insufficient_market_members" -> R.string.settings_shift_planning_preview_failed_market
+            "insufficient_delivery_members" -> R.string.settings_shift_planning_preview_failed_delivery
+            else -> R.string.settings_shift_planning_preview_failed_retry
+        }
+        ReguertaFeedbackCard(
+            title = stringResource(R.string.settings_shift_planning_preview_failed_title),
+            message = stringResource(message),
+        )
+        return
+    }
+    val label = when (request.status) {
+        ShiftPlanningRequestStatus.REQUESTED -> R.string.settings_shift_planning_status_requested
+        ShiftPlanningRequestStatus.PROCESSING -> R.string.settings_shift_planning_status_processing
+        ShiftPlanningRequestStatus.COMPLETED -> R.string.settings_shift_planning_status_completed
+        ShiftPlanningRequestStatus.FAILED -> R.string.settings_shift_planning_status_failed
+    }
+    Text(
+        text = stringResource(label),
+        style = MaterialTheme.typography.bodyMedium,
+        fontWeight = FontWeight.Medium,
+    )
+}
+
+@Composable
+private fun planningShiftCountLabel(count: Int): String =
+    pluralStringResource(R.plurals.settings_shift_planning_shift_count, count, count)
+
+@Composable
+private fun PreparedShiftProposal(proposal: ShiftPlanningCandidate, members: List<Member>) {
+    val spacing = ReguertaThemeTokens.spacing
+    val assignmentCount = proposal.assignmentPositionCount
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.md)) {
         Text(
             text = stringResource(
                 R.string.settings_shift_planning_candidate_format,
-                stagedCandidate.positionDocumentCount,
-                stagedCandidate.assignmentPositionCount,
+                planningShiftCountLabel(proposal.positionDocumentCount),
+                pluralStringResource(R.plurals.settings_shift_planning_assignment_count, assignmentCount, assignmentCount),
             ),
+            modifier = Modifier.semantics { heading() },
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
         )
-        stagedCandidate.positions.forEach { position ->
+        proposal.positions.forEach { position ->
             val type = stringResource(
                 if (position.type == ShiftPlanningRequestType.DELIVERY) {
                     R.string.settings_shift_planning_position_delivery
@@ -524,23 +825,28 @@ private fun AdminShiftPlanningSection(
                     R.string.settings_shift_planning_position_market
                 },
             )
-            val assignees = position.assignedUserIds.joinToString { userId ->
-                members.firstOrNull { it.id == userId }?.displayName ?: userId
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+                verticalArrangement = Arrangement.spacedBy(spacing.xs),
+            ) {
                 Text(
-                    text = stringResource(
-                        R.string.settings_shift_planning_position_format,
-                        position.scheduledDate,
-                        type,
-                        assignees,
-                    ),
+                    text = stringResource(R.string.settings_shift_planning_position_format, position.scheduledDate, type),
                     style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
                 )
+                position.assignedUserIds.forEach { userId ->
+                    val assignee = members.firstOrNull { it.id == userId }?.displayName ?: userId
+                    Text(
+                        text = assignee,
+                        modifier = Modifier.padding(start = spacing.md),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
                 position.helperUserId?.let { helperId ->
                     val helperName = members.firstOrNull { it.id == helperId }?.displayName ?: helperId
                     Text(
                         text = stringResource(R.string.settings_shift_planning_helper_format, helperName),
+                        modifier = Modifier.padding(start = spacing.md),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -548,41 +854,21 @@ private fun AdminShiftPlanningSection(
             }
         }
     }
+}
 
-    if (isConfirmingPreview && deliverySeason != null && marketSeason != null) {
-        ReguertaDialog(
-            type = ReguertaDialogType.INFO,
-            title = stringResource(R.string.settings_shift_planning_alert_title_preview),
-            message = stringResource(R.string.settings_shift_planning_alert_message),
-            primaryAction = ReguertaDialogAction(
-                label = stringResource(R.string.common_action_confirm),
-                onClick = {
-                    onSubmit(deliverySeason, marketSeason) {
-                        isConfirmingPreview = false
-                    }
-                },
-            ),
-            secondaryAction = ReguertaDialogAction(
-                label = stringResource(R.string.common_action_cancel),
-                onClick = { isConfirmingPreview = false },
-            ),
-            onDismissRequest = { isConfirmingPreview = false },
-        )
-    }
-    if (isConfirmingStage) {
-        ReguertaDialog(
-            type = ReguertaDialogType.INFO,
-            title = stringResource(R.string.settings_shift_planning_alert_title_stage),
-            message = stringResource(R.string.settings_shift_planning_alert_message_stage),
-            primaryAction = ReguertaDialogAction(
-                label = stringResource(R.string.common_action_confirm),
-                onClick = { onStage { isConfirmingStage = false } },
-            ),
-            secondaryAction = ReguertaDialogAction(
-                label = stringResource(R.string.common_action_cancel),
-                onClick = { isConfirmingStage = false },
-            ),
-            onDismissRequest = { isConfirmingStage = false },
-        )
-    }
+private val planningYearInput = InputTransformation.byValue { _, proposed ->
+    proposed.filter(Char::isDigit).take(4)
+}
+
+@Composable
+private fun PlanningSeasonField(state: TextFieldState, label: String) {
+    OutlinedTextField(
+        state = state,
+        modifier = Modifier.fillMaxWidth(),
+        labelPosition = TextFieldLabelPosition.Above(),
+        label = { Text(label, style = MaterialTheme.typography.bodyMedium) },
+        inputTransformation = planningYearInput,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        lineLimits = TextFieldLineLimits.SingleLine,
+    )
 }

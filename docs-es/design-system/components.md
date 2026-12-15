@@ -89,6 +89,10 @@ El contrato de componentes es:
   consumen valores semanticos de spacing, radio, icono, layout, tipografia, color
   y movimiento. El codigo de feature no usa escalado `.resize*` derivado del
   ancho.
+- La cabecera compartida usa `titleScreen`, con Cabin Sketch Bold de 30 puntos
+  y ajuste a Dynamic Type. Los títulos estándar pueden ocupar dos líneas y
+  reducirse hasta un 10 % si hace falta. En tamaños de accesibilidad, el título
+  ocupa las líneas necesarias y conserva el tamaño elegido.
 - Input conserva sin transformar el contenido localizado de su label para
   accesibilidad; no aplica mayusculas al string semantico localizado.
 - `ReguertaScreenScaffold` recibe el ancho del contenedor actual, limita el

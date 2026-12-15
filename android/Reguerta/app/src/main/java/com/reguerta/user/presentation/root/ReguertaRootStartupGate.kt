@@ -114,6 +114,7 @@ internal fun StartupVersionGateDialog(
                     label = stringResource(R.string.startup_update_action_later),
                     onClick = onDismissOptional,
                 ),
+                equalWidthActionsAtStandardTextSize = true,
                 onDismissRequest = onDismissOptional,
             )
         }
@@ -174,6 +175,7 @@ private fun StartupVersionGateFailureDialog(
             label = stringResource(R.string.startup_version_action_continue),
             onClick = onContinue,
         ),
+        equalWidthActionsAtStandardTextSize = true,
         onDismissRequest = {},
     )
 }

@@ -7,6 +7,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.FirebaseStorage
+import com.reguerta.user.data.shiftcoverage.FirebaseShiftCoverageRepository
 import com.reguerta.user.data.access.AuthenticatedFirebaseFunctionsClient
 import com.reguerta.user.data.access.FirebaseAuthorizedMemberResolver
 import com.reguerta.user.data.access.FirebaseAuthSessionProvider
@@ -31,6 +32,7 @@ import com.reguerta.user.data.notifications.FirestoreNotificationRepository
 import com.reguerta.user.data.notifications.FirebaseShiftNotificationDetailRepository
 import com.reguerta.user.data.profiles.FirestoreSharedProfileRepository
 import com.reguerta.user.data.products.FirestoreProductRepository
+import com.reguerta.user.data.products.FirebaseEcoBasketPricingRepository
 import com.reguerta.user.data.shiftplanning.FirestoreShiftPlanningRequestRepository
 import com.reguerta.user.data.shiftplanning.FirebaseShiftPlanningRequestContextClient
 import com.reguerta.user.data.shifts.FirestoreShiftRepository
@@ -129,6 +131,11 @@ class SessionViewModelFactory(
             storage = FirebaseStorage.getInstance(),
         )
 
+        var sessionOwner: SessionViewModel? = null
+        val coverageRepository = FirebaseShiftCoverageRepository.create(
+            auth, firebaseApp, currentSession = { sessionOwner?.currentCoverageSession() },
+            functionCaller = authenticatedFunctionsClient,
+        )
         return SessionViewModel(
             repository = repository,
             newsRepository = newsRepository,
@@ -170,6 +177,10 @@ class SessionViewModelFactory(
             },
             developImpersonationEnabled = false,
             initialNowOverrideMillis = DevelopmentTimeMachine.overrideNowMillis(),
-        ) as T
+            shiftCoverageRepository = coverageRepository,
+            ecoBasketPricingRepository = FirebaseEcoBasketPricingRepository(firestore, authenticatedFunctionsClient) {
+                auth.currentUser?.uid
+            },
+        ).also { sessionOwner = it } as T
     }
 }

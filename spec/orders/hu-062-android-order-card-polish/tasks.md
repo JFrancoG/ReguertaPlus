@@ -25,6 +25,7 @@ GitHub tracking:
 - [x] Run Android lint.
 - [x] Run Android instrumented tests or document why unavailable.
 - [x] Record manual visual/source checks.
+- [x] Align the personal summary rows on iOS and Android and check localized singular unit packaging. [Summary card review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#personal-order-summary-cards).
 
 Validation evidence:
 

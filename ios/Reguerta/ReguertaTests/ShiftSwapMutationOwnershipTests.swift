@@ -22,25 +22,37 @@ struct ShiftSwapMutationOwnershipTests {
     ) async throws {
         let repository = ControlledShiftSwapMutationRepository()
         let fixture = makeControlledShiftSwapMutationFixture(repository: repository)
-        let context = try #require(fixture.viewModel.authorizedSessionContext)
+        let model = fixture.viewModel
+        let context = try #require(model.authorizedSessionContext)
         let firstIntent = controlledShiftSwapIntent(firstKind, member: fixture.member, suffix: "_first")
-        seedControlledCreateDraftIfNeeded(firstIntent, in: fixture.viewModel)
-        let firstTask = try #require(
-            fixture.viewModel.startShiftSwapMutation(firstIntent, context: context)
-        )
+        seedControlledCreateDraftIfNeeded(firstIntent, in: model)
+        let firstTask = try #require(model.startShiftSwapMutation(firstIntent, context: context))
         try await repository.waitUntilTransitionStarts()
-        let firstToken = fixture.viewModel.activeShiftSwapMutationOperationId
+        let firstToken = model.activeShiftSwapMutationOperationId
+        let requestId = controlledShiftSwapRequestId("_first")
+        let candidateShiftId = controlledCandidateShiftId("_first")
+        let candidate = ShiftSwapCandidate(userId: "candidate", shiftId: candidateShiftId)
+        let otherCandidate = ShiftSwapCandidate(userId: "another-candidate", shiftId: candidateShiftId)
+        let expectedCancellingRequestID = firstKind == .cancel ? requestId : nil
+        #expect(model.cancellingShiftSwapRequestID == expectedCancellingRequestID)
+        let isConfirming = model.isConfirmingShiftSwap(requestId: requestId, candidate: candidate)
+        #expect(isConfirming == (firstKind == .apply))
+        #expect(!model.isConfirmingShiftSwap(requestId: requestId, candidate: otherCandidate))
+        #expect(!model.isConfirmingShiftSwap(requestId: "another-request", candidate: candidate))
 
         let secondIntent = controlledShiftSwapIntent(secondKind, member: fixture.member, suffix: "_second")
-        let secondTask = fixture.viewModel.startShiftSwapMutation(secondIntent, context: context)
+        let secondTask = model.startShiftSwapMutation(secondIntent, context: context)
 
         #expect(secondTask == nil)
-        #expect(fixture.viewModel.activeShiftSwapMutationOperationId == firstToken)
+        #expect(model.activeShiftSwapMutationOperationId == firstToken)
+        #expect(model.cancellingShiftSwapRequestID == expectedCancellingRequestID)
         #expect(repository.records().map(\.kind) == [firstKind])
 
         await repository.completeTransition(with: .failure(.unavailable))
         #expect(await firstTask.value == false)
-        expectControlledShiftSwapOwnerIsReleased(fixture.viewModel)
+        #expect(model.cancellingShiftSwapRequestID == nil)
+        #expect(!model.isConfirmingShiftSwap(requestId: requestId, candidate: candidate))
+        expectControlledShiftSwapOwnerIsReleased(model)
     }
 
     @Test(arguments: ControlledShiftSwapMutationKind.allCases, ControlledShiftSwapLateCompletion.allCases)
@@ -137,21 +149,30 @@ struct ShiftSwapMutationOwnershipTests {
         expectControlledShiftSwapOwnerIsReleased(fixture.viewModel)
     }
 
-    @Test
-    func publicRejectSendsUnavailableResponseAndPublishesItsExactAcknowledgement() async throws {
+    @Test(arguments: [ShiftSwapResponseStatus.available, .unavailable])
+    func publicResponseMarksOnlyTheSendingOption(_ response: ShiftSwapResponseStatus) async throws {
         let repository = ControlledShiftSwapMutationRepository()
         let fixture = makeControlledShiftSwapMutationFixture(repository: repository)
-        let suffix = "_public_reject"
+        let model = fixture.viewModel
+        let suffix = "_public_response"
         seedControlledPublicMutationState(.respond, fixture: fixture, suffix: suffix)
         let requestId = controlledShiftSwapRequestId(suffix)
         let candidateShiftId = controlledCandidateShiftId(suffix)
+        let candidate = ShiftSwapCandidate(userId: fixture.member.id, shiftId: candidateShiftId)
+        let otherCandidate = ShiftSwapCandidate(userId: fixture.member.id, shiftId: "another-shift")
+        #expect(model.sendingShiftSwapResponse(requestId: requestId, candidate: candidate) == nil)
 
-        fixture.viewModel.rejectShiftSwapRequest(
-            requestId: requestId,
-            candidateShiftId: candidateShiftId
-        )
-        let mutationTask = try #require(fixture.viewModel.shiftSwapMutationTask)
+        if response == .available {
+            model.acceptShiftSwapRequest(requestId: requestId, candidateShiftId: candidateShiftId)
+        } else {
+            model.rejectShiftSwapRequest(requestId: requestId, candidateShiftId: candidateShiftId)
+        }
+        let mutationTask = try #require(model.shiftSwapMutationTask)
         try await repository.waitUntilTransitionStarts()
+        #expect(model.sendingShiftSwapResponse(requestId: requestId, candidate: candidate) == response)
+        #expect(model.sendingShiftSwapResponse(requestId: requestId, candidate: otherCandidate) == nil)
+        #expect(model.sendingShiftSwapResponse(requestId: "another-request", candidate: candidate) == nil)
+        #expect(!model.canSubmitShiftSwapRequestMutation(for: requestId))
         #expect(
             repository.records() == [
                 ControlledShiftSwapMutationRecord(
@@ -159,20 +180,19 @@ struct ShiftSwapMutationOwnershipTests {
                     environment: .develop,
                     requestId: requestId,
                     candidateShiftId: candidateShiftId,
-                    response: .unavailable
+                    response: response
                 )
             ]
         )
 
-        await repository.completeTransition(
-            with: .success(controlledShiftSwapResult(.respond, suffix: suffix))
-        )
+        await repository.completeTransition(with: .success(controlledShiftSwapResult(.respond, suffix: suffix)))
         #expect(await mutationTask.value)
+        #expect(model.sendingShiftSwapResponse(requestId: requestId, candidate: candidate) == nil)
         #expect(
-            fixture.viewModel.shiftSwapAcknowledgements[requestId] == .respond(
+            model.shiftSwapAcknowledgements[requestId] == .respond(
                 userId: fixture.member.id,
                 candidateShiftId: candidateShiftId,
-                response: .unavailable
+                response: response
             )
         )
     }

@@ -2,11 +2,13 @@ import Foundation
 
 @testable import Reguerta
 
-final class ConfirmingVisibilityMemberRepository: MemberRepository {
+final class VisibilityUpdateMemberRepository: MemberRepository {
     private let memberValue: Member
+    private let acceptsUpdate: Bool
 
-    init(member: Member) {
+    init(member: Member, acceptsUpdate: Bool) {
         memberValue = member
+        self.acceptsUpdate = acceptsUpdate
     }
 
     func member(id: String, environment _: SessionEnvironment) async -> Member? {
@@ -21,8 +23,9 @@ final class ConfirmingVisibilityMemberRepository: MemberRepository {
         member: Member,
         enabled: Bool,
         environment _: SessionEnvironment
-    ) async -> Member {
-        member.copy(producerCatalogEnabled: enabled)
+    ) async throws -> Member {
+        guard acceptsUpdate else { throw ProductReadTestError.rejected }
+        return member.copy(producerCatalogEnabled: enabled)
     }
 }
 
@@ -133,7 +136,7 @@ actor SuspendedImagePipelineManager: ImagePipelineManager {
 @MainActor
 final class ControlledProductRepository: ProductRepository {
     private var itemsById: [String: Product]
-    private let rejectsReads: Bool
+    var rejectsReads: Bool
     private(set) var readCount = 0
     private(set) var writeCount = 0
 

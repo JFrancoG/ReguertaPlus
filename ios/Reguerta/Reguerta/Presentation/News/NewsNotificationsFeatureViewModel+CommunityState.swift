@@ -1,7 +1,87 @@
+import Foundation
+
 extension NewsNotificationsFeatureViewModel {
+    func beginNewsListVisit() -> UUID? {
+        guard captureAuthorizedSessionContext() != nil else { return nil }
+        let visitID = UUID()
+        newsListVisitID = visitID
+        pendingNewsLoadFailureID = nil
+        return visitID
+    }
+
+    func leaveNewsListRoute() {
+        newsListVisitID = nil
+        pendingNewsLoadFailureID = nil
+        leaveNewsFeedbackRoute()
+    }
+
+    func leaveNewsFeedbackRoute() {
+        newsFeedbackRouteRevision &+= 1
+        pendingNewsImageUploadFailure = nil
+        if let pendingNewsDeletion { clearPendingNewsDeletion(pendingNewsDeletion) }
+        pendingNewsDeletionFeedback = nil
+        pendingNewsPublicationFeedback = nil
+    }
+
+    func dismissNewsLoadFailure(id: UInt64) {
+        guard pendingNewsLoadFailureID == id else { return }
+        pendingNewsLoadFailureID = nil
+    }
+
+    func beginNotificationsInboxVisit() -> UUID {
+        _ = captureAuthorizedSessionContext()
+        let visitID = UUID()
+        notificationsInboxVisitID = visitID
+        notificationsInboxState = .awaitingSnapshot
+        return visitID
+    }
+
+    func retryNotificationsInboxLoad(failedOperationID: UInt64) async {
+        guard let visitID = notificationsInboxVisitID, notificationsInboxState == .failed(failedOperationID),
+              !isLoadingNotifications else { return }
+        await refreshNotifications(inboxVisitID: visitID, preservesNotificationDetail: true)
+        guard notificationsInboxVisitID == visitID, notificationsInboxState == .loaded,
+              let eventID = pendingNotificationsInboxPushEventID else { return }
+        pendingNotificationsInboxPushEventID = nil
+        await openNotificationDetail(eventID: eventID)
+    }
+
+    func canStartNotificationsRefresh(_ inboxVisitID: UUID?) -> Bool {
+        if let inboxVisitID {
+            notificationsInboxVisitID == inboxVisitID
+        } else {
+            activeNotificationsInboxRefreshOperationID == nil
+        }
+    }
+
+    func isCurrentNotificationsRefresh(_ operationId: UInt64, context: SessionContext) -> Bool {
+        activeNotificationsRefreshOperationId == operationId && isCurrentSession(context)
+    }
+
+    func reportNotificationsRefreshFailure(
+        operationID: UInt64,
+        context: SessionContext,
+        inboxVisitID: UUID?,
+        failureFeedbackOwnership: NotificationMutationEditorOwnership?
+    ) {
+        guard !Task.isCancelled, isCurrentNotificationsRefresh(operationID, context: context) else { return }
+        if let inboxVisitID {
+            guard notificationsInboxVisitID == inboxVisitID else { return }
+            notificationsInboxState = .failed(operationID)
+        } else if notificationsInboxVisitID == nil,
+                  failureFeedbackOwnership.map(isCurrentNotificationMutationEditor(_:)) ?? true {
+            feedbackCenter.show(AccessL10nKey.feedbackUnableLoadData)
+        }
+    }
+
     func applyNewsSnapshot(_ allNews: [NewsArticle], member: Member) {
         latestNews = Array(allNews.filter(\.active).prefix(3))
         newsFeed = member.canPublishNews ? allNews : allNews.filter(\.active)
+        invalidateNewsPublicationChangeIfStale()
+        if activeNewsMutationOperationId == nil, let pendingNewsDeletion,
+           !newsFeed.contains(where: { $0.id == pendingNewsDeletion.newsID }) {
+            clearPendingNewsDeletion(pendingNewsDeletion)
+        }
     }
 
     func applyNotificationsSnapshot(
@@ -36,6 +116,7 @@ extension NewsNotificationsFeatureViewModel {
         newsFeed = []
         isLoadingNews = false
         activeNewsRefreshOperationId = nil
+        leaveNewsListRoute()
     }
 
     func resetNotificationsFeed() {
@@ -47,12 +128,26 @@ extension NewsNotificationsFeatureViewModel {
         notificationsStateRevision &+= 1
         isLoadingNotifications = false
         activeNotificationsRefreshOperationId = nil
+        activeNotificationsInboxRefreshOperationID = nil
+        notificationsInboxVisitID = nil
+        pendingNotificationsInboxPushEventID = nil
+        notificationsInboxState = .awaitingSnapshot
         isPushNotificationPermissionActive = true
         showsPushNotificationPermissionDialog = false
         didDismissPushNotificationPermissionDialogForVisit = false
     }
 
+    func leaveNotificationsRoute() {
+        activeNotificationsRouteOperationId = nil
+        activeNotificationsInboxRefreshOperationID = nil
+        notificationsInboxVisitID = nil
+        pendingNotificationsInboxPushEventID = nil
+        notificationsInboxState = .awaitingSnapshot
+        clearNotificationShiftDetail()
+    }
+
     func clearNotificationShiftDetail() {
+        notificationDetailFailure = nil
         notificationShiftDetail = nil
         loadingNotificationDetailEventID = nil
         activeNotificationDetailOperationId = nil

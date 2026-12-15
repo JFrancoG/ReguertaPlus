@@ -6,6 +6,35 @@ import Testing
 @Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct ReguertaOrdersHistoryViewModelTests {
+    @Test(arguments: [-11, 14])
+    func orderWeekDatesUseTheCalendarTimeZoneAcrossYears(utcOffsetHours: Int) throws {
+        let timeZone = try #require(TimeZone(secondsFromGMT: utcOffsetHours * 3_600))
+        let option = try #require(orderHistoryWeekOption(weekKey: "2020-W53", timeZone: timeZone))
+
+        #expect(option.rangeLabel == "28 dic - 3 ene")
+    }
+
+    @Test(arguments: [
+        ("Ecocesta 1 ud(s).", "1 ud.", "Ecocesta 1 ud."),
+        ("1 ud(s).", "1 ud.", "1 ud."),
+        ("Ecocesta 1 ud.", "1 ud.", "Ecocesta 1 ud."),
+        ("Caja 11 ud(s).", "1 ud.", "Caja 11 ud(s)."),
+        ("Caja 1,1 ud(s).", "1 ud.", "Caja 1,1 ud(s)."),
+        ("Granel 1 kg", "1 ud.", "Granel 1 kg"),
+        ("Eco basket 1 ud(s).", "1 unit", "Eco basket 1 unit")
+    ])
+    func personalOrderPackagingDisplaysSingularUnits(packaging: String, singleUnitLabel: String, expected: String) {
+        let line = PersonalOrderSummaryLineContent(
+            id: "fixture",
+            productName: "Producto",
+            packagingLine: packaging,
+            quantityText: "2 uds.",
+            subtotalText: "26,00 €"
+        )
+
+        #expect(line.displayedPackagingLine(singleUnitLabel: singleUnitLabel) == expected)
+    }
+
     @Test func myOrdersHistoryPresentationUsesTheActiveEnglishLocale() throws {
         let option = try #require(
             orderHistoryWeekOption(
@@ -17,14 +46,12 @@ struct ReguertaOrdersHistoryViewModelTests {
             option,
             locale: Locale(identifier: "en_US"),
             weekLabel: "Week",
-            shortWeekLabel: "Wk",
-            orderLabel: "Order"
+            shortWeekLabel: "Wk"
         )
 
         #expect(presentation.rangeLabel == "Jun 29 - Jul 5")
         #expect(presentation.title == "2026 Week 27")
         #expect(presentation.pickerLabel == "Jun 29 - Jul 5 · 2026 Wk 27")
-        #expect(presentation.orderTitle == "Order Jun 29 - Jul 5")
     }
 
     @Test func orderSummariesLocalizeGenericUnitLabelsOnly() {
@@ -58,7 +85,7 @@ struct ReguertaOrdersHistoryViewModelTests {
         )
     }
 
-    @Test func myOrdersHistorySelectsPreviousIsoWeekAndFormatsHeader() async {
+    @Test func myOrdersHistorySelectsPreviousIsoWeekAndExposesDateRange() async {
         let repository = InMemoryOrdersRepository()
         await repository.setOrderHistoryWeekKeys(["2026-W21"], forMemberId: "member_1")
         await repository.setPreviousOrder(previousOrderSnapshot(weekKey: "2026-W21"), forWeekKey: "2026-W21")
@@ -69,7 +96,7 @@ struct ReguertaOrdersHistoryViewModelTests {
         )
 
         #expect(viewModel.selectedWeekKey == "2026-W21")
-        #expect(viewModel.selectedWeek?.orderTitle == "Pedido 18 may - 24 may")
+        #expect(viewModel.selectedWeek?.rangeLabel == "18 may - 24 may")
         #expect(viewModel.selectedWeek?.title == "2026 Semana 21")
         guard case .loaded(let snapshot) = viewModel.loadState else {
             Issue.record("Expected previous ISO week order to load")
@@ -104,6 +131,27 @@ struct ReguertaOrdersHistoryViewModelTests {
             return
         }
         #expect(snapshot.weekKey == "2026-W19")
+    }
+
+    @Test func myOrdersHistoryRetriesAnUnavailableWeekIndex() async {
+        let repository = InMemoryOrdersRepository()
+        await repository.setPreviousOrder(previousOrderSnapshot(weekKey: "2026-W19"), forWeekKey: "2026-W19")
+        await repository.setPreviousOrderError(InMemoryOrdersRepositoryError.forcedFailure)
+        let viewModel = makeMyOrdersHistoryViewModel(repository: repository)
+
+        await viewModel.appear(context: myOrdersHistoryContext(nowMillis: testMillis(year: 2026, month: 5, day: 25)))
+
+        #expect(viewModel.loadState == .error)
+        #expect(viewModel.availableWeeks.map(\.weekKey) == ["2026-W21"])
+        #expect(!viewModel.canGoPrevious)
+
+        await repository.setPreviousOrderError(nil)
+        await viewModel.retry()
+
+        #expect(viewModel.availableWeeks.map(\.weekKey) == ["2026-W19", "2026-W20", "2026-W21"])
+        #expect(viewModel.selectedWeekKey == "2026-W21")
+        #expect(viewModel.loadState == .empty)
+        #expect(viewModel.canGoPrevious)
     }
 
     @Test func myOrdersHistoryRetryKeepsSelectedWeek() async {

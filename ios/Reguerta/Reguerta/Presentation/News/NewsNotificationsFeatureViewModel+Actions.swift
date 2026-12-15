@@ -1,5 +1,15 @@
 import Foundation
 
+struct NewsDeletionFeedback {
+    enum Outcome: Equatable {
+        case deleted
+        case failed
+    }
+
+    let request: NewsNotificationsFeatureViewModel.NewsDeletionOwnership
+    let outcome: Outcome
+}
+
 extension NewsNotificationsFeatureViewModel {
     func updateNewsDraft(
         _ update: (inout NewsDraft) -> Void
@@ -9,6 +19,7 @@ extension NewsNotificationsFeatureViewModel {
         guard draft != newsDraft else { return }
         newsDraft = draft
         newsDraftRevision &+= 1
+        pendingNewsSaveFailureID = nil
     }
 
     func updateNotificationDraft(
@@ -19,6 +30,7 @@ extension NewsNotificationsFeatureViewModel {
         guard draft != notificationDraft else { return }
         notificationDraft = draft
         notificationDraftRevision &+= 1
+        pendingNotificationSendFailureID = nil
     }
 
     @discardableResult func startCreatingNews() -> Bool {
@@ -64,6 +76,17 @@ extension NewsNotificationsFeatureViewModel {
         return confirmation.newsId
     }
 
+    func dismissNewsSaveFailure(id: UInt64) {
+        guard pendingNewsSaveFailureID == id else { return }
+        pendingNewsSaveFailureID = nil
+    }
+
+    func leaveNewsSaveFailureRoute() {
+        newsSaveFailureRouteRevision &+= 1
+        pendingNewsSaveFailureID = nil
+        leaveNewsFeedbackRoute()
+    }
+
     @discardableResult func startCreatingNotification() -> Bool {
         guard let context = captureAuthorizedSessionContext() else { return false }
         guard context.canSendAdminNotifications else {
@@ -87,6 +110,11 @@ extension NewsNotificationsFeatureViewModel {
         clearNotificationEditor()
     }
 
+    func dismissNotificationSendFailure(id: UInt64) {
+        guard pendingNotificationSendFailureID == id else { return }
+        pendingNotificationSendFailureID = nil
+    }
+
     func dismissPushNotificationPermissionDialog() {
         showsPushNotificationPermissionDialog = false
         didDismissPushNotificationPermissionDialogForVisit = true
@@ -98,14 +126,32 @@ extension NewsNotificationsFeatureViewModel {
         pushNotificationPermissionProvider.openSettings()
     }
 
-    func requestNewsDeletion(newsId: String) {
+    func requestNewsDeletion(newsId: String, fromEditor: Bool = false) {
+        guard let context = captureAuthorizedSessionContext() else { return }
+        guard context.canPublishNews else {
+            feedbackCenter.show(AccessL10nKey.feedbackOnlyAdminDeleteNews)
+            return
+        }
+        guard pendingNewsPublicationChange == nil, !isUploadingNewsImage, pendingNewsSaveConfirmation == nil,
+              pendingNewsPublicationFeedback == nil, pendingNewsDeletionFeedback == nil,
+              pendingNewsImageUploadFailure == nil,
+              newsFeed.contains(where: { $0.id == newsId }), !fromEditor || editingNewsId == newsId else { return }
         newsDeletionRevision &+= 1
-        pendingNewsDeletionId = newsId
+        pendingNewsDeletion = NewsDeletionOwnership(
+            revision: newsDeletionRevision,
+            routeRevision: newsFeedbackRouteRevision,
+            newsID: newsId,
+            context: context,
+            editor: fromEditor ? captureNewsMutationEditorOwnership() : nil
+        )
     }
 
-    func clearPendingNewsDeletion() {
+    func clearPendingNewsDeletion(_ ownership: NewsDeletionOwnership? = nil) {
+        if let ownership, pendingNewsDeletion != ownership {
+            return
+        }
         newsDeletionRevision &+= 1
-        pendingNewsDeletionId = nil
+        pendingNewsDeletion = nil
     }
 
     func saveNews() async -> Bool {
@@ -119,12 +165,15 @@ extension NewsNotificationsFeatureViewModel {
             feedbackCenter.show(AccessL10nKey.feedbackNewsTitleBodyRequired)
             return false
         }
-        guard !isUploadingNewsImage,
+        guard pendingNewsSaveFailureID == nil, pendingNewsPublicationFeedback == nil,
+              pendingNewsDeletionFeedback == nil, pendingNewsImageUploadFailure == nil, !isUploadingNewsImage,
               let mutationOperationId = beginNewsMutationOperation(isSaving: true) else {
             return false
         }
+        defer { finishNewsMutationOperation(mutationOperationId) }
 
         let editorOwnership = captureNewsMutationEditorOwnership()
+        let failureRouteRevision = newsSaveFailureRouteRevision
         let existing = newsFeed.first(where: { $0.id == editorOwnership.newsID })
         let article = newsArticleForSave(
             draft: normalizedDraft,
@@ -134,23 +183,21 @@ extension NewsNotificationsFeatureViewModel {
         )
         let saved: NewsArticle
         do {
-            saved = try await newsRepository.upsert(article: article, environment: context.environment)
+            let target = context.environment
+            let isEdit = editorOwnership.newsID != nil
+            saved = try await newsRepository.upsert(article: article, environment: target, preserveVisibility: isEdit)
             try Task.checkCancellation()
         } catch is CancellationError {
-            finishNewsMutationOperation(mutationOperationId)
             return false
         } catch {
-            if isCurrentNewsMutation(mutationOperationId, context: context),
+            if !Task.isCancelled, newsSaveFailureRouteRevision == failureRouteRevision,
+               isCurrentNewsMutation(mutationOperationId, context: context),
                isCurrentNewsMutationEditor(editorOwnership) {
-                feedbackCenter.show(AccessL10nKey.feedbackUnableSaveChanges)
+                pendingNewsSaveFailureID = mutationOperationId
             }
-            finishNewsMutationOperation(mutationOperationId)
             return false
         }
-        guard isCurrentNewsMutation(mutationOperationId, context: context) else {
-            finishNewsMutationOperation(mutationOperationId)
-            return false
-        }
+        guard isCurrentNewsMutation(mutationOperationId, context: context) else { return false }
 
         return applyConfirmedNewsSave(
             saved,
@@ -161,59 +208,48 @@ extension NewsNotificationsFeatureViewModel {
         )
     }
 
-    func confirmNewsDeletion() async {
-        guard let context = captureAuthorizedSessionContext() else { return }
-        guard context.canPublishNews else {
-            feedbackCenter.show(AccessL10nKey.feedbackOnlyAdminDeleteNews)
-            return
-        }
-        guard let newsId = pendingNewsDeletionId,
+    @discardableResult
+    func confirmNewsDeletion(_ ownership: NewsDeletionOwnership) async -> Bool {
+        guard isCurrentNewsDeletion(ownership), !isUploadingNewsImage,
+              newsFeed.contains(where: { $0.id == ownership.newsID }),
               let mutationOperationId = beginNewsMutationOperation(isSaving: false) else {
-            return
+            return false
         }
-        let deletionOwnership = NewsDeletionOwnership(
-            revision: newsDeletionRevision,
-            newsID: newsId
-        )
+        defer { finishNewsMutationOperation(mutationOperationId) }
+        let context = ownership.context
 
         let deleted: Bool
         do {
-            deleted = try await newsRepository.delete(
-                newsId: newsId,
-                environment: context.environment
-            )
+            deleted = try await newsRepository.delete(newsId: ownership.newsID, environment: context.environment)
             try Task.checkCancellation()
         } catch is CancellationError {
-            finishNewsMutationOperation(mutationOperationId)
-            return
+            return false
         } catch {
-            if isCurrentNewsMutation(mutationOperationId, context: context),
-               isCurrentNewsDeletion(deletionOwnership) {
-                feedbackCenter.show(AccessL10nKey.feedbackNewsDeleteFailed)
-            }
-            finishNewsMutationOperation(mutationOperationId)
-            return
+            guard isCurrentNewsMutation(mutationOperationId, context: context) else { return false }
+            showNewsDeletionFeedback(ownership, outcome: .failed)
+            return false
         }
-        guard deleted, isCurrentNewsMutation(mutationOperationId, context: context) else {
-            if isCurrentNewsMutation(mutationOperationId, context: context),
-               isCurrentNewsDeletion(deletionOwnership) {
-                feedbackCenter.show(AccessL10nKey.feedbackNewsDeleteFailed)
-            }
-            finishNewsMutationOperation(mutationOperationId)
-            return
+        guard isCurrentNewsMutation(mutationOperationId, context: context) else { return false }
+        guard deleted else {
+            showNewsDeletionFeedback(ownership, outcome: .failed)
+            return false
         }
 
         invalidateNewsRefreshForConfirmedMutation()
-        removeConfirmedNews(newsID: newsId)
-        if editingNewsId == newsId {
-            clearNewsEditor()
-        }
-        if isCurrentNewsDeletion(deletionOwnership) {
-            pendingNewsDeletionId = nil
-            feedbackCenter.show(AccessL10nKey.feedbackNewsDeleted)
-        }
-        finishNewsMutationOperation(mutationOperationId)
-        scheduleNewsConvergence(feedbackOwnership: .deletion(deletionOwnership))
+        removeConfirmedNews(newsID: ownership.newsID)
+        showNewsDeletionFeedback(ownership, outcome: .deleted)
+        scheduleNewsConvergence(feedbackOwnership: .deletion(ownership))
+        return true
+    }
+
+    private func showNewsDeletionFeedback(_ ownership: NewsDeletionOwnership, outcome: NewsDeletionFeedback.Outcome) {
+        guard !Task.isCancelled, isCurrentNewsDeletion(ownership) else { return }
+        pendingNewsDeletion = nil
+        pendingNewsDeletionFeedback = NewsDeletionFeedback(request: ownership, outcome: outcome)
+    }
+
+    var isNotificationSendEnabled: Bool {
+        !isSendingNotification && notificationDraft.normalizedForSending != nil
     }
 
     func sendNotification() async -> Bool {
@@ -222,12 +258,9 @@ extension NewsNotificationsFeatureViewModel {
             feedbackCenter.show(AccessL10nKey.feedbackOnlyAdminSendNotification)
             return false
         }
-        let normalizedDraft = notificationDraft.normalized
-        guard !normalizedDraft.title.isEmpty, !normalizedDraft.body.isEmpty else {
-            feedbackCenter.show(AccessL10nKey.feedbackNotificationTitleBodyRequired)
-            return false
-        }
-        guard let mutationOperationId = beginNotificationMutationOperation() else { return false }
+        guard let normalizedDraft = notificationDraft.normalizedForSending else { return false }
+        guard pendingNotificationSendFailureID == nil,
+              let mutationOperationId = beginNotificationMutationOperation() else { return false }
 
         let editorOwnership = captureNotificationMutationEditorOwnership()
         let event = notificationEventForSend(draft: normalizedDraft, context: context)
@@ -242,9 +275,9 @@ extension NewsNotificationsFeatureViewModel {
             finishNotificationMutationOperation(mutationOperationId)
             return false
         } catch {
-            if isCurrentNotificationMutation(mutationOperationId, context: context),
+            if !Task.isCancelled, isCurrentNotificationMutation(mutationOperationId, context: context),
                isCurrentNotificationMutationEditor(editorOwnership) {
-                feedbackCenter.show(AccessL10nKey.feedbackUnableSaveChanges)
+                pendingNotificationSendFailureID = mutationOperationId
             }
             finishNotificationMutationOperation(mutationOperationId)
             return false
@@ -268,9 +301,11 @@ extension NewsNotificationsFeatureViewModel {
             feedbackCenter.show(AccessL10nKey.feedbackOnlyAdminPublishNews)
             return
         }
-        guard activeNewsMutationOperationId == nil, !isSavingNews else { return }
+        guard canManageSavedNews, pendingNewsPublicationChange == nil, pendingNewsDeletion == nil,
+              pendingNewsSaveFailureID == nil else { return }
         let editorRevision = newsEditorRevision
         let editorNewsID = editingNewsId
+        let routeRevision = newsFeedbackRouteRevision
         guard let operationId = beginNewsImageUploadOperation() else { return }
         defer {
             finishNewsImageUploadOperation(operationId)
@@ -284,7 +319,7 @@ extension NewsNotificationsFeatureViewModel {
                 request: request
             )
             try Task.checkCancellation()
-            guard isCurrentNewsImageUpload(
+            guard newsFeedbackRouteRevision == routeRevision, isCurrentNewsImageUpload(
                 operationId,
                 editorRevision: editorRevision,
                 editorNewsID: editorNewsID,
@@ -296,14 +331,17 @@ extension NewsNotificationsFeatureViewModel {
         } catch is CancellationError {
             return
         } catch {
-            if isCurrentNewsImageUpload(
+            guard !Task.isCancelled, newsFeedbackRouteRevision == routeRevision, isCurrentNewsImageUpload(
                 operationId,
                 editorRevision: editorRevision,
                 editorNewsID: editorNewsID,
                 context: context
-            ) {
-                feedbackCenter.show(AccessL10nKey.feedbackUnableSaveChanges)
-            }
+            ) else { return }
+            pendingNewsImageUploadFailure = NewsImageUploadFailure(
+                operationId: operationId,
+                routeRevision: routeRevision,
+                context: context
+            )
         }
     }
 

@@ -24,6 +24,8 @@
 - [x] Execute unit tests for impacted areas.
 - [x] Execute required integration tests.
 - [x] Perform full manual acceptance validation.
+- [x] Separate the preparation actions from the state label and verify that failed writes leave the card available for retry. [Preparation actions review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#producer-preparation-actions-and-failed-saves).
+- [x] Verify delivery, retry after a failed save, and isolation between producers. [Delivery confirmation review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#delivery-confirmation-by-producer).
 
 ## 6. Documentation
 - [x] Update technical notes in the linked issue.

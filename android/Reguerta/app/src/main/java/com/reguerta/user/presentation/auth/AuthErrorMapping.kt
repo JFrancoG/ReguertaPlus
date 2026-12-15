@@ -33,6 +33,8 @@ fun mapAuthFailure(reason: AuthSignInFailureReason, flow: AuthErrorFlow): AuthEr
                 AuthErrorUiMapping(emailErrorRes = R.string.auth_error_user_disabled)
             AuthSignInFailureReason.EMAIL_NOT_VERIFIED ->
                 AuthErrorUiMapping(globalMessageRes = R.string.auth_error_email_not_verified)
+            AuthSignInFailureReason.VERIFICATION_RESEND_FAILED ->
+                AuthErrorUiMapping(globalMessageRes = R.string.login_verification_resend_failed_message)
             AuthSignInFailureReason.TOO_MANY_REQUESTS ->
                 AuthErrorUiMapping(globalMessageRes = R.string.auth_error_too_many_requests)
             AuthSignInFailureReason.NETWORK ->
@@ -60,7 +62,9 @@ fun mapAuthFailure(reason: AuthSignInFailureReason, flow: AuthErrorFlow): AuthEr
                 AuthErrorUiMapping(globalMessageRes = R.string.auth_error_too_many_requests)
             AuthSignInFailureReason.NETWORK ->
                 AuthErrorUiMapping(globalMessageRes = R.string.auth_error_network)
-            AuthSignInFailureReason.UNKNOWN ->
+            AuthSignInFailureReason.VERIFICATION_RESEND_FAILED,
+            AuthSignInFailureReason.UNKNOWN,
+            ->
                 AuthErrorUiMapping(globalMessageRes = R.string.auth_error_unknown)
         }
 
@@ -80,6 +84,7 @@ fun mapAuthFailure(reason: AuthSignInFailureReason, flow: AuthErrorFlow): AuthEr
             AuthSignInFailureReason.EMAIL_ALREADY_IN_USE,
             AuthSignInFailureReason.WEAK_PASSWORD,
             AuthSignInFailureReason.EMAIL_NOT_VERIFIED,
+            AuthSignInFailureReason.VERIFICATION_RESEND_FAILED,
             ->
                 AuthErrorUiMapping(globalMessageRes = R.string.auth_error_unknown)
         }

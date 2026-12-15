@@ -13,10 +13,16 @@ class ChainedNewsRepository(
         return if (primaryNews.isNotEmpty()) primaryNews else fallback.getNewsFor(member)
     }
 
-    override suspend fun upsertNews(article: NewsArticle): NewsArticle {
+    override suspend fun upsertNews(article: NewsArticle, preserveVisibility: Boolean): NewsArticle {
+        if (preserveVisibility) return primary.upsertNews(article, preserveVisibility = true)
+
         val fallbackUpdated = fallback.upsertNews(article)
         val primaryUpdated = runCatching { primary.upsertNews(article) }.getOrNull()
         return primaryUpdated ?: fallbackUpdated
+    }
+
+    override suspend fun setNewsActive(newsId: String, active: Boolean) {
+        primary.setNewsActive(newsId, active)
     }
 
     override suspend fun deleteNews(newsId: String): Boolean {

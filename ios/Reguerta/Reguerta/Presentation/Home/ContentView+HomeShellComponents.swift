@@ -283,7 +283,6 @@ struct HomeWeeklySummaryCardView: View {
 }
 
 struct HomeActionRowView: View {
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     let tokens: ReguertaDesignTokens
@@ -291,26 +290,12 @@ struct HomeActionRowView: View {
     let onOpenMyOrder: () -> Void
     let onOpenReceivedOrders: () -> Void
 
-    private func localizedKey(_ key: String) -> LocalizedStringKey { LocalizedStringKey(key) }
-
     var body: some View {
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: tokens.spacing.sm) {
-                actionRowContent
-            }
-        } else {
-            actionRowContent
-        }
-    }
-
-    private var actionRowContent: some View {
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(spacing: tokens.spacing.sm))
             : AnyLayout(HStackLayout(spacing: tokens.spacing.sm))
-        let panelShape = RoundedRectangle(cornerRadius: tokens.radius.lg)
-
-        return layout {
-            actionTile(
+        layout {
+            orderButton(
                 titleKey: AccessL10nKey.myOrder,
                 subtitleKey: presentation.myOrderSubtitleKey,
                 primary: true,
@@ -318,7 +303,7 @@ struct HomeActionRowView: View {
                 action: onOpenMyOrder
             )
             if presentation.canOpenReceivedOrders {
-                actionTile(
+                orderButton(
                     titleKey: AccessL10nKey.homeShellActionReceivedOrders,
                     subtitleKey: nil,
                     primary: false,
@@ -327,51 +312,44 @@ struct HomeActionRowView: View {
                 )
             }
         }
-        .padding(tokens.spacing.sm)
-        .background(tokens.colors.surfaceSecondary, in: panelShape)
     }
 
-    private func actionTile(
+    private func orderButton(
         titleKey: String,
         subtitleKey: String?,
         primary: Bool,
         enabled: Bool,
         action: @escaping () -> Void
     ) -> some View {
-        let accessibilityIdentifier = titleKey == AccessL10nKey.myOrder
-            ? "home.module.myOrder"
-            : "home.module.receivedOrders"
-
+        let colors = tokens.colors
+        let shape = RoundedRectangle(cornerRadius: tokens.radius.lg)
+        let background = enabled ? (primary ? colors.actionPrimary : colors.surfacePrimary) : colors.surfaceSecondary
+        let foreground = enabled ? (primary ? colors.actionOnPrimary : colors.actionPrimary) : colors.textPrimary
         return Button(action: action) {
-            VStack(alignment: .center, spacing: tokens.spacing.xs) {
-                Text(localizedKey(titleKey))
+            VStack(spacing: tokens.spacing.xs) {
+                Text(LocalizedStringKey(titleKey))
                     .font(tokens.typography.titleCard.weight(.semibold))
-                    .foregroundStyle(primary ? tokens.colors.actionPrimary : tokens.colors.textPrimary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(subtitleKey == nil ? 2 : 1)
-                    .minimumScaleFactor(0.82)
                 if let subtitleKey {
-                    Text(localizedKey(subtitleKey))
+                    Text(LocalizedStringKey(subtitleKey))
                         .font(tokens.typography.label)
-                        .foregroundStyle(tokens.colors.textSecondary)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(1)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: HomeDashboardLayout.actionMinimumHeight, alignment: .center)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(tokens.spacing.md)
-            .contentShape(RoundedRectangle(cornerRadius: tokens.radius.md))
-            .homeActionTileGlass(
-                tokens: tokens,
-                primary: primary,
-                enabled: enabled,
-                colorScheme: colorScheme
-            )
-            .opacity(enabled ? 1 : 0.55)
+            .frame(maxWidth: .infinity, minHeight: HomeDashboardLayout.actionMinimumHeight)
+            .foregroundStyle(foreground)
+            .background(background, in: shape)
+            .overlay {
+                if !primary {
+                    shape.strokeBorder(colors.actionPrimary, lineWidth: 1)
+                }
+            }
+            .contentShape(shape)
         }
         .disabled(!enabled)
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(accessibilityIdentifier)
+        .buttonStyle(ReguertaContrastPreservingButtonStyle())
+        .accessibilityIdentifier(primary ? "home.module.myOrder" : "home.module.receivedOrders")
     }
 }
 
@@ -391,39 +369,6 @@ struct HomeActionRowView: View {
     )
     .environment(\.dynamicTypeSize, .accessibility5)
     .frame(width: 320)
-}
-
-private extension View {
-    @ViewBuilder
-    func homeActionTileGlass(
-        tokens: ReguertaDesignTokens,
-        primary: Bool,
-        enabled: Bool,
-        colorScheme: ColorScheme
-    ) -> some View {
-        let shape = RoundedRectangle(cornerRadius: tokens.radius.md)
-        let isDarkMode = colorScheme == .dark
-        let neutralTint = isDarkMode ? Color.black.opacity(0.32) : Color.white.opacity(0.40)
-        let primaryTint = tokens.colors.actionPrimary.opacity(
-            ReguertaContrastContract.maximumActionTintOpacity
-        )
-        let tint = primary ? primaryTint : neutralTint
-
-        if #available(iOS 26.0, *) {
-            self
-                .background(tokens.colors.surfacePrimary, in: shape)
-                .glassEffect(
-                    .regular
-                        .tint(tint)
-                        .interactive(enabled),
-                    in: shape
-                )
-        } else {
-            self
-                .background(tint, in: shape)
-                .background(tokens.colors.surfacePrimary, in: shape)
-        }
-    }
 }
 
 private extension HomeOrderStateDisplay {

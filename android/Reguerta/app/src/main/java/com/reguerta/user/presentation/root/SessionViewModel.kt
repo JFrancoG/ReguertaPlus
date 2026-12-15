@@ -30,18 +30,28 @@ import com.reguerta.user.domain.notifications.PushNotificationPermissionProvider
 import com.reguerta.user.domain.notifications.ShiftNotificationDetailRepository
 import com.reguerta.user.domain.profiles.SharedProfileRepository
 import com.reguerta.user.domain.products.ProductRepository
+import com.reguerta.user.domain.products.EcoBasketPricingAdminSession
+import com.reguerta.user.domain.products.EcoBasketPricingRepository
+import com.reguerta.user.domain.products.EcoBasketPricingWeek
 import com.reguerta.user.domain.shifts.ShiftPlanningRequest
 import com.reguerta.user.domain.shifts.ShiftPlanningRequestRepository
 import com.reguerta.user.domain.shifts.ShiftRepository
+import com.reguerta.user.domain.shifts.ShiftSwapCandidate
 import com.reguerta.user.domain.shifts.ShiftSwapRequestRepository
+import com.reguerta.user.domain.shifts.ShiftSwapResponseRejection
 import com.reguerta.user.domain.shifts.ShiftSwapResponseStatus
 import com.reguerta.user.presentation.auth.SessionAuthActions
 import com.reguerta.user.presentation.auth.clearCommunitySessionState
 import com.reguerta.user.presentation.bylaws.SessionBylawsActions
 import com.reguerta.user.presentation.products.SessionProductActions
 import com.reguerta.user.presentation.shifts.SessionShiftActions
+import com.reguerta.user.presentation.shifts.ShiftSwapApplyFeedback
+import com.reguerta.user.presentation.shifts.ShiftSwapCancellationFailure
 import com.reguerta.user.presentation.users.SessionMemberActions
 import kotlinx.coroutines.flow.MutableSharedFlow
+import com.reguerta.user.presentation.shiftcoverage.coverageSession
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,7 +61,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
-class SessionViewModel(
+class SessionViewModel internal constructor(
     private val repository: MemberRepository,
     private val newsRepository: NewsRepository,
     private val notificationRepository: NotificationRepository,
@@ -102,11 +112,26 @@ class SessionViewModel(
     private val runtimeEnvironmentProvider: () -> String? = { null },
     private val developImpersonationEnabled: Boolean = false,
     initialNowOverrideMillis: Long? = null,
+    shiftCoverageRepository: com.reguerta.user.domain.shiftcoverage.ShiftCoverageRepository? = null,
+    private val ecoBasketPricingRepository: EcoBasketPricingRepository? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(
         SessionUiState(nowOverrideMillis = initialNowOverrideMillis),
     )
     val uiState: StateFlow<SessionUiState> = _uiState.asStateFlow()
+    internal val coverageRoute = shiftCoverageRepository?.let {
+        com.reguerta.user.presentation.shiftcoverage.CoverageRouteViewModel(it, viewModelScope)
+    }
+
+    internal fun currentCoverageSession() = _uiState.value.coverageSession()
+
+    init {
+        coverageRoute?.let { route ->
+            viewModelScope.launch {
+                uiState.map { it.coverageSession() }.distinctUntilChanged().collect { route.bindSession(it) }
+            }
+        }
+    }
 
     private val _uiEvents = MutableSharedFlow<SessionUiEvent>(replay = 0)
     val uiEvents: SharedFlow<SessionUiEvent> = _uiEvents.asSharedFlow()
@@ -132,6 +157,7 @@ class SessionViewModel(
             imagePipelineManager = imagePipelineManager,
             nowMillisProvider = nowMillisProvider,
             emitMessage = ::emitMessage,
+            ecoBasketPricingRepository = ecoBasketPricingRepository,
         )
     }
 
@@ -228,6 +254,8 @@ class SessionViewModel(
             it.clearCommunitySessionState().copy(
                 sessionEpoch = it.sessionEpoch + 1,
                 mode = mode.copy(member = target),
+                productsFeed = emptyList(),
+                productCatalogLoadState = ProductCatalogLoadState.IDLE,
                 shiftsFeed = emptyList(),
                 deliveryCalendarOverrides = emptyList(),
                 defaultDeliveryDayOfWeek = null,
@@ -235,14 +263,16 @@ class SessionViewModel(
                 dismissedShiftSwapRequestIds = emptySet(),
                 acknowledgedShiftSwapRequestIds = emptySet(),
                 acknowledgedShiftSwapCreates = emptyMap(),
+                shiftSwapSubmissions = emptyMap(),
                 shiftSwapDraft = ShiftSwapDraft(),
+                shiftSwapCreateRejection = null,
                 nextDeliveryShift = null,
                 nextMarketShift = null,
                 isLoadingShifts = false,
+                hasShiftsLoadFailure = false,
                 isLoadingDeliveryCalendar = false,
                 isSavingDeliveryCalendar = false,
                 isSubmittingShiftPlanningRequest = false,
-                isSavingShiftSwapRequest = false,
                 isUpdatingShiftSwapRequest = false,
             )
         }
@@ -263,6 +293,8 @@ class SessionViewModel(
             it.clearCommunitySessionState().copy(
                 sessionEpoch = it.sessionEpoch + 1,
                 mode = mode.copy(member = mode.authenticatedMember),
+                productsFeed = emptyList(),
+                productCatalogLoadState = ProductCatalogLoadState.IDLE,
                 shiftsFeed = emptyList(),
                 deliveryCalendarOverrides = emptyList(),
                 defaultDeliveryDayOfWeek = null,
@@ -270,14 +302,16 @@ class SessionViewModel(
                 dismissedShiftSwapRequestIds = emptySet(),
                 acknowledgedShiftSwapRequestIds = emptySet(),
                 acknowledgedShiftSwapCreates = emptyMap(),
+                shiftSwapSubmissions = emptyMap(),
                 shiftSwapDraft = ShiftSwapDraft(),
+                shiftSwapCreateRejection = null,
                 nextDeliveryShift = null,
                 nextMarketShift = null,
                 isLoadingShifts = false,
+                hasShiftsLoadFailure = false,
                 isLoadingDeliveryCalendar = false,
                 isSavingDeliveryCalendar = false,
                 isSubmittingShiftPlanningRequest = false,
-                isSavingShiftSwapRequest = false,
                 isUpdatingShiftSwapRequest = false,
             )
         }
@@ -305,9 +339,13 @@ class SessionViewModel(
         setNowOverrideMillis(shiftedMillis)
     }
 
-    fun dismissShiftSwapActivity(requestId: String) {
-        _uiState.update {
-            it.copy(dismissedShiftSwapRequestIds = it.dismissedShiftSwapRequestIds + requestId)
+    fun dismissShiftSwapActivity(requestId: String, expectedSessionEpoch: Long) {
+        _uiState.update { state ->
+            if (state.sessionEpoch == expectedSessionEpoch && state.mode is SessionMode.Authorized) {
+                state.copy(dismissedShiftSwapRequestIds = state.dismissedShiftSwapRequestIds + requestId)
+            } else {
+                state
+            }
         }
     }
 
@@ -325,11 +363,21 @@ class SessionViewModel(
 
     fun clearLoginForm() = formActions.clearLoginForm()
 
+    fun invalidateLoginForm() = formActions.invalidateLoginForm()
+
+    fun dismissLoginVerificationNotice(noticeId: Long) = formActions.dismissLoginVerificationNotice(noticeId)
+
+    fun dismissLoginFailureNotice(noticeId: Long) = formActions.dismissLoginFailureNotice(noticeId)
+
     fun clearRegisterForm() = formActions.clearRegisterForm()
+
+    fun dismissRegisterSuccessDialog() = formActions.dismissRegisterSuccessDialog()
 
     fun clearRecoverForm() = formActions.clearRecoverForm()
 
     fun dismissRecoverSuccessDialog() = formActions.dismissRecoverSuccessDialog()
+
+    fun dismissRecoverNetworkFailureDialog() = formActions.dismissRecoverNetworkFailureDialog()
 
     fun dismissSessionExpiredDialog() = formActions.dismissSessionExpiredDialog()
 
@@ -357,7 +405,8 @@ class SessionViewModel(
     fun clearNotificationEditorIfCurrent(identity: EditorConfirmationIdentity): Boolean =
         formActions.clearNotificationEditorIfCurrent(identity)
 
-    fun requestNewsDeletion(newsId: String) = formActions.requestNewsDeletion(newsId)
+    fun requestNewsDeletion(newsId: String, editorRevision: Long?) =
+        formActions.requestNewsDeletion(newsId, editorRevision)
 
     fun clearNewsDeletionRequest(requestRevision: Long) =
         formActions.clearNewsDeletionRequest(requestRevision)
@@ -372,21 +421,51 @@ class SessionViewModel(
 
     fun clearProductEditor() = formActions.clearProductEditor()
 
-    fun uploadProductImageFromUri(sourceUri: Uri) = productActions.uploadProductImageFromUri(sourceUri)
+    fun uploadProductImageFromUri(sourceUri: Uri, onFailure: (Long) -> Unit, onSuccess: (Long) -> Unit) =
+        productActions.uploadProductImageFromUri(sourceUri, onFailure, onSuccess)
 
     fun clearProductImage() = productActions.clearProductImage()
 
-    fun saveProduct(onSuccess: (String) -> Unit = {}) = productActions.saveProduct(onSuccess)
+    fun saveProduct(
+        onFailure: (() -> Unit)? = null,
+        onSuccess: ((String) -> Unit)? = null,
+    ) = productActions.saveProduct(onFailure, onSuccess)
+
+    internal suspend fun loadEcoBasketPrice(): Double? = productActions.loadEcoBasketPrice()
+
+    internal suspend fun loadEcoBasketPricingWeeks(): List<EcoBasketPricingWeek> =
+        withEcoBasketPriceAdministration { repository, session -> repository.getEligibleWeeks(session) }
+
+    internal suspend fun scheduleEcoBasketPrice(weekKey: String, priceCents: Long): List<EcoBasketPricingWeek> =
+        withEcoBasketPriceAdministration { repository, session -> repository.schedule(session, weekKey, priceCents) }
+
+    private suspend fun withEcoBasketPriceAdministration(
+        operation: suspend (EcoBasketPricingRepository, EcoBasketPricingAdminSession) -> List<EcoBasketPricingWeek>,
+    ): List<EcoBasketPricingWeek> {
+        val initialState = uiState.value
+        val mode = checkNotNull(initialState.mode as? SessionMode.Authorized)
+        check(mode.member.id == mode.authenticatedMember.id && mode.authenticatedMember.isAdmin)
+        val session = EcoBasketPricingAdminSession(mode.principal.uid, checkNotNull(runtimeEnvironmentProvider())) {
+            val current = uiState.value
+            val currentMode = current.mode as? SessionMode.Authorized
+            check(current.sessionEpoch == initialState.sessionEpoch &&
+                currentMode?.principal?.uid == mode.principal.uid && currentMode.member.id == mode.member.id &&
+                currentMode.authenticatedMember.id == mode.authenticatedMember.id && currentMode.authenticatedMember.isAdmin)
+        }
+        return operation(checkNotNull(ecoBasketPricingRepository), session)
+    }
 
     fun archiveProduct(
         productId: String,
+        onFailure: (() -> Unit)? = null,
         onSuccess: () -> Unit = {},
-    ) = productActions.archiveProduct(productId, onSuccess)
+    ) = productActions.archiveProduct(productId, onFailure, onSuccess)
 
     fun setOwnProducerCatalogVisibility(
         isEnabled: Boolean,
+        onFailure: (() -> Boolean)? = null,
         onSuccess: () -> Unit = {},
-    ) = productActions.setOwnProducerCatalogVisibility(isEnabled, onSuccess)
+    ) = productActions.setOwnProducerCatalogVisibility(isEnabled, onFailure, onSuccess)
 
     fun onSharedProfileDraftChanged(draft: SharedProfileDraft) = formActions.onSharedProfileDraftChanged(draft)
 
@@ -402,15 +481,24 @@ class SessionViewModel(
 
     fun clearBylawsResult() = bylawsActions.clearBylawsResult()
 
-    fun startCreatingShiftSwap(shiftId: String) = formActions.startCreatingShiftSwap(shiftId)
+    fun dismissBylawsAnswerNotice(notice: BylawsAnswerNotice) = bylawsActions.dismissBylawsAnswerNotice(notice)
+
+    fun startCreatingShiftSwap(shiftId: String, expectedSessionEpoch: Long) =
+        formActions.startCreatingShiftSwap(shiftId, expectedSessionEpoch)
 
     fun clearShiftSwapDraft() = formActions.clearShiftSwapDraft()
 
-    fun refreshSharedProfiles() = communityActions.refreshSharedProfiles()
+    fun dismissShiftSwapCreateRejection(id: Long) = formActions.dismissShiftSwapCreateRejection(id)
+
+    fun refreshSharedProfiles(onLoaded: () -> Unit = {}, onFailure: () -> Boolean = { false }) =
+        communityActions.refreshSharedProfiles(onLoaded, onFailure)
 
     fun refreshShifts() = shiftActions.refreshShifts()
 
-    fun refreshDeliveryCalendar() = shiftActions.refreshDeliveryCalendar()
+    fun refreshShiftBoard(reuseInFlightRead: Boolean = false, retryOnFailure: Boolean = true) =
+        shiftActions.refreshShiftBoard(reuseInFlightRead, retryOnFailure)
+
+    fun refreshDeliveryCalendar(onReadFailure: ((Long) -> Boolean)? = null) = shiftActions.refreshDeliveryCalendar(onReadFailure)
 
     fun saveDeliveryCalendarOverride(
         weekKey: String,
@@ -432,27 +520,39 @@ class SessionViewModel(
     fun stageLatestShiftPlanningPreview(onSuccess: () -> Unit = {}) =
         shiftActions.stageLatestShiftPlanningPreview(onSuccess)
 
-    fun saveSharedProfile(onSuccess: () -> Unit = {}) = communityActions.saveSharedProfile(onSuccess)
+    fun saveSharedProfile(onFailure: () -> Boolean, onSuccess: () -> Unit) =
+        communityActions.saveSharedProfile(onFailure = onFailure, onSuccess = onSuccess)
 
-    fun deleteSharedProfile(onSuccess: () -> Unit = {}) = communityActions.deleteSharedProfile(onSuccess)
+    internal fun deleteSharedProfile(
+        expectedMemberId: String,
+        expectedSessionEpoch: Long,
+        onResult: (SharedProfileDeletionResult) -> Boolean,
+    ) = communityActions.deleteSharedProfile(expectedMemberId, expectedSessionEpoch, onResult)
 
-    fun uploadNewsImageFromUri(sourceUri: Uri) = communityActions.uploadNewsImageFromUri(sourceUri)
+    fun uploadNewsImageFromUri(sourceUri: Uri, editorRevision: Long, onFailure: () -> Unit) =
+        communityActions.uploadNewsImageFromUri(sourceUri, editorRevision, onFailure)
 
     fun clearNewsImage() = communityActions.clearNewsImage()
 
-    fun uploadSharedProfileImageFromUri(sourceUri: Uri) =
-        communityActions.uploadSharedProfileImageFromUri(sourceUri)
+    fun uploadSharedProfileImageFromUri(sourceUri: Uri, onFailure: () -> Boolean) =
+        communityActions.uploadSharedProfileImageFromUri(sourceUri, onFailure)
 
     fun clearSharedProfileImage() = communityActions.clearSharedProfileImage()
 
     fun refreshNews() = communityActions.refreshNews()
+
+    fun refreshNewsForList(onTerminalFailure: (Long) -> Unit) =
+        communityActions.refreshNewsForList(onTerminalFailure)
 
     fun refreshNotifications() = communityActions.refreshNotifications()
 
     fun prepareNotificationsRoute(openingEventId: String? = null) =
         communityActions.prepareNotificationsRoute(openingEventId)
 
-    fun openNotificationDetail(eventId: String) = communityActions.openNotificationDetail(eventId)
+    fun retryNotificationsRoute() = communityActions.retryNotificationsRoute()
+
+    fun toggleNotificationDetail(eventId: String) = communityActions.toggleNotificationDetail(eventId)
+    fun dismissNotificationDetailFailure(token: Long) = communityActions.dismissNotificationDetailFailure(token)
 
     fun markVisibleNotificationsReadOnExit() = communityActions.markVisibleNotificationsReadOnExit()
 
@@ -460,33 +560,60 @@ class SessionViewModel(
 
     fun openPushNotificationSettings() = communityActions.openPushNotificationSettings()
 
-    fun saveNews(onSuccess: (NewsSaveResult) -> Unit = {}) = communityActions.saveNews(onSuccess)
+    fun saveNews(
+        onFailure: ((EditorConfirmationIdentity) -> Unit)? = null,
+        onSuccess: (NewsSaveResult) -> Unit = {},
+    ) = communityActions.saveNews(onFailure = onFailure, onSuccess = onSuccess)
+
+    internal fun setNewsActive(request: NewsVisibilityRequest, onVisibilityOutcome: (NewsVisibilityOutcome) -> Unit) =
+        communityActions.setNewsActive(request, onVisibilityOutcome)
 
     fun deleteNews(
         newsId: String,
         requestRevision: Long,
+        onFailure: () -> Unit = {},
         onSuccess: () -> Unit = {},
-    ) = communityActions.deleteNews(newsId, requestRevision, onSuccess)
+    ) = communityActions.deleteNews(newsId, requestRevision, onFailure, onSuccess)
 
-    fun sendNotification(onSuccess: (NotificationSendResult) -> Unit = {}) =
-        communityActions.sendNotification(onSuccess)
+    fun sendNotification(
+        onFailure: ((EditorConfirmationIdentity) -> Unit)? = null,
+        onSuccess: (NotificationSendResult) -> Unit = {},
+    ) = communityActions.sendNotification(onFailure = onFailure, onSuccess = onSuccess)
 
     fun saveShiftSwapRequest(onSuccess: () -> Unit = {}) = shiftActions.saveShiftSwapRequest(onSuccess)
 
-    fun acceptShiftSwapRequest(requestId: String, candidateShiftId: String) =
-        shiftActions.acceptShiftSwapRequest(requestId, candidateShiftId)
+    fun checkShiftSwapSubmission(shiftId: String, receiptId: Long) =
+        shiftActions.checkShiftSwapSubmission(shiftId, receiptId)
 
-    fun rejectShiftSwapRequest(requestId: String, candidateShiftId: String) =
-        shiftActions.rejectShiftSwapRequest(requestId, candidateShiftId)
+    internal fun acceptShiftSwapRequest(
+        requestId: String,
+        candidateShiftId: String,
+        onResponseRejected: (ShiftSwapResponseRejection) -> Unit,
+        onUnconfirmed: (ShiftSwapAvailabilityCheck) -> Unit,
+        onAcknowledged: () -> Unit,
+    ) = shiftActions.acceptShiftSwapRequest(requestId, candidateShiftId, onResponseRejected, onUnconfirmed, onAcknowledged)
 
-    fun cancelShiftSwapRequest(requestId: String) = shiftActions.cancelShiftSwapRequest(requestId)
+    internal fun rejectShiftSwapRequest(
+        requestId: String,
+        candidateShiftId: String,
+        onResponseRejected: (ShiftSwapResponseRejection) -> Unit,
+        onUnconfirmed: (ShiftSwapAvailabilityCheck) -> Unit,
+    ) = shiftActions.rejectShiftSwapRequest(requestId, candidateShiftId, onResponseRejected, onUnconfirmed)
 
-    fun confirmShiftSwapRequest(requestId: String, candidateShiftId: String) =
-        shiftActions.confirmShiftSwapRequest(requestId, candidateShiftId)
+    internal fun cancelShiftSwapRequest(requestId: String, onFailure: (ShiftSwapCancellationFailure) -> Unit) =
+        shiftActions.cancelShiftSwapRequest(requestId, onFailure)
+
+    internal fun confirmShiftSwapRequest(
+        requestId: String,
+        candidate: ShiftSwapCandidate,
+        onUnconfirmed: () -> Unit,
+        onApplyFeedback: (ShiftSwapApplyFeedback) -> Unit,
+    ) = shiftActions.confirmShiftSwapRequest(requestId, candidate, onUnconfirmed, onApplyFeedback)
 
     fun askBylawsQuestion() = bylawsActions.askBylawsQuestion()
 
-    fun signIn(password: String): Boolean = authActions.signIn(password)
+    fun signIn(password: String, onRejectedCredentials: (String) -> Unit): Boolean =
+        authActions.signIn(password, onRejectedCredentials)
 
     fun signUp(password: String, repeatedPassword: String): Boolean =
         authActions.signUp(password, repeatedPassword)
@@ -517,14 +644,20 @@ class SessionViewModel(
 
     fun saveMemberDraft(
         editingMemberId: String?,
+        onDuplicateEmail: (() -> Unit)? = null,
+        onSaveFailure: (() -> Unit)? = null,
         onSuccess: (String) -> Unit = {},
-    ) = memberActions.saveMemberDraft(editingMemberId, onSuccess)
+    ) = memberActions.saveMemberDraft(editingMemberId, onDuplicateEmail, onSaveFailure, onSuccess)
 
-    fun refreshMembers() = memberActions.refreshMembers()
+    fun refreshMembersForList(onFailure: () -> Unit) = memberActions.refreshMembers(onListFailure = onFailure)
 
     fun toggleAdmin(memberId: String) = memberActions.toggleAdmin(memberId)
 
-    fun toggleActive(memberId: String) = memberActions.toggleActive(memberId)
+    fun toggleActive(
+        memberId: String,
+        onSaveFailure: (() -> Unit)? = null,
+        onSuccess: (String) -> Unit = {},
+    ) = memberActions.toggleActive(memberId, onSaveFailure, onSuccess)
 
     private fun emitMessage(@StringRes messageRes: Int) {
         if (!feedbackPresentationPolicy.shouldPresent(messageRes, feedbackClockMillisProvider())) return
@@ -538,6 +671,7 @@ class SessionViewModel(
     }
 
     override fun onCleared() {
+        coverageRoute?.bindSession(null)
         bylawsOnDeviceAssistant.close()
     }
 }

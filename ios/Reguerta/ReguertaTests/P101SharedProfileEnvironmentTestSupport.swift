@@ -114,14 +114,18 @@ final class EnvironmentSuspendedProfileRepository: SharedProfileRepository, Send
         try await waitUntilStarted(environment: environment, kind: .delete)
     }
 
-    func completeRead(environment: SessionEnvironment, profiles: [SharedProfile]) {
+    func completeRead(environment: SessionEnvironment, profiles: [SharedProfile], rejection: (any Error)? = nil) {
         let continuation = state.withLock { state -> CheckedContinuation<[SharedProfile], any Error>? in
             guard let index = state.pendingReads.firstIndex(where: { $0.environment == environment }) else {
                 return nil
             }
             return state.pendingReads.remove(at: index).continuation
         }
-        continuation?.resume(returning: profiles)
+        if let rejection {
+            continuation?.resume(throwing: rejection)
+        } else {
+            continuation?.resume(returning: profiles)
+        }
     }
 
     func completeUpsert(environment: SessionEnvironment) {
@@ -371,13 +375,7 @@ final class EnvironmentSuspendedImagePipelineManager: ImagePipelineManager, Send
     }
 
     func completeUpload(environment: SessionEnvironment, downloadURL: String) {
-        let continuation = state.withLock { state -> CheckedContinuation<ImageUploadResult, any Error>? in
-            guard let index = state.pendingUploads.firstIndex(where: { $0.request.environment == environment }) else {
-                return nil
-            }
-            return state.pendingUploads.remove(at: index).continuation
-        }
-        continuation?.resume(
+        takeUploadContinuation(environment: environment)?.resume(
             returning: ImageUploadResult(
                 downloadURL: downloadURL,
                 widthPx: 1,
@@ -386,6 +384,21 @@ final class EnvironmentSuspendedImagePipelineManager: ImagePipelineManager, Send
                 mimeType: "image/jpeg"
             )
         )
+    }
+
+    func rejectUpload(environment: SessionEnvironment) {
+        takeUploadContinuation(environment: environment)?.resume(throwing: ImagePipelineError.uploadFailed)
+    }
+
+    private func takeUploadContinuation(
+        environment: SessionEnvironment
+    ) -> CheckedContinuation<ImageUploadResult, any Error>? {
+        state.withLock { state -> CheckedContinuation<ImageUploadResult, any Error>? in
+            guard let index = state.pendingUploads.firstIndex(where: { $0.request.environment == environment }) else {
+                return nil
+            }
+            return state.pendingUploads.remove(at: index).continuation
+        }
     }
 
     func cancelAll() {

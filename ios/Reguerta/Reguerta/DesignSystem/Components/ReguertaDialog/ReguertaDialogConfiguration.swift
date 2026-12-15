@@ -7,6 +7,9 @@ enum ReguertaDialogType {
 
 struct ReguertaDialogAction {
     let title: String
+    var accessibilityIdentifier: String?
+    var isEnabled = true
+    var buttonVariant: ReguertaButtonVariant?
     let action: () -> Void
 }
 
@@ -16,6 +19,8 @@ struct ReguertaDialogConfiguration {
     let message: String
     let primaryAction: ReguertaDialogAction
     let secondaryAction: ReguertaDialogAction?
+    let keepsSecondaryActionFirst: Bool
+    let keepsContentInsideSafeArea: Bool
     let dismissible: Bool
     let onDismiss: (() -> Void)?
 
@@ -47,7 +52,10 @@ struct ReguertaDialogConfiguration {
     }
 
     var primaryButtonVariant: ReguertaButtonVariant {
-        switch type {
+        if let buttonVariant = primaryAction.buttonVariant {
+            return buttonVariant
+        }
+        return switch type {
         case .info:
             .primary
         case .error:
@@ -64,6 +72,8 @@ func reguertaDialog(
     message: String,
     primaryAction: ReguertaDialogAction,
     secondaryAction: ReguertaDialogAction? = nil,
+    keepsSecondaryActionFirst: Bool = false,
+    keepsContentInsideSafeArea: Bool = false,
     dismissible: Bool? = nil,
     onDismiss: (() -> Void)? = nil
 ) -> some View {
@@ -74,6 +84,8 @@ func reguertaDialog(
             message: message,
             primaryAction: primaryAction,
             secondaryAction: secondaryAction,
+            keepsSecondaryActionFirst: keepsSecondaryActionFirst,
+            keepsContentInsideSafeArea: keepsContentInsideSafeArea,
             dismissible: dismissible ?? (onDismiss != nil),
             onDismiss: onDismiss
         )

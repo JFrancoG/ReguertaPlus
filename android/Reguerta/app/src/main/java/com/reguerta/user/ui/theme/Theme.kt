@@ -10,8 +10,11 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+
+internal val LocalReguertaDarkTheme = compositionLocalOf { false }
 
 private val DarkColorScheme = darkColorScheme(
     primary = ColorActionPrimaryDefaultDark,
@@ -71,6 +74,7 @@ fun ReguertaTheme(
     CompositionLocalProvider(
         LocalReguertaTokens provides tokens,
         LocalReguertaAdaptiveProfile provides adaptiveProfile,
+        LocalReguertaDarkTheme provides darkTheme,
     ) {
         MaterialTheme(
             colorScheme = colorScheme.withSemanticSurfaceDefaults(),

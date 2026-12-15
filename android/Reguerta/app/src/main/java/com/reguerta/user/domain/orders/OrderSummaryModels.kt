@@ -8,6 +8,7 @@ data class OrderSummaryLine(
     val packagingLine: String,
     val quantityLabel: String,
     val subtotal: Double,
+    val skipsEcoBasketPickup: Boolean = false,
 )
 
 data class OrderSummaryGroup(

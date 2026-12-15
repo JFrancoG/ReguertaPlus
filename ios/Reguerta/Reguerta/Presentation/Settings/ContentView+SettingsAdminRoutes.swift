@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct AdminToolsCardView: View {
     let tokens: ReguertaDesignTokens
@@ -149,13 +150,20 @@ private struct AdminMemberRowView: View {
 }
 
 struct SettingsRouteView: View {
+    private enum PlanningActionFocus: Hashable {
+        case preview
+        case stage
+        case feedback
+    }
+
     let tokens: ReguertaDesignTokens
     let session: AuthorizedSession?
     let shiftsViewModel: ShiftsFeatureViewModel
-    let productsViewModel: ProductsRouteViewModel
+    @Bindable var productsViewModel: ProductsRouteViewModel
     let isDevelopImpersonationEnabled: Bool
     @Binding var isImpersonationExpanded: Bool
     @AppStorage(AppAppearance.storageKey) private var appAppearanceRawValue = AppAppearance.system.rawValue
+    @AccessibilityFocusState(for: .voiceOver) private var planningActionFocus: PlanningActionFocus?
     let nowOverrideMillis: Int64?
     let onClearImpersonation: () -> Void
     let onImpersonate: (String) -> Void
@@ -185,9 +193,7 @@ struct SettingsRouteView: View {
                         tokens: tokens,
                         isEnabled: !session.member.producerCatalogEnabled,
                         isSaving: productsViewModel.isUpdatingCatalogVisibility,
-                        onChanged: { enabled in
-                            Task { await productsViewModel.setVacationModeEnabled(enabled) }
-                        }
+                        onChanged: productsViewModel.requestVacationModeChange
                     )
                 }
 
@@ -198,6 +204,7 @@ struct SettingsRouteView: View {
                         tokens: tokens,
                         titleKey: AccessL10nKey.settingsScopeAdmin
                     )
+                    settingsEcocestaPriceSection
                     adminDeliveryCalendarSection
                     Divider()
                         .overlay(tokens.colors.borderSubtle)
@@ -233,46 +240,77 @@ struct SettingsRouteView: View {
     }
 
     private var adminShiftPlanningSection: some View {
-        VStack(alignment: .leading, spacing: tokens.spacing.sm) {
+        let previewProgress = shiftsViewModel.isRefreshingShiftsAfterActivation
+            ? nil : shiftsViewModel.shiftPlanningPreviewProgressStatus
+        return VStack(alignment: .leading, spacing: tokens.spacing.sm) {
             Text(localizedKey(AccessL10nKey.settingsShiftPlanningTitle))
                 .font(tokens.typography.titleCard)
                 .foregroundStyle(tokens.colors.textPrimary)
             Text(localizedKey(AccessL10nKey.settingsShiftPlanningSubtitle))
                 .font(tokens.typography.bodySecondary)
                 .foregroundStyle(tokens.colors.textSecondary)
-            TextField(
+            reguertaInputField(
                 localizedKey(AccessL10nKey.settingsShiftPlanningDeliverySeason),
-                text: shiftPlanningSeasonBinding(\.shiftPlanningDeliverySeasonInput)
+                text: shiftPlanningSeasonBinding(\.shiftPlanningDeliverySeasonInput),
+                keyboardType: .numberPad,
+                accessibilityIdentifier: "settings.shiftPlanning.deliverySeason"
             )
-            .keyboardType(.numberPad)
-            .textFieldStyle(.roundedBorder)
-            TextField(
+            reguertaInputField(
                 localizedKey(AccessL10nKey.settingsShiftPlanningMarketSeason),
-                text: shiftPlanningSeasonBinding(\.shiftPlanningMarketSeasonInput)
+                text: shiftPlanningSeasonBinding(\.shiftPlanningMarketSeasonInput),
+                keyboardType: .numberPad,
+                accessibilityIdentifier: "settings.shiftPlanning.marketSeason"
             )
-            .keyboardType(.numberPad)
-            .textFieldStyle(.roundedBorder)
-            reguertaButton(localizedKey(AccessL10nKey.settingsShiftPlanningActionPreview)) {
+            reguertaButton(
+                localizedKey(AccessL10nKey.settingsShiftPlanningActionPreview),
+                isEnabled: hasValidShiftPlanningSeasons && shiftsViewModel.canStartShiftPlanningPreview,
+                fullWidth: false,
+                horizontalContentPadding: tokens.spacing.lg,
+                accessibilityIdentifier: "settings.shiftPlanning.preview"
+            ) {
                 shiftsViewModel.requestShiftPlanningPreview()
+                guard shiftsViewModel.pendingShiftPlanningRequest?.intent == .preview else { return }
+                prepareForPlanningConfirmation()
             }
+            .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
-            .disabled(!hasValidShiftPlanningSeasons)
-            .disabled(shiftsViewModel.isSubmittingShiftPlanningRequest)
+            .accessibilityFocused($planningActionFocus, equals: .preview)
             if shiftsViewModel.isSubmittingShiftPlanningRequest {
                 Text(localizedKey(AccessL10nKey.settingsShiftPlanningSubmitting))
                     .font(tokens.typography.label)
                     .foregroundStyle(tokens.colors.textSecondary)
             }
-            if let observation = shiftsViewModel.shiftPlanningObservation {
-                Text(localizedKey(shiftPlanningStatusKey(observation)))
-                    .font(tokens.typography.bodySecondary.weight(.semibold))
-                    .foregroundStyle(tokens.colors.textPrimary)
-                if let summary = observation.completedSummary {
+            if let previewProgress {
+                let messageKey = previewProgress == .processing
+                    ? AccessL10nKey.settingsShiftPlanningPreviewProgressProcessing
+                    : AccessL10nKey.settingsShiftPlanningPreviewProgressQueued
+                shiftPlanningFeedbackCard(
+                    titleKey: AccessL10nKey.settingsShiftPlanningPreviewProgressTitle,
+                    messageKey: messageKey
+                )
+            } else {
+                if shiftsViewModel.isRefreshingShiftsAfterActivation {
+                    shiftPlanningFeedbackCard(
+                        titleKey: AccessL10nKey.settingsShiftPlanningActivationRefreshTitle,
+                        messageKey: AccessL10nKey.settingsShiftPlanningActivationRefreshMessage
+                    )
+                } else if let observation = shiftsViewModel.shiftPlanningObservation {
+                    if observation.mode == .activate, observation.status == .completed {
+                        shiftPlanningActivationFeedback
+                    } else if observation.mode == .preview, observation.status == .failed {
+                        shiftPlanningPreviewFailure(observation.failure)
+                    } else {
+                        Text(localizedKey(shiftPlanningStatusKey(observation)))
+                            .font(tokens.typography.bodySecondary.weight(.semibold))
+                            .foregroundStyle(tokens.colors.textPrimary)
+                    }
+                }
+                if let summary = shiftsViewModel.shiftPlanningObservation?.completedSummary {
                     Text(
                         l10n(
                             AccessL10nKey.settingsShiftPlanningSummaryFormat,
-                            summary.delivery.generatedShiftCount,
-                            summary.market.generatedShiftCount
+                            l10n(AccessL10nKey.settingsShiftPlanningShiftCount, summary.delivery.generatedShiftCount),
+                            l10n(AccessL10nKey.settingsShiftPlanningShiftCount, summary.market.generatedShiftCount)
                         )
                     )
                     .font(tokens.typography.label)
@@ -281,89 +319,113 @@ struct SettingsRouteView: View {
                 if shiftsViewModel.canStageLatestShiftPlanningPreview {
                     reguertaButton(localizedKey(AccessL10nKey.settingsShiftPlanningActionStage)) {
                         shiftsViewModel.requestShiftPlanningStage()
+                        guard case .stage = shiftsViewModel.pendingShiftPlanningRequest?.intent else { return }
+                        prepareForPlanningConfirmation()
                     }
                     .frame(maxWidth: .infinity)
                     .disabled(shiftsViewModel.isSubmittingShiftPlanningRequest)
+                    .accessibilityFocused($planningActionFocus, equals: .stage)
                 }
             }
-            if shiftsViewModel.isLoadingShiftPlanningCandidate {
+            if previewProgress == nil, shiftsViewModel.isLoadingShiftPlanningCandidate {
                 Text(localizedKey(AccessL10nKey.settingsShiftPlanningCandidateLoading))
                     .font(tokens.typography.label)
                     .foregroundStyle(tokens.colors.textSecondary)
             }
-            if let candidate = shiftsViewModel.shiftPlanningCandidate {
+            if previewProgress == nil, let candidate = shiftsViewModel.shiftPlanningCandidate {
                 Text(
                     l10n(
                         AccessL10nKey.settingsShiftPlanningCandidateFormat,
-                        candidate.positionDocumentCount,
-                        candidate.assignmentPositionCount
+                        l10n(AccessL10nKey.settingsShiftPlanningShiftCount, candidate.positionDocumentCount),
+                        l10n(AccessL10nKey.settingsShiftPlanningAssignmentCount, candidate.assignmentPositionCount)
                     )
                 )
                 .font(tokens.typography.bodySecondary.weight(.semibold))
-                ForEach(candidate.positions) { position in
-                    VStack(alignment: .leading, spacing: tokens.spacing.xs) {
-                        Text(
-                            l10n(
-                                AccessL10nKey.settingsShiftPlanningPositionFormat,
-                                position.scheduledDate,
-                                l10n(
-                                    position.type == .delivery
-                                        ? AccessL10nKey.shiftsTypeDelivery
-                                        : AccessL10nKey.shiftsTypeMarket
-                                ),
-                                position.assignedUserIds.map(shiftPlanningMemberName).joined(separator: ", ")
-                            )
-                        )
-                        .font(tokens.typography.label)
-                        if let helperUserId = position.helperUserId {
-                            Text(
-                                l10n(
-                                    AccessL10nKey.settingsShiftPlanningHelperFormat,
-                                    shiftPlanningMemberName(helperUserId)
-                                )
-                            )
-                            .font(tokens.typography.label)
-                            .foregroundStyle(tokens.colors.textSecondary)
-                        }
+                .accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: tokens.spacing.md) {
+                    ForEach(candidate.positions) { position in
+                        planningCandidatePosition(position)
                     }
-                    .accessibilityElement(children: .combine)
                 }
             }
         }
-        .alert(
-            localizedKey(shiftPlanningConfirmationTitleKey),
-            isPresented: Binding(
-                get: { shiftsViewModel.pendingShiftPlanningRequest != nil },
-                set: { presented in
-                    if !presented {
-                        shiftsViewModel.dismissShiftPlanningRequest()
-                    }
-                }
-            )
-        ) {
-            Button(localizedKey(AccessL10nKey.commonActionCancel), role: .cancel) {
-                shiftsViewModel.dismissShiftPlanningRequest()
+        .onChange(of: shiftsViewModel.pendingShiftPlanningRequest?.intent) { previousIntent, currentIntent in
+            guard currentIntent == nil, !shiftsViewModel.isSubmittingShiftPlanningRequest,
+                  let previousIntent else { return }
+            if shiftsViewModel.isShiftPlanningConfirmationBlocked {
+                planningActionFocus = .feedback
+                return
             }
-            Button(localizedKey(AccessL10nKey.commonActionConfirm)) {
-                Task { await shiftsViewModel.confirmShiftPlanningRequest() }
+            switch previousIntent {
+            case .preview: planningActionFocus = .preview
+            case .stage: planningActionFocus = .stage
             }
-        } message: {
-            Text(localizedKey(shiftPlanningConfirmationMessageKey))
         }
     }
 
-    private var shiftPlanningConfirmationTitleKey: String {
-        guard case .stage = shiftsViewModel.pendingShiftPlanningRequest?.intent else {
-            return AccessL10nKey.settingsShiftPlanningAlertTitlePreview
+    private func shiftPlanningPreviewFailure(_ failure: ShiftPlanningFailure?) -> some View {
+        let messageKey = switch failure?.code {
+        case "insufficient_market_members":
+            AccessL10nKey.settingsShiftPlanningPreviewFailureMarket
+        case "insufficient_delivery_members":
+            AccessL10nKey.settingsShiftPlanningPreviewFailureDelivery
+        default:
+            AccessL10nKey.settingsShiftPlanningPreviewFailureRetry
         }
-        return AccessL10nKey.settingsShiftPlanningAlertTitleStage
+
+        return shiftPlanningFeedbackCard(
+            titleKey: AccessL10nKey.settingsShiftPlanningPreviewFailureTitle,
+            messageKey: messageKey
+        )
     }
 
-    private var shiftPlanningConfirmationMessageKey: String {
-        guard case .stage = shiftsViewModel.pendingShiftPlanningRequest?.intent else {
-            return AccessL10nKey.settingsShiftPlanningAlertMessage
+    private func shiftPlanningFeedbackCard(titleKey: String, messageKey: String) -> some View {
+        VStack(alignment: .leading, spacing: tokens.spacing.sm) {
+            Text(localizedKey(titleKey))
+                .font(tokens.typography.titleCard)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($planningActionFocus, equals: .feedback)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(localizedKey(messageKey))
+                .font(tokens.typography.body)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        return AccessL10nKey.settingsShiftPlanningAlertMessageStage
+        .foregroundStyle(tokens.colors.textPrimary)
+        .padding(tokens.spacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(tokens.colors.surfaceSecondary, in: RoundedRectangle(cornerRadius: tokens.radius.md))
+    }
+
+    private func planningCandidatePosition(_ position: ShiftPlanningCandidatePosition) -> some View {
+        let typeKey = position.type == .delivery ? AccessL10nKey.shiftsTypeDelivery : AccessL10nKey.shiftsTypeMarket
+
+        return VStack(alignment: .leading, spacing: tokens.spacing.xs) {
+            Text(l10n(AccessL10nKey.settingsShiftPlanningPositionFormat, position.scheduledDate, l10n(typeKey)))
+                .fontWeight(.semibold)
+
+            VStack(alignment: .leading, spacing: tokens.spacing.xs) {
+                ForEach(position.assignedUserIds, id: \.self) { userId in
+                    Text(shiftPlanningMemberName(userId))
+                }
+                if let helperUserId = position.helperUserId {
+                    Text(l10n(AccessL10nKey.settingsShiftPlanningHelperFormat, shiftPlanningMemberName(helperUserId)))
+                        .foregroundStyle(tokens.colors.textSecondary)
+                }
+            }
+            .padding(.leading, tokens.spacing.md)
+        }
+        .font(tokens.typography.label)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func prepareForPlanningConfirmation() {
+        planningActionFocus = nil
+        UIApplication.shared.sendAction(
+            #selector(UIResponder.resignFirstResponder),
+            to: nil,
+            from: nil,
+            for: nil
+        )
     }
 
     private var hasValidShiftPlanningSeasons: Bool {
@@ -384,9 +446,6 @@ struct SettingsRouteView: View {
     private func localizedKey(_ key: String) -> LocalizedStringKey { LocalizedStringKey(key) }
 
     private func shiftPlanningStatusKey(_ observation: ShiftPlanningRequestObservation) -> String {
-        if shiftsViewModel.isRefreshingShiftsAfterActivation {
-            return AccessL10nKey.settingsShiftPlanningStatusSyncing
-        }
         switch observation.status {
         case .requested:
             return AccessL10nKey.settingsShiftPlanningStatusRequested
@@ -403,4 +462,18 @@ struct SettingsRouteView: View {
         shiftsViewModel.currentSession?.members.first { $0.id == userId }?.displayName ?? userId
     }
 
+}
+
+private extension SettingsRouteView {
+    var shiftPlanningActivationFeedback: some View {
+        let confirmed = shiftsViewModel.isShiftPlanningActivationReadBackConfirmed
+        return shiftPlanningFeedbackCard(
+            titleKey: confirmed
+                ? AccessL10nKey.settingsShiftPlanningActivationUpdatedTitle
+                : AccessL10nKey.settingsShiftPlanningActivationPendingTitle,
+            messageKey: confirmed
+                ? AccessL10nKey.settingsShiftPlanningActivationUpdatedMessage
+                : AccessL10nKey.settingsShiftPlanningActivationPendingMessage
+        )
+    }
 }

@@ -28,7 +28,15 @@ actor SequencedNewsRepository: NewsRepository {
     }
 
     func allNews(environment _: SessionEnvironment) async throws -> [NewsArticle] { [] }
-    func upsert(article: NewsArticle, environment _: SessionEnvironment) async throws -> NewsArticle { article }
+    func upsert(
+        article: NewsArticle,
+        environment _: SessionEnvironment,
+        preserveVisibility _: Bool
+    ) async throws -> NewsArticle { article }
+    func setActive(newsId _: String, active _: Bool, environment _: SessionEnvironment) async throws {
+        fatalError("Unexpected call to setActive")
+    }
+
     func delete(newsId _: String, environment _: SessionEnvironment) async throws -> Bool { true }
 }
 
@@ -47,7 +55,15 @@ actor ControlledNewsRepository: NewsRepository {
     }
 
     func allNews(environment _: SessionEnvironment) async throws -> [NewsArticle] { [] }
-    func upsert(article: NewsArticle, environment _: SessionEnvironment) async throws -> NewsArticle { article }
+    func upsert(
+        article: NewsArticle,
+        environment _: SessionEnvironment,
+        preserveVisibility _: Bool
+    ) async throws -> NewsArticle { article }
+    func setActive(newsId _: String, active _: Bool, environment _: SessionEnvironment) async throws {
+        fatalError("Unexpected call to setActive")
+    }
+
     func delete(newsId _: String, environment _: SessionEnvironment) async throws -> Bool { true }
 
     func waitForReadCount(_ count: Int) async {
@@ -173,7 +189,11 @@ actor ConfirmedMutationNewsRepository: NewsRepository {
         throw RepositoryError.unavailable(resource: "news")
     }
 
-    func upsert(article: NewsArticle, environment _: SessionEnvironment) async throws -> NewsArticle {
+    func upsert(
+        article: NewsArticle,
+        environment _: SessionEnvironment,
+        preserveVisibility _: Bool
+    ) async throws -> NewsArticle {
         upserts += 1
         return await MainActor.run {
             NewsArticle(
@@ -186,6 +206,10 @@ actor ConfirmedMutationNewsRepository: NewsRepository {
                 urlImage: article.urlImage
             )
         }
+    }
+
+    func setActive(newsId _: String, active _: Bool, environment _: SessionEnvironment) async throws {
+        fatalError("Unexpected call to setActive")
     }
 
     func delete(newsId _: String, environment _: SessionEnvironment) async throws -> Bool {
@@ -390,7 +414,9 @@ func safetyNotification(id: String) -> NotificationEvent {
     viewModel.newsDraft = NewsDraft(title: "Private", body: "Draft")
     viewModel.notificationDraft = NotificationDraft(title: "Private", body: "Draft")
     viewModel.editingNewsId = "news"
-    viewModel.pendingNewsDeletionId = "news"
+    if viewModel.canPublishNews {
+        viewModel.requestNewsDeletion(newsId: "news")
+    }
 }
 
 @MainActor func expectCommunityStateCleared(_ viewModel: NewsNotificationsFeatureViewModel) {
@@ -401,7 +427,7 @@ func safetyNotification(id: String) -> NotificationEvent {
     #expect(viewModel.newsDraft == NewsDraft())
     #expect(viewModel.notificationDraft == NotificationDraft())
     #expect(viewModel.editingNewsId == nil)
-    #expect(viewModel.pendingNewsDeletionId == nil)
+    #expect(viewModel.pendingNewsDeletion == nil)
 }
 
 @MainActor

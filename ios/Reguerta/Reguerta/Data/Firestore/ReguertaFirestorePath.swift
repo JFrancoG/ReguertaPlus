@@ -7,6 +7,7 @@ enum ReguertaFirestoreCollection: String, Sendable {
     case users
     case memberDirectory
     case products
+    case ecocestaPricing
     case orders
     case orderlines
     case seasonalCommitments

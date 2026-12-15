@@ -3,20 +3,10 @@ import SwiftUI
 extension MyOrderRouteView {
     var confirmedOrderView: some View {
         VStack(alignment: .leading, spacing: tokens.spacing.md) {
-            VStack(alignment: .trailing, spacing: tokens.spacing.xs) {
-                reguertaButton(
-                    LocalizedStringKey(AccessL10nKey.myOrderEditConfirmedAction),
-                    fullWidth: false,
-                    fixedWidth: tokens.button.dialogTwoButtonsWidth
-                ) {
-                    viewModel.editConfirmedOrder()
-                }
-
-                Text(LocalizedStringKey(AccessL10nKey.myOrderEditableUntilSundayNote))
-                    .font(tokens.typography.labelRegular)
-                    .foregroundStyle(tokens.colors.textSecondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .trailing)
+            Text(LocalizedStringKey(AccessL10nKey.myOrderEditableUntilSundayNote))
+                .font(tokens.typography.labelRegular)
+                .foregroundStyle(tokens.colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(spacing: tokens.spacing.md) {
@@ -54,29 +44,19 @@ extension MyOrderRouteView {
                 }
 
             case .empty:
-                Text(LocalizedStringKey(AccessL10nKey.myOrderPreviousEmpty))
-                    .font(tokens.typography.body)
-                    .foregroundStyle(tokens.colors.feedbackError)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.horizontal, tokens.spacing.lg)
-                    .padding(.vertical, tokens.spacing.xl)
+                reguertaCard {
+                    Text(LocalizedStringKey(AccessL10nKey.myOrderPreviousEmpty))
+                        .font(tokens.typography.bodySecondary)
+                        .foregroundStyle(tokens.colors.textSecondary)
+                }
 
             case .error:
-                reguertaCard {
-                    VStack(alignment: .leading, spacing: tokens.spacing.sm) {
-                        Text(LocalizedStringKey(AccessL10nKey.myOrderPreviousError))
-                            .font(tokens.typography.bodySecondary)
-                            .foregroundStyle(tokens.colors.textSecondary)
-                        reguertaButton(
-                            LocalizedStringKey(AccessL10nKey.myOrderPreviousRetry),
-                            variant: .text,
-                            fullWidth: false
-                        ) {
-                            Task {
-                                await viewModel.retryPreviousOrder()
-                            }
-                        }
+                OrderLoadFailureCard(
+                    message: LocalizedStringKey(AccessL10nKey.myOrderPreviousError),
+                    retryTitle: LocalizedStringKey(AccessL10nKey.myOrderPreviousRetry)
+                ) {
+                    Task {
+                        await viewModel.retryPreviousOrder()
                     }
                 }
 
@@ -108,20 +88,22 @@ extension MyOrderRouteView {
         PersonalOrderSummaryProducerCard(
             tokens: tokens,
             companyName: group.companyName,
-            statusText: localizedProducerOrderStatusTitle(group.producerStatus),
+            statusText: nil,
             lines: group.lines.map { line in
                 PersonalOrderSummaryLineContent(
                     id: line.id,
                     productName: line.product.name,
-                    packagingLine: viewModel.packContainerLine(for: line.product),
+                    packagingLine: viewModel.packContainerLine(for: line.product, locale: presentationLocale),
                     quantityText: confirmedQuantityLabel(for: line),
-                    subtotalText: line.subtotal.euroCurrencyText(locale: presentationLocale)
+                    subtotalText: line.subtotal.euroCurrencyText(locale: presentationLocale),
+                    skipsEcoBasketPickup: line.skipsEcoBasketPickup
                 )
             },
             totalText: l10n(
                 AccessL10nKey.myOrderProducerSubtotalFormat,
                 group.subtotal.euroCurrencyText(locale: presentationLocale)
-            )
+            ),
+            cardConfiguration: .secondary
         )
     }
 
@@ -140,13 +122,15 @@ extension MyOrderRouteView {
                         singleLabel: l10n(AccessL10nKey.myOrderQuantitySingle),
                         pluralFormat: l10n(AccessL10nKey.myOrderQuantityPluralFormat)
                     ),
-                    subtotalText: line.subtotal.euroCurrencyText(locale: presentationLocale)
+                    subtotalText: line.subtotal.euroCurrencyText(locale: presentationLocale),
+                    skipsEcoBasketPickup: line.skipsEcoBasketPickup
                 )
             },
             totalText: l10n(
                 AccessL10nKey.myOrderProducerSubtotalFormat,
                 group.subtotal.euroCurrencyText(locale: presentationLocale)
-            )
+            ),
+            cardConfiguration: .secondary
         )
     }
 
@@ -191,8 +175,10 @@ extension MyOrderRouteView {
     }
 
     var emptyState: some View {
-        reguertaCard {
-            Text(LocalizedStringKey(AccessL10nKey.myOrderListEmpty))
+        let hasUnmatchedSearch = !viewModel.products.isEmpty && viewModel.normalizedQuery.isNotEmpty
+        let messageKey = hasUnmatchedSearch ? AccessL10nKey.myOrderListSearchEmpty : AccessL10nKey.myOrderListEmpty
+        return reguertaCard {
+            Text(LocalizedStringKey(messageKey))
                 .font(tokens.typography.bodySecondary)
                 .foregroundStyle(tokens.colors.textSecondary)
         }
@@ -226,14 +212,8 @@ extension MyOrderRouteView {
             Text(group.companyName)
                 .font(tokens.typography.titleCard.weight(.semibold))
                 .foregroundStyle(tokens.colors.actionPrimary)
-            if group.isCommittedEcoBasketProducer {
-                badge(LocalizedStringKey(AccessL10nKey.myOrderBadgeCommittedEcoProducer))
-            }
             if group.isCommonPurchasesGroup {
-                badge(
-                    LocalizedStringKey(AccessL10nKey.myOrderBadgeCommonPurchase),
-                    usesCompactFont: true
-                )
+                commonPurchaseBadge
             }
             Spacer(minLength: 0)
         }
@@ -271,21 +251,7 @@ extension MyOrderRouteView {
                 Spacer().frame(height: tokens.spacing.sm)
 
                 VStack(alignment: .leading, spacing: tokens.spacing.xs) {
-                    Text(product.name)
-                        .font(tokens.typography.body.weight(.semibold))
-                        .foregroundStyle(tokens.colors.textPrimary)
-                        .lineLimit(2)
-
-                    if product.description.isNotEmpty {
-                        Text(product.description)
-                            .font(tokens.typography.bodySecondary)
-                            .foregroundStyle(tokens.colors.textSecondary)
-                            .lineLimit(2)
-                    }
-
-                    Text(viewModel.packContainerLine(for: product))
-                        .font(tokens.typography.bodySecondary)
-                        .foregroundStyle(tokens.colors.textSecondary)
+                    catalogProductText(product)
 
                     HStack(alignment: .firstTextBaseline) {
                         Text(productPriceText(product))
@@ -305,8 +271,34 @@ extension MyOrderRouteView {
         }
     }
 
-    @ViewBuilder func productImage(_ product: Product) -> some View {
-        let imageSize = OrderAdaptiveLayoutMetrics.featuredProductImageSize
+    private func catalogProductText(_ product: Product) -> some View {
+        let copy = viewModel.catalogProductCopy(for: product, locale: presentationLocale)
+        return VStack(alignment: .leading, spacing: tokens.spacing.xs) {
+            Text(product.name)
+                .font(tokens.typography.body.weight(.semibold))
+                .foregroundStyle(tokens.colors.textPrimary)
+                .lineLimit(2)
+
+            if let description = copy.description {
+                Text(description)
+                    .font(tokens.typography.bodySecondary)
+                    .foregroundStyle(tokens.colors.textSecondary)
+                    .lineLimit(2)
+            }
+
+            if !copy.packagingLine.isEmpty {
+                Text(copy.packagingLine)
+                    .font(tokens.typography.bodySecondary)
+                    .foregroundStyle(tokens.colors.textSecondary)
+            }
+        }
+    }
+
+    @ViewBuilder
+    func productImage(
+        _ product: Product,
+        size: CGFloat = OrderAdaptiveLayoutMetrics.featuredProductImageSize
+    ) -> some View {
         if let imageURL = product.productImageUrl, let url = URL(string: imageURL), imageURL.isNotEmpty {
             AsyncImage(url: url) { phase in
                 switch phase {
@@ -318,24 +310,30 @@ extension MyOrderRouteView {
                         .scaledToFill()
                 }
             }
-            .frame(width: imageSize, height: imageSize)
+            .frame(width: size, height: size)
             .clipShape(RoundedRectangle(cornerRadius: tokens.radius.sm))
         } else {
             Image("product_no_available")
                 .resizable()
                 .scaledToFill()
-                .frame(width: imageSize, height: imageSize)
+                .frame(width: size, height: size)
                 .clipShape(RoundedRectangle(cornerRadius: tokens.radius.sm))
         }
     }
 
-    @ViewBuilder func quantityControls(product: Product, quantity: Int, isEditable: Bool) -> some View {
+    @ViewBuilder
+    func quantityControls(
+        product: Product,
+        quantity: Int,
+        isEditable: Bool,
+        stacksWhenConstrained: Bool = false
+    ) -> some View {
         if !isEditable {
             readOnlyQuantityControls(product: product, quantity: quantity)
         } else if quantity == 0 {
             addQuantityButton(product: product, quantity: quantity)
         } else {
-            editableQuantityControls(product: product, quantity: quantity)
+            editableQuantityControls(product: product, quantity: quantity, stacksWhenConstrained: stacksWhenConstrained)
         }
     }
 
@@ -349,6 +347,7 @@ extension MyOrderRouteView {
 
     func addQuantityButton(product: Product, quantity: Int) -> some View {
         let canIncreaseQuantity = viewModel.canIncrease(product: product, currentQuantity: quantity)
+        let shape = RoundedRectangle(cornerRadius: tokens.radius.md)
         return Button {
             viewModel.increase(product)
         } label: {
@@ -362,19 +361,25 @@ extension MyOrderRouteView {
             .padding(.horizontal, tokens.spacing.md)
             .frame(minHeight: tokens.layout.minimumTouchTarget)
             .background(canIncreaseQuantity ? tokens.colors.actionPrimary : Color(.systemGray5))
-            .clipShape(RoundedRectangle(cornerRadius: tokens.radius.md))
+            .clipShape(shape)
+            .overlay {
+                if !canIncreaseQuantity {
+                    shape.strokeBorder(Color(.label).opacity(0.55), lineWidth: 0.75)
+                        .allowsHitTesting(false)
+                }
+            }
         }
         .buttonStyle(.plain)
         .disabled(!canIncreaseQuantity)
     }
 
-    func editableQuantityControls(product: Product, quantity: Int) -> some View {
+    @ViewBuilder
+    func editableQuantityControls(product: Product, quantity: Int, stacksWhenConstrained: Bool) -> some View {
         let canIncreaseQuantity = viewModel.canIncrease(product: product, currentQuantity: quantity)
-        return HStack(spacing: tokens.spacing.sm) {
-            Text(quantityUnitText(product: product, quantity: quantity))
-                .font(tokens.typography.body.weight(.semibold))
-                .foregroundStyle(tokens.colors.textPrimary)
-
+        let label = Text(quantityUnitText(product: product, quantity: quantity))
+            .font(tokens.typography.body.weight(.semibold))
+            .foregroundStyle(tokens.colors.textPrimary)
+        let buttons = HStack(spacing: tokens.spacing.sm) {
             ReguertaListActionIconButton(
                 systemImageName: quantity <= product.minimumSelectionCount ? "trash" : "minus",
                 accessibilityLabel: l10n(AccessL10nKey.myOrderDecreaseAction),
@@ -391,6 +396,22 @@ extension MyOrderRouteView {
                 isEnabled: canIncreaseQuantity,
                 action: { viewModel.increase(product) }
             )
+        }
+        let row = HStack(spacing: tokens.spacing.sm) {
+            label
+            buttons
+        }
+
+        if stacksWhenConstrained {
+            ViewThatFits(in: .horizontal) {
+                row.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .trailing, spacing: tokens.spacing.sm) {
+                    label
+                    buttons
+                }
+            }
+        } else {
+            row
         }
     }
 

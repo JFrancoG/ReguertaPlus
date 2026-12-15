@@ -20,10 +20,7 @@ extension FirestoreOrdersRepository {
             guard orderDocuments.count == 1, let payload = orderDocuments.values.first else {
                 return MyOrderProducerStatusSnapshot(byVendor: [:], legacyStatus: .unread)
             }
-            return MyOrderProducerStatusSnapshot(
-                byVendor: myOrderProducerStatusesByVendor(from: payload),
-                legacyStatus: ProducerOrderStatus.from(payload["producerStatus"] as? String)
-            )
+            return myOrderProducerStatusSnapshot(from: payload)
         } catch {
             return MyOrderProducerStatusSnapshot(byVendor: [:], legacyStatus: .unread)
         }
@@ -190,6 +187,24 @@ func buildMyOrderPreviousGroups(from lines: [MyOrderPreviousOrderLine]) -> [MyOr
     }
 }
 
+/// Uses the charged amount before the catalog price projected by legacy imports.
+func myOrderSavedEcocestaPrice(from data: [String: Any]) -> Double? {
+    let unitPrice: Double?
+    if data["subtotal"] != nil {
+        guard let subtotal = receivedOrderDouble(from: data["subtotal"]), subtotal > 0,
+              let quantity = receivedOrderDouble(from: data["quantity"]), quantity > 0 else { return nil }
+        unitPrice = subtotal / quantity
+    } else {
+        unitPrice = receivedOrderDouble(from: data["priceAtOrder"])
+    }
+    guard let unitPrice, unitPrice > 0, unitPrice.isFinite else { return nil }
+    let scaled = unitPrice * 100
+    let rounded = scaled.rounded()
+    guard abs(scaled - rounded) < 0.000_1, let cents = Int(exactly: rounded),
+          EcocestaPriceSchedule.validPriceCents.contains(cents) else { return nil }
+    return Double(cents) / 100
+}
+
 func myOrderPreviousLine(from data: [String: Any]) -> MyOrderPreviousOrderLine {
     let vendorId = ((data["vendorId"] as? String)?
         .trimmingCharacters(in: .whitespacesAndNewlines))
@@ -200,9 +215,9 @@ func myOrderPreviousLine(from data: [String: Any]) -> MyOrderPreviousOrderLine {
     let productName = ((data["productName"] as? String)?
         .trimmingCharacters(in: .whitespacesAndNewlines))
         .flatMap { $0.isEmpty ? nil : $0 } ?? "Producto"
-    let quantity = (data["quantity"] as? NSNumber)?.doubleValue ?? 0
-    let subtotal = (data["subtotal"] as? NSNumber)?.doubleValue
-        ?? quantity * ((data["priceAtOrder"] as? NSNumber)?.doubleValue ?? 0)
+    let quantity = receivedOrderDouble(from: data["quantity"]) ?? 0
+    let subtotal = receivedOrderDouble(from: data["subtotal"])
+        ?? quantity * (receivedOrderDouble(from: data["priceAtOrder"]) ?? 0)
     let unitName = ((data["unitName"] as? String)?
         .trimmingCharacters(in: .whitespacesAndNewlines))
         .flatMap { $0.isEmpty ? nil : $0 } ?? "ud."
@@ -220,17 +235,24 @@ func myOrderPreviousLine(from data: [String: Any]) -> MyOrderPreviousOrderLine {
             unitAbbreviation: (data["unitAbbreviation"] as? String)?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         ),
-        subtotal: subtotal
+        subtotal: subtotal,
+        productID: data["productId"] as? String,
+        priceAtOrder: myOrderSavedEcocestaPrice(from: data),
+        skipsEcoBasketPickup: orderLineSkipsEcoBasketPickup(from: data)
     )
 }
 
-func myOrderProducerStatusesByVendor(from data: [String: Any]) -> [String: ProducerOrderStatus] {
-    guard let rawMap = data["producerStatusesByVendor"] as? [String: Any] else { return [:] }
-    return rawMap.reduce(into: [:]) { partialResult, entry in
+func myOrderProducerStatusSnapshot(from data: [String: Any]) -> MyOrderProducerStatusSnapshot {
+    let rawMap = data["producerStatusesByVendor"] as? [String: Any] ?? [:]
+    let byVendor = rawMap.reduce(into: [String: ProducerOrderStatus]()) { partialResult, entry in
         let vendorId = entry.key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard vendorId.isNotEmpty else { return }
         partialResult[vendorId] = ProducerOrderStatus.from(entry.value as? String)
     }
+    return MyOrderProducerStatusSnapshot(
+        byVendor: byVendor,
+        legacyStatus: fallbackProducerOrderStatus(from: data, statusesByVendor: rawMap)
+    )
 }
 
 func myOrderPackagingLine(from data: [String: Any], locale: Locale = reguertaPresentationLocale()) -> String {

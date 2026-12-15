@@ -4,6 +4,32 @@ struct HomeOrderStateScope: Equatable, Hashable {
 }
 
 extension AccessRootViewModel {
+    var myOrderHeaderTrailingAction: ReguertaHeaderAction? {
+        if myOrderViewModel.canEditConfirmedOrder {
+            return ReguertaHeaderAction(
+                systemImageName: "pencil",
+                accessibilityLabel: .localized(AccessL10nKey.myOrderEditConfirmedAction),
+                accessibilityIdentifier: "home.topBar.editOrderButton",
+                action: { [weak self] in
+                    guard let self, isHomeRoute, homeDestination == .myOrder else { return }
+                    myOrderViewModel.editConfirmedOrder()
+                }
+            )
+        }
+
+        guard !myOrderViewModel.isReadOnlyMode else { return nil }
+        return ReguertaHeaderAction(
+            systemImageName: "cart",
+            accessibilityLabel: .localized(AccessL10nKey.myOrderCartViewAction),
+            accessibilityIdentifier: "home.topBar.cartButton",
+            isEnabled: myOrderCartUnits > 0,
+            badge: myOrderCartUnits > 0 ? .count(myOrderCartUnits) : nil,
+            action: { [weak self] in
+                self?.handleHomeCartAction()
+            }
+        )
+    }
+
     var currentHomeOrderStateScope: HomeOrderStateScope? {
         guard homeDestination == .dashboard,
               let session = currentHomeSession,

@@ -281,24 +281,31 @@ private func makeLiveAppAssembly(
     let nowMillisProvider: @Sendable () -> Int64 = {
         developmentTimeMachine.nowMillis()
     }
-    return ReguertaAppAssemblyDependencies(
-        session: SessionViewModelDependencies(
-            feedbackCenter: feedbackCenter,
+    let sessionDependencies = SessionViewModelDependencies(
+        feedbackCenter: feedbackCenter,
+        repository: dependencies.memberRepository,
+        authSessionProvider: dependencies.authSessionProvider,
+        resolveAuthorizedSession: ResolveAuthorizedSessionUseCase(
             repository: dependencies.memberRepository,
-            authSessionProvider: dependencies.authSessionProvider,
-            resolveAuthorizedSession: ResolveAuthorizedSessionUseCase(
-                repository: dependencies.memberRepository,
-                resolver: FirebaseAuthorizedMemberResolver(client: dependencies.functionsClient)
-            ),
-            authorizedDeviceRegistrar: dependencies.authorizedDeviceRegistrar,
-            criticalDataFreshnessLocalRepository: dependencies.criticalDataFreshnessLocalRepository,
-            environmentRouter: dependencies.environmentRouter,
-            sessionRefreshPolicy: SessionRefreshPolicy(),
-            nowMillisProvider: nowMillisProvider,
-            sessionOperationTimeout: SessionOperationConfiguration.defaultTimeout,
-            sessionOperationSleeper: { try await ContinuousClock().sleep(for: $0) },
-            developImpersonationEnabled: dependencies.developImpersonationEnabled
+            resolver: FirebaseAuthorizedMemberResolver(client: dependencies.functionsClient)
         ),
+        authorizedDeviceRegistrar: dependencies.authorizedDeviceRegistrar,
+        criticalDataFreshnessLocalRepository: dependencies.criticalDataFreshnessLocalRepository,
+        environmentRouter: dependencies.environmentRouter,
+        sessionRefreshPolicy: SessionRefreshPolicy(),
+        nowMillisProvider: nowMillisProvider,
+        sessionOperationTimeout: SessionOperationConfiguration.defaultTimeout,
+        sessionOperationSleeper: { try await ContinuousClock().sleep(for: $0) },
+        developImpersonationEnabled: dependencies.developImpersonationEnabled
+    )
+    #if DEBUG
+    var session = sessionDependencies
+    session.accessDiagnostic = DevelopAccessDiagnostic.live
+    #else
+    let session = sessionDependencies
+    #endif
+    return ReguertaAppAssemblyDependencies(
+        session: session,
         loadNewsImageData: makeLiveNewsImageDataProvider(),
         root: makeLiveRootAssembly(
             dependencies,
@@ -325,6 +332,7 @@ private func makeLiveRootAssembly(
         products: ProductsFeatureDependencies.live(
             configuration: configuration,
             db: dependencies.db,
+            functionsClient: dependencies.functionsClient,
             imagePipelineManager: dependencies.imagePipelineManager,
             nowMillisProvider: nowMillisProvider
         ),

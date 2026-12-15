@@ -9,32 +9,6 @@ struct UsersRouteView: View {
     var body: some View {
         routeContent
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .overlay {
-                if let member = viewModel.pendingToggleMember {
-                    reguertaDialog(
-                        type: member.isActive ? .error : .info,
-                        title: l10n(
-                            member.isActive
-                                ? AccessL10nKey.usersToggleActiveAlertTitleDeactivate
-                                : AccessL10nKey.usersToggleActiveAlertTitleActivate
-                        ),
-                        message: member.isActive
-                            ? l10n(AccessL10nKey.usersToggleActiveAlertMessageDeactivate, member.displayName)
-                            : l10n(AccessL10nKey.usersToggleActiveAlertMessageActivate, member.displayName),
-                        primaryAction: ReguertaDialogAction(
-                            title: AccessL10nKey.commonAccept,
-                            action: {
-                                Task { _ = await viewModel.confirmToggleActive() }
-                            }
-                        ),
-                        secondaryAction: ReguertaDialogAction(
-                            title: AccessL10nKey.commonActionCancel,
-                            action: viewModel.dismissToggleActive
-                        ),
-                        onDismiss: viewModel.dismissToggleActive
-                    )
-                }
-            }
     }
 
     @ViewBuilder
@@ -95,7 +69,7 @@ struct UsersRouteView: View {
     }
 
     private func userCardRow(_ member: Member) -> some View {
-        reguertaListItemCard(isHighlighted: viewModel.highlightedMemberId == member.id) {
+        reguertaListItemCard(isHighlighted: viewModel.highlightedMemberId == member.id, outlineHighlightOnly: true) {
             VStack(alignment: .leading, spacing: 0) {
                 Spacer().frame(height: tokens.spacing.lg)
                 userCardTextRows(member)
@@ -160,7 +134,9 @@ struct UsersRouteView: View {
 
             ReguertaListActionIconButton(
                 systemImageName: "trash",
-                accessibilityLabel: l10n(AccessL10nKey.usersCardActionDeactivate),
+                accessibilityLabel: l10n(
+                    member.isActive ? AccessL10nKey.usersCardActionDeactivate : AccessL10nKey.usersCardActionActivate
+                ),
                 backgroundColor: tokens.colors.feedbackError,
                 foregroundColor: tokens.colors.feedbackOnError,
                 action: { viewModel.requestToggleActive(memberId: member.id) }
@@ -232,9 +208,9 @@ private struct UsersEditorView: View {
                         )
                     }
 
-                    roleToggle(AccessL10nKey.roleProducer, isOn: producerBinding)
+                    roleToggle(AccessL10nKey.usersEditorProducerLabel, isOn: producerBinding)
 
-                    roleToggle(AccessL10nKey.roleAdmin, isOn: draftBinding(\.isAdmin))
+                    roleToggle(AccessL10nKey.usersEditorAdminLabel, isOn: draftBinding(\.isAdmin))
                 }
             }
             .scrollDismissesKeyboard(.interactively)
@@ -245,10 +221,10 @@ private struct UsersEditorView: View {
                         ? AccessL10nKey.usersEditorActionCreate
                         : AccessL10nKey.usersEditorActionUpdate
                 ),
-                isEnabled: !viewModel.isSavingMember,
+                isEnabled: viewModel.canSubmitEditorDraft,
                 isLoading: viewModel.isSavingMember
             ) {
-                Task { _ = await viewModel.saveDraft() }
+                viewModel.submitEditorDraft()
             }
             .padding(.top, tokens.spacing.lg)
             .padding(.bottom, tokens.spacing.xxl + tokens.spacing.sm)

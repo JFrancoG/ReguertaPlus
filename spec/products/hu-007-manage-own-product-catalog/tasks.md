@@ -24,6 +24,7 @@
 - [x] Execute unit tests for impacted areas.
 - [x] Execute required platform validation commands.
 - [ ] Perform full manual acceptance validation.
+- [x] Validate the shared price, administrative scheduling and saved order snapshots. [Price review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#agreed-ecocesta-price).
 
 ## 6. Documentation
 - [x] Update technical notes in the linked issue/spec.

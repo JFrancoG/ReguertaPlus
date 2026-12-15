@@ -13,6 +13,7 @@ import com.reguerta.user.domain.access.AuthSessionRefreshResult
 import com.reguerta.user.domain.access.AuthSessionProvider
 import com.reguerta.user.domain.access.AuthSignInFailureReason
 import com.reguerta.user.domain.access.AuthSignInResult
+import java.util.concurrent.ExecutionException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -40,13 +41,23 @@ class FirebaseAuthSessionProvider internal constructor(
                 return@withContext AuthSignInResult.Failure(AuthSignInFailureReason.UNKNOWN)
             }
             if (!user.emailVerified) {
-                gateway.sendCurrentUserVerificationEmail()
+                val resendFailure = try {
+                    gateway.sendCurrentUserVerificationEmail()
+                    null
+                } catch (exception: CancellationException) {
+                    throw exception
+                } catch (exception: Exception) {
+                    val taskFailure = (exception as? ExecutionException)?.cause
+                    if (taskFailure is CancellationException) throw taskFailure
+                    exception
+                }
                 currentCoroutineContext().ensureActive()
                 if (!gateway.signOutBestEffort()) {
-                    throw FirebaseAuthCleanupNotConfirmedException()
+                    throw FirebaseAuthCleanupNotConfirmedException(resendFailure)
                 }
                 return@withContext AuthSignInResult.Failure(
-                    AuthSignInFailureReason.EMAIL_NOT_VERIFIED,
+                    if (resendFailure == null) AuthSignInFailureReason.EMAIL_NOT_VERIFIED
+                    else AuthSignInFailureReason.VERIFICATION_RESEND_FAILED,
                 )
             }
             gateway.refreshCurrentUserToken(forceRefresh = true)
@@ -67,7 +78,7 @@ class FirebaseAuthSessionProvider internal constructor(
             if (authenticationMutated && !gateway.signOutBestEffort()) {
                 throw FirebaseAuthCleanupNotConfirmedException(exception)
             }
-            AuthSignInResult.Failure(exception.toFailureReason())
+            AuthSignInResult.Failure(exception.toTaskFailureReason())
         }
     }
 
@@ -99,7 +110,7 @@ class FirebaseAuthSessionProvider internal constructor(
             if (authenticationMutated && !gateway.signOutBestEffort()) {
                 throw FirebaseAuthCleanupNotConfirmedException(exception)
             }
-            AuthSignInResult.Failure(exception.toFailureReason())
+            AuthSignInResult.Failure(exception.toTaskFailureReason())
         }
     }
 
@@ -170,6 +181,7 @@ class FirebaseAuthSessionProvider internal constructor(
                 AuthSignInFailureReason.EMAIL_ALREADY_IN_USE,
                 AuthSignInFailureReason.WEAK_PASSWORD,
                 AuthSignInFailureReason.EMAIL_NOT_VERIFIED,
+                AuthSignInFailureReason.VERIFICATION_RESEND_FAILED,
                     -> AuthSessionRefreshResult.Active(fallbackPrincipal)
             }
         }
@@ -252,6 +264,12 @@ private fun com.google.firebase.auth.FirebaseUser.toSnapshot(): FirebaseAuthUser
         email = email,
         emailVerified = isEmailVerified,
     )
+
+private fun Exception.toTaskFailureReason(): AuthSignInFailureReason {
+    // Play Services wraps a failed task in ExecutionException when Tasks.await returns.
+    val failure = (this as? ExecutionException)?.cause as? Exception ?: this
+    return failure.toFailureReason()
+}
 
 private fun Exception.toFailureReason(): AuthSignInFailureReason =
     when (this) {

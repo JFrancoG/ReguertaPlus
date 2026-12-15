@@ -6,25 +6,6 @@ struct ReceivedOrdersHistoryRouteView: View {
     let tokens: ReguertaDesignTokens
     let viewModel: ReceivedOrdersHistoryRouteViewModel
     let context: ReceivedOrdersHistoryRouteContext
-    let onTitleChanged: (String?) -> Void
-
-    @Environment(\.locale) private var locale
-
-    private var presentationLocale: Locale {
-        reguertaPresentationLocale(fallback: locale)
-    }
-
-    private var selectedTitle: String? {
-        viewModel.selectedWeek.map {
-            orderHistoryWeekPresentation(
-                $0,
-                locale: presentationLocale,
-                weekLabel: l10n(AccessL10nKey.orderHistoryWeek),
-                shortWeekLabel: l10n(AccessL10nKey.orderHistoryWeekShort),
-                orderLabel: l10n(AccessL10nKey.receivedOrdersHistoryTitle)
-            ).orderTitle
-        }
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: tokens.spacing.md) {
@@ -50,13 +31,6 @@ struct ReceivedOrdersHistoryRouteView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .task(id: context.identity) {
             await viewModel.appear(context: context)
-            onTitleChanged(selectedTitle)
-        }
-        .onChange(of: selectedTitle) { _, title in
-            onTitleChanged(title)
-        }
-        .onDisappear {
-            onTitleChanged(nil)
         }
         .sheet(
             isPresented: Binding(
@@ -82,8 +56,6 @@ struct ReceivedOrdersHistoryRouteView: View {
                     }
                 }
             )
-            .presentationDetents([.medium])
-            .presentationBackground(tokens.colors.surfacePrimary)
         }
     }
 
@@ -127,28 +99,20 @@ struct ReceivedOrdersHistoryRouteView: View {
                     .accessibilityIdentifier("receivedOrdersHistory.loadingIndicator")
 
             case .empty:
-                Text(l10n(AccessL10nKey.receivedOrdersHistoryEmpty))
-                    .font(tokens.typography.body)
-                    .foregroundStyle(tokens.colors.feedbackError)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.horizontal, tokens.spacing.lg)
-                    .padding(.vertical, tokens.spacing.xl)
+                reguertaCard {
+                    Text(l10n(AccessL10nKey.receivedOrdersHistoryEmpty))
+                        .font(tokens.typography.bodySecondary)
+                        .foregroundStyle(tokens.colors.textSecondary)
+                }
 
             case .error:
-                reguertaCard {
-                    VStack(alignment: .leading, spacing: tokens.spacing.md) {
-                        Text(l10n(AccessL10nKey.receivedOrdersErrorTitle))
-                            .font(tokens.typography.titleCard.weight(.semibold))
-                            .foregroundStyle(tokens.colors.feedbackError)
-                        Text(l10n(AccessL10nKey.receivedOrdersErrorBody))
-                            .font(tokens.typography.bodySecondary)
-                            .foregroundStyle(tokens.colors.textSecondary)
-                        reguertaButton(LocalizedStringKey(AccessL10nKey.receivedOrdersRetry)) {
-                            Task {
-                                await viewModel.retry()
-                            }
-                        }
+                OrderLoadFailureCard(
+                    message: LocalizedStringKey(AccessL10nKey.receivedOrdersErrorTitle),
+                    detail: LocalizedStringKey(AccessL10nKey.receivedOrdersErrorBody),
+                    retryTitle: LocalizedStringKey(AccessL10nKey.receivedOrdersRetry)
+                ) {
+                    Task {
+                        await viewModel.retry()
                     }
                 }
 

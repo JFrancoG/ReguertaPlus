@@ -4,6 +4,7 @@ enum DeliveryCalendarAdaptiveLayoutContract {
     private static let preferredDayControlSize: CGFloat = 46
     private static let standardActionMaximumWidth: CGFloat = 216
     static let borderWidth: CGFloat = 1
+    static let compactWeekWheelHeight: CGFloat = 136
 
     static func dayControlSize(minimumTouchTarget: CGFloat) -> CGFloat {
         max(preferredDayControlSize, minimumTouchTarget)
@@ -30,6 +31,7 @@ enum DeliveryCalendarAdaptiveLayoutContract {
 struct DeliveryCalendarWeekPickerSheet: View {
     @Environment(\.reguertaTokens) private var tokens
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let futureWeeks: [ShiftAssignment]
     let overrides: [DeliveryCalendarOverride]
     let defaultWeekday: DeliveryWeekday
@@ -43,53 +45,24 @@ struct DeliveryCalendarWeekPickerSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView(.vertical, showsIndicators: true) {
-                VStack(alignment: .leading, spacing: tokens.spacing.lg) {
-                    Text(
-                        localizedKey(
-                            overrideEntry == nil
-                                ? AccessL10nKey.deliveryCalendarWeekPickerSubtitle
-                                : AccessL10nKey.deliveryCalendarWeekPickerOverrideSubtitle
-                        )
-                    )
-                        .font(tokens.typography.bodySecondary)
-                        .foregroundStyle(tokens.colors.textSecondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .layoutPriority(1)
-                    Picker(
-                        localizedKey(AccessL10nKey.deliveryCalendarWeekPickerFieldWeek),
-                        selection: $selectedWeekKey
-                    ) {
-                        ForEach(futureWeeks, id: \.weekKey) { shift in
-                            Text("\(shift.weekKey) · \(effectiveDateLabel(for: shift))")
-                                .tag(shift.weekKey)
-                        }
-                    }
-                    .pickerStyle(.wheel)
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 180)
-                    .clipped()
-
+                VStack(alignment: .leading, spacing: tokens.spacing.sm) {
+                    instruction(AccessL10nKey.deliveryCalendarWeekPickerSubtitle)
+                    weekSelector
+                    instruction(AccessL10nKey.deliveryCalendarWeekPickerDayInstruction)
                     DeliveryDayNavigationControl(
                         tokens: tokens,
                         defaultWeekday: defaultWeekday,
                         selectedWeekday: $selectedWeekday,
                         isSaving: isSaving
                     )
+                    if overrideEntry != nil {
+                        instruction(AccessL10nKey.deliveryCalendarWeekPickerOverrideRemoval)
+                    }
                 }
-                .padding(tokens.spacing.lg)
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                reguertaButton(
-                    localizedKey(AccessL10nKey.deliveryCalendarEditorActionSaveException),
-                    isEnabled: hasDayChange && !isSaving,
-                    isLoading: isSaving,
-                    action: onSave
-                )
                 .padding(.horizontal, tokens.spacing.lg)
                 .padding(.vertical, tokens.spacing.sm)
-                .background(tokens.colors.surfacePrimary)
             }
+            .scrollBounceBehavior(.basedOnSize)
             .navigationTitle(localizedKey(AccessL10nKey.deliveryCalendarEditorNavTitle))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -102,13 +75,67 @@ struct DeliveryCalendarWeekPickerSheet: View {
                     .disabled(isSaving)
                     .accessibilityLabel(localizedKey(AccessL10nKey.commonActionClose))
                 }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(action: onSave) {
+                        if isSaving {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                    .disabled(!hasDayChange || isSaving)
+                    .accessibilityLabel(localizedKey(AccessL10nKey.deliveryCalendarEditorActionSaveException))
+                    .accessibilityIdentifier("settings.deliveryCalendar.save")
+                }
             }
         }
         .interactiveDismissDisabled(isSaving)
     }
 
+    private func instruction(_ key: String) -> some View {
+        Text(localizedKey(key))
+            .font(tokens.typography.bodySecondary)
+            .foregroundStyle(tokens.colors.textSecondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder
+    private var weekSelector: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            ReguertaAccessibleWeekWheel(
+                options: futureWeeks.map { .init(id: $0.weekKey, label: weekLabel($0)) },
+                title: l10n(AccessL10nKey.deliveryCalendarWeekPickerFieldWeek),
+                selection: $selectedWeekKey,
+                isEnabled: !isSaving,
+                accessibilityIdentifier: "settings.deliveryCalendar.week"
+            )
+        } else {
+            Picker(localizedKey(AccessL10nKey.deliveryCalendarWeekPickerFieldWeek), selection: $selectedWeekKey) {
+                ForEach(futureWeeks, id: \.weekKey) { shift in
+                    Text(weekLabel(shift))
+                        .font(tokens.typography.body)
+                        .tag(shift.weekKey)
+                }
+            }
+            .pickerStyle(.wheel)
+            .font(tokens.typography.body)
+            .frame(maxWidth: .infinity)
+            .frame(height: DeliveryCalendarAdaptiveLayoutContract.compactWeekWheelHeight)
+            .clipped()
+            .disabled(isSaving)
+            .accessibilityIdentifier("settings.deliveryCalendar.week")
+        }
+    }
+
+    private func weekLabel(_ shift: ShiftAssignment) -> String {
+        "\(shift.weekKey) · \(effectiveDateLabel(for: shift))"
+    }
+
     private func localizedDateOnly(_ millis: Int64) -> String {
         let formatter = DateFormatter()
+        formatter.timeZone = BusinessCalendar.timeZone
         formatter.dateStyle = .medium
         formatter.timeStyle = .none
         return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(millis) / 1_000))
@@ -302,6 +329,7 @@ struct SettingsDeliveryCalendarSectionView: View {
                     ),
                     alignment: .center
                 )
+                .frame(maxWidth: .infinity)
             }
         }
         .sheet(
@@ -326,7 +354,7 @@ struct SettingsDeliveryCalendarSectionView: View {
     private var calendarSheetDetents: Set<PresentationDetent> {
         DeliveryCalendarAdaptiveLayoutContract.prefersExpandedSheet(
             isAccessibilitySize: dynamicTypeSize.isAccessibilitySize
-        ) ? [.large] : [.medium, .large]
+        ) ? [.large] : [.fraction(0.50), .large]
     }
 
     private var weekPickerPresentedBinding: Binding<Bool> {
@@ -339,9 +367,7 @@ struct SettingsDeliveryCalendarSectionView: View {
     private var selectedWeekBinding: Binding<String> {
         Binding(
             get: {
-                shiftsViewModel.selectedDeliveryCalendarWeekKey ??
-                    shiftsViewModel.futureDeliveryWeeks.first?.weekKey ??
-                    ""
+                shiftsViewModel.selectedDeliveryCalendarWeekKey ?? shiftsViewModel.defaultDeliveryCalendarWeekKey ?? ""
             },
             set: { shiftsViewModel.selectCalendarWeekForEditing($0) }
         )

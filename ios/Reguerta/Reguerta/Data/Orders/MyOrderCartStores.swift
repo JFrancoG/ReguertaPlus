@@ -7,6 +7,10 @@ struct UserDefaultsMyOrderCartStore: ImmediateMyOrderCartStore {
         readMyOrderCartSnapshot(userDefaults: storedUserDefaults, storageKey: storageKey)
     }
 
+    func readCartIfPresent(storageKey: String) async -> MyOrderCartSnapshot? {
+        readMyOrderCartSnapshotIfPresent(userDefaults: storedUserDefaults, storageKey: storageKey)
+    }
+
     func persistCart(storageKey: String, snapshot: MyOrderCartSnapshot) async {
         persistCartImmediately(storageKey: storageKey, snapshot: snapshot)
     }
@@ -49,6 +53,8 @@ actor InMemoryMyOrderCartStore: MyOrderCartStore {
     init() {}
 
     func readCart(storageKey: String) async -> MyOrderCartSnapshot { cartSnapshots[storageKey] ?? .empty }
+
+    func readCartIfPresent(storageKey: String) async -> MyOrderCartSnapshot? { cartSnapshots[storageKey] }
 
     func persistCart(storageKey: String, snapshot: MyOrderCartSnapshot) async {
         cartSnapshots[storageKey] = snapshot.normalized

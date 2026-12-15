@@ -1,19 +1,23 @@
 package com.reguerta.user.presentation.auth
 
 import android.util.Log
+import androidx.annotation.StringRes
 import com.reguerta.user.presentation.root.CriticalDataRefreshConsumerReceipt
 import com.reguerta.user.presentation.root.EmailPatternRegex
 import com.reguerta.user.presentation.root.MyOrderFreshnessUiState
 import com.reguerta.user.presentation.root.MY_ORDER_FRESHNESS_TIMEOUT_MILLIS
 import com.reguerta.user.presentation.root.MY_ORDER_FRESHNESS_RETRY_DELAYS_MILLIS
+import com.reguerta.user.presentation.root.ProductCatalogLoadState
 import com.reguerta.user.presentation.root.ProductDraft
 import com.reguerta.user.presentation.root.SessionMode
 import com.reguerta.user.presentation.root.SessionUiState
+import com.reguerta.user.presentation.root.LoginFailureNotice
 import com.reguerta.user.presentation.root.SharedProfileDraft
 import com.reguerta.user.presentation.root.canManageSessionProductCatalog
 import com.reguerta.user.presentation.root.hasVisibleContent
 import com.reguerta.user.presentation.root.isValidPassword
 import com.reguerta.user.presentation.root.ShiftSwapDraft
+import com.reguerta.user.presentation.root.ShiftSwapSubmissionStatus
 import com.reguerta.user.presentation.root.toDraft
 import com.reguerta.user.presentation.root.matchesCriticalDataRefreshConsumerReceipt
 
@@ -25,6 +29,7 @@ import com.reguerta.user.domain.access.AuthPasswordResetResult
 import com.reguerta.user.domain.access.AuthPrincipal
 import com.reguerta.user.domain.access.AuthSessionProvider
 import com.reguerta.user.domain.access.AuthSessionRefreshResult
+import com.reguerta.user.domain.access.AuthSignInFailureReason
 import com.reguerta.user.domain.access.AuthSignInResult
 import com.reguerta.user.domain.access.Member
 import com.reguerta.user.domain.access.MemberPermissionMatrix
@@ -114,8 +119,18 @@ internal class SessionAuthActions(
     private var freshnessRetryJob: Job? = null
     private var freshnessRetryAttempt = 0
 
-    fun signIn(password: String): Boolean {
+    fun signIn(password: String, onRejectedCredentials: (String) -> Unit = {}): Boolean {
         val currentState = uiState.value
+        if (
+            currentState.isAuthenticating ||
+            currentState.loginVerificationNoticeId != null ||
+            currentState.loginFailureNotice != null ||
+            currentState.isLoginRetryBlockedDuringCleanup ||
+            currentState.passwordErrorRes == R.string.auth_error_invalid_credentials
+        ) {
+            return false
+        }
+        val formRevision = currentState.loginFormRevision
         val email = currentState.emailInput.trim()
 
         val emailErrorRes = when {
@@ -139,7 +154,7 @@ internal class SessionAuthActions(
             return false
         }
 
-        return launchSessionOperation(kind = SessionAuthOperationKind.SIGN_IN) { operation ->
+        return launchSessionOperation(kind = SessionAuthOperationKind.SIGN_IN, loginFormRevision = formRevision) { operation ->
             updateUiStateIfCurrent(operation) {
                 it.copy(
                     isAuthenticating = true,
@@ -174,6 +189,37 @@ internal class SessionAuthActions(
                 }
 
                 is AuthSignInResult.Failure -> {
+                    // EMAIL_NOT_VERIFIED confirms both the verification resend and authentication cleanup.
+                    val verificationResent = authResult.reason == AuthSignInFailureReason.EMAIL_NOT_VERIFIED
+                    val notice = when (authResult.reason) {
+                        AuthSignInFailureReason.NETWORK -> LoginFailureNotice(
+                            id = operation.generation,
+                            titleRes = R.string.login_failure_dialog_title,
+                            messageRes = R.string.auth_error_network,
+                        )
+                        AuthSignInFailureReason.VERIFICATION_RESEND_FAILED -> LoginFailureNotice(
+                            id = operation.generation,
+                            titleRes = R.string.login_verification_resend_failed_title,
+                            messageRes = R.string.login_verification_resend_failed_message,
+                        )
+                        else -> null
+                    }
+                    if (verificationResent || notice != null) {
+                        updateUiStateIfCurrent(operation) { state ->
+                            if (state.loginFormRevision == formRevision && state.mode is SessionMode.SignedOut) {
+                                state.copy(
+                                    isAuthenticating = false,
+                                    emailErrorRes = null,
+                                    passwordErrorRes = null,
+                                    loginVerificationNoticeId = operation.generation.takeIf { verificationResent },
+                                    loginFailureNotice = notice,
+                                )
+                            } else {
+                                state.copy(isAuthenticating = false)
+                            }
+                        }
+                        return@launchSessionOperation
+                    }
                     val mappedError = mapAuthFailure(
                         reason = authResult.reason,
                         flow = AuthErrorFlow.SIGN_IN,
@@ -184,12 +230,20 @@ internal class SessionAuthActions(
                         mappedError.globalMessageRes != null -> mappedError.globalMessageRes
                         else -> R.string.auth_error_unknown
                     }
-                    updateUiStateIfCurrent(operation) {
-                        it.copy(
-                            isAuthenticating = false,
-                            emailErrorRes = mappedError.emailErrorRes ?: fallbackEmailErrorRes,
-                            passwordErrorRes = mappedError.passwordErrorRes,
-                        )
+                    val rejectedCredentials = authResult.reason == AuthSignInFailureReason.INVALID_CREDENTIALS
+                    val current = updateUiStateIfCurrent(operation) { state ->
+                        if (rejectedCredentials && state.loginFormRevision != formRevision) {
+                            state.copy(isAuthenticating = false)
+                        } else {
+                            state.copy(
+                                isAuthenticating = false,
+                                emailErrorRes = mappedError.emailErrorRes ?: fallbackEmailErrorRes,
+                                passwordErrorRes = mappedError.passwordErrorRes,
+                            )
+                        }
+                    }
+                    if (current && rejectedCredentials && uiState.value.loginFormRevision == formRevision) {
+                        onRejectedCredentials(password)
                     }
                 }
             }
@@ -199,6 +253,8 @@ internal class SessionAuthActions(
 
     fun signUp(password: String, repeatedPassword: String): Boolean {
         val currentState = uiState.value
+        if (currentState.showRegisterSuccessDialog) return false
+        val formRevision = currentState.registerFormRevision
         val email = currentState.registerEmailInput.trim()
 
         val emailErrorRes = when {
@@ -230,6 +286,7 @@ internal class SessionAuthActions(
         }
 
         return launchSessionOperation(kind = SessionAuthOperationKind.SIGN_UP) { operation ->
+            if (uiState.value.registerFormRevision != formRevision) return@launchSessionOperation
             updateUiStateIfCurrent(operation) {
                 it.copy(
                     isAuthenticating = false,
@@ -267,6 +324,17 @@ internal class SessionAuthActions(
                 }
 
                 is AuthSignInResult.Failure -> {
+                    // Sign-up reports this only after sending verification and closing Firebase Auth.
+                    if (authResult.reason == AuthSignInFailureReason.EMAIL_NOT_VERIFIED) {
+                        updateUiStateIfCurrent(operation) { state ->
+                            if (state.registerFormRevision == formRevision) {
+                                state.copy(isRegistering = false, showRegisterSuccessDialog = true)
+                            } else {
+                                state
+                            }
+                        }
+                        return@launchSessionOperation
+                    }
                     val mappedError = mapAuthFailure(
                         reason = authResult.reason,
                         flow = AuthErrorFlow.SIGN_UP,
@@ -292,6 +360,8 @@ internal class SessionAuthActions(
 
     fun sendPasswordReset() {
         val currentState = uiState.value
+        if (currentState.isRecoveringPassword || currentState.showRecoverNetworkFailureDialog) return
+        val formRevision = currentState.recoverFormRevision
         val email = currentState.recoverEmailInput.trim()
         val emailErrorRes = when {
             email.isBlank() -> R.string.feedback_email_required
@@ -300,33 +370,40 @@ internal class SessionAuthActions(
         }
 
         if (emailErrorRes != null) {
-            uiState.update { it.copy(recoverEmailErrorRes = emailErrorRes) }
+            uiState.compareAndSet(currentState, currentState.copy(recoverEmailErrorRes = emailErrorRes))
             return
         }
+        val sendingState = currentState.copy(isRecoveringPassword = true, recoverEmailErrorRes = null)
+        if (!uiState.compareAndSet(currentState, sendingState)) return
 
         scope.launch {
-            uiState.update { it.copy(isRecoveringPassword = true, recoverEmailErrorRes = null) }
+            if (uiState.value.recoverFormRevision != formRevision) return@launch
+            val result = authSessionProvider.sendPasswordReset(email = email)
 
-            when (val result = authSessionProvider.sendPasswordReset(email = email)) {
-                AuthPasswordResetResult.Success -> {
-                    uiState.update {
-                        it.copy(
+            uiState.update { state ->
+                if (state.recoverFormRevision != formRevision) return@update state
+                when (result) {
+                    AuthPasswordResetResult.Success -> {
+                        state.copy(
                             isRecoveringPassword = false,
                             recoverEmailInput = "",
                             recoverEmailErrorRes = null,
                             showRecoverSuccessDialog = true,
                         )
                     }
-                }
-
-                is AuthPasswordResetResult.Failure -> {
-                    val mappedError = mapAuthFailure(
-                        reason = result.reason,
-                        flow = AuthErrorFlow.PASSWORD_RESET,
-                    )
-                    val fallbackEmailErrorRes = mappedError.globalMessageRes ?: R.string.auth_error_recover_generic
-                    uiState.update {
-                        it.copy(
+                    is AuthPasswordResetResult.Failure -> {
+                        if (result.reason == AuthSignInFailureReason.NETWORK) {
+                            return@update state.copy(
+                                isRecoveringPassword = false,
+                                showRecoverNetworkFailureDialog = true,
+                            )
+                        }
+                        val mappedError = mapAuthFailure(
+                            reason = result.reason,
+                            flow = AuthErrorFlow.PASSWORD_RESET,
+                        )
+                        val fallbackEmailErrorRes = mappedError.globalMessageRes ?: R.string.auth_error_recover_generic
+                        state.copy(
                             isRecoveringPassword = false,
                             recoverEmailErrorRes = mappedError.emailErrorRes ?: fallbackEmailErrorRes,
                         )
@@ -811,13 +888,16 @@ internal class SessionAuthActions(
     private fun launchSessionOperation(
         kind: SessionAuthOperationKind,
         expectedPrincipalUid: String? = null,
+        loginFormRevision: Long? = null,
         block: suspend (SessionAuthOperation) -> Unit,
     ): Boolean {
         lateinit var operation: SessionAuthOperation
         lateinit var job: Job
         synchronized(sessionOperationLock) {
             if (sessionOperationKind == SessionAuthOperationKind.DRAINING) {
-                publishDrainingSessionOperationError(kind)
+                if (kind != SessionAuthOperationKind.SIGN_IN || !uiState.value.isLoginRetryBlockedDuringCleanup) {
+                    publishDrainingSessionOperationError(kind)
+                }
                 return false
             }
             if (
@@ -838,6 +918,7 @@ internal class SessionAuthActions(
                 predecessor = predecessor,
                 kind = kind,
                 expectedPrincipalUid = expectedPrincipalUid,
+                loginFormRevision = loginFormRevision,
             )
             job = scope.launch(start = CoroutineStart.LAZY) {
                 try {
@@ -937,7 +1018,11 @@ internal class SessionAuthActions(
             }
         } ?: return
 
-        recoverSessionUi(drainingOperation.kind)
+        recoverSessionUi(
+            operation = operation,
+            loginFailureMessageRes = R.string.login_timeout_failure_dialog_message
+                .takeIf { drainingOperation.kind == SessionAuthOperationKind.SIGN_IN },
+        )
         drainingOperation.laneJob.cancel(
             CancellationException("Session operation exceeded its UI deadline"),
         )
@@ -967,20 +1052,37 @@ internal class SessionAuthActions(
         if (!didBeginDraining) return
 
         recoverSessionUi(
-            kind = operation.kind,
-            authenticationSucceeded = operation.authenticationSucceeded.get(),
+            operation = operation,
+            loginFailureMessageRes = R.string.auth_error_session_data.takeIf {
+                operation.kind == SessionAuthOperationKind.SIGN_IN && operation.authenticationSucceeded.get()
+            },
         )
         performPreliminarySessionCleanup(operation)
     }
 
     private fun recoverSessionUi(
-        kind: SessionAuthOperationKind,
-        authenticationSucceeded: Boolean = false,
+        operation: SessionAuthOperation,
+        @StringRes loginFailureMessageRes: Int?,
     ) {
+        val kind = operation.kind
         invalidateAuthorizedDeviceSessionSafely()
         cancelMyOrderFreshness()
         clearSessionRefreshTracking()
         uiState.update { state ->
+            if (loginFailureMessageRes != null && state.mode is SessionMode.SignedOut) {
+                if (state.loginFormRevision != operation.loginFormRevision) {
+                    // This lane still must drain, but the newer signed-out form owns its draft.
+                    return@update state.copy(isAuthenticating = false, isLoginRetryBlockedDuringCleanup = true)
+                }
+                return@update state.toSignedOutSessionState(showSessionExpiredDialog = false).copy(
+                    loginFailureNotice = LoginFailureNotice(
+                        id = operation.generation,
+                        titleRes = R.string.login_failure_dialog_title,
+                        messageRes = loginFailureMessageRes,
+                    ),
+                    isLoginRetryBlockedDuringCleanup = true,
+                )
+            }
             val knownEmail = (state.mode as? SessionMode.Authorized)
                 ?.principal
                 ?.email
@@ -989,11 +1091,10 @@ internal class SessionAuthActions(
             val registrationEmail = state.registerEmailInput
             state.toSignedOutSessionState(showSessionExpiredDialog = false).copy(
                 emailInput = knownEmail,
+                isLoginRetryBlockedDuringCleanup = loginFailureMessageRes != null,
                 emailErrorRes = when {
                     kind == SessionAuthOperationKind.SIGN_UP -> null
-                    kind == SessionAuthOperationKind.SIGN_IN && authenticationSucceeded -> {
-                        R.string.auth_error_session_data
-                    }
+                    loginFailureMessageRes == R.string.auth_error_session_data -> loginFailureMessageRes
                     else -> R.string.auth_error_unknown
                 },
                 registerEmailInput = if (kind == SessionAuthOperationKind.SIGN_UP) {
@@ -1083,6 +1184,9 @@ internal class SessionAuthActions(
             if (sessionOperationJob === job && !mustRemainQuarantined) {
                 sessionOperationJob = null
                 sessionOperationKind = null
+                if (operation.kind == SessionAuthOperationKind.SIGN_IN && uiState.value.isLoginRetryBlockedDuringCleanup) {
+                    uiState.update { it.copy(isLoginRetryBlockedDuringCleanup = false) }
+                }
             }
             if (
                 sessionOperationGeneration == operation.generation &&
@@ -1359,7 +1463,7 @@ internal class SessionAuthActions(
                             sharedProfilesRevision = it.sharedProfilesRevision + 1,
                             isLoadingNews = false,
                             isLoadingNotifications = false,
-                            isLoadingProducts = false,
+                            productCatalogLoadState = ProductCatalogLoadState.LOADED,
                             isLoadingMyOrderProducts = false,
                             isUploadingNewsImage = false,
                             isUploadingSharedProfileImage = false,
@@ -1482,6 +1586,7 @@ private data class SessionAuthOperation(
     val predecessor: Job?,
     val kind: SessionAuthOperationKind,
     val expectedPrincipalUid: String?,
+    val loginFormRevision: Long?,
     val providerWasInvoked: AtomicBoolean = AtomicBoolean(false),
     val authenticationSucceeded: AtomicBoolean = AtomicBoolean(false),
     val staleAuthenticationClosed: AtomicBoolean = AtomicBoolean(false),
@@ -1630,6 +1735,27 @@ internal fun SessionUiState.reconcileAuthorizedShiftState(
     } else {
         emptySet()
     },
+    shiftSwapReadbackFailures = if (transition.preservesShiftData && !transition.invalidatesSessionContext) {
+        shiftSwapReadbackFailures
+    } else {
+        emptyMap()
+    },
+    pendingShiftSwapAvailabilityChecks = if (transition.preservesShiftData && !transition.invalidatesSessionContext) {
+        pendingShiftSwapAvailabilityChecks
+    } else {
+        emptySet()
+    },
+    ineligibleShiftSwapTargets = if (transition.preservesShiftData) {
+        ineligibleShiftSwapTargets
+    } else {
+        emptySet()
+    },
+    closedShiftSwapRequestIds = if (transition.preservesShiftData) closedShiftSwapRequestIds else emptySet(),
+    pendingShiftSwapApplicationChecks = if (transition.preservesShiftData && !transition.invalidatesSessionContext) {
+        pendingShiftSwapApplicationChecks
+    } else {
+        emptySet()
+    },
     acknowledgedShiftSwapCreates = if (
         transition.preservesShiftData && !transition.invalidatesSessionContext
     ) {
@@ -1637,13 +1763,31 @@ internal fun SessionUiState.reconcileAuthorizedShiftState(
     } else {
         emptyMap()
     },
+    shiftSwapSubmissions = when {
+        !transition.preservesShiftData -> emptyMap()
+        transition.invalidatesSessionContext -> shiftSwapSubmissions.mapValues { (_, submission) ->
+            when (submission.status) {
+                ShiftSwapSubmissionStatus.SENDING,
+                ShiftSwapSubmissionStatus.CHECKING,
+                    -> submission.copy(status = ShiftSwapSubmissionStatus.UNCONFIRMED)
+                else -> submission
+            }
+        }
+        else -> shiftSwapSubmissions
+    },
     shiftSwapDraft = if (transition.preservesShiftData) shiftSwapDraft else ShiftSwapDraft(),
+    shiftSwapCreateRejection = shiftSwapCreateRejection.takeUnless { transition.invalidatesSessionContext },
     nextDeliveryShift = if (transition.preservesShiftData) nextDeliveryShift else null,
     nextMarketShift = if (transition.preservesShiftData) nextMarketShift else null,
     isLoadingShifts = false,
+    hasShiftsLoadFailure = !transition.invalidatesSessionContext && hasShiftsLoadFailure,
     isLoadingDeliveryCalendar = false,
     isSavingDeliveryCalendar = false,
     isSubmittingShiftPlanningRequest = false,
-    isSavingShiftSwapRequest = false,
-    isUpdatingShiftSwapRequest = false,
+    isUpdatingShiftSwapRequest = isUpdatingShiftSwapRequest &&
+        (cancellingShiftSwapRequestId != null || confirmingShiftSwapApplication != null || sendingShiftSwapResponse != null) &&
+        !transition.invalidatesSessionContext,
+    cancellingShiftSwapRequestId = cancellingShiftSwapRequestId.takeUnless { transition.invalidatesSessionContext },
+    confirmingShiftSwapApplication = confirmingShiftSwapApplication.takeUnless { transition.invalidatesSessionContext },
+    sendingShiftSwapResponse = sendingShiftSwapResponse.takeUnless { transition.invalidatesSessionContext },
 )

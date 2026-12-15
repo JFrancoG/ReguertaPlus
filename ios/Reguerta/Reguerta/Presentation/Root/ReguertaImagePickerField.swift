@@ -13,6 +13,18 @@ enum ReguertaImagePickerLayoutContract {
     }
 }
 
+enum ReguertaImageSource: Equatable {
+    case camera, gallery
+}
+
+@MainActor
+struct ReguertaImageSourceHost {
+    let selectedRequestID: UUID?
+    let isCurrent: () -> Bool
+    let request: () -> Void
+    let takeSelection: (UUID) -> ReguertaImageSource?
+}
+
 struct ReguertaImagePickerField: View {
     let tokens: ReguertaDesignTokens
     let imageURLString: String
@@ -28,11 +40,14 @@ struct ReguertaImagePickerField: View {
     var placesActionsBesideImage = false
     var usesIconControls = false
     var overlaysControlsOnImage = false
+    var centersOverlayActions = false
+    var centersActionsBelowImage = false
     var previewSize: CGFloat = ReguertaImagePickerLayoutContract.defaultPreviewSize
     var usesFitPreview = false
     var controlSize: CGFloat = 44
     var selectsImageOnPreviewTap = false
     var showsImageControls = true
+    var sourceHost: ReguertaImageSourceHost?
 
     @State private var isSourceDialogPresented = false
     @State private var isPhotoPickerPresented = false
@@ -49,12 +64,13 @@ struct ReguertaImagePickerField: View {
     var body: some View {
         Group {
             if overlaysControlsOnImage {
+                let centersPair = centersOverlayActions && !imageURLString.isEmpty
                 VStack(alignment: .center, spacing: tokens.spacing.sm) {
-                    ZStack(alignment: .bottomTrailing) {
-                        interactiveImagePreview
+                    ZStack(alignment: centersPair ? .bottom : .bottomTrailing) {
+                        overlayImagePreview
                         if showsImageControls {
                             imageControls
-                                .offset(x: tokens.spacing.sm, y: tokens.spacing.sm)
+                                .offset(x: centersPair ? 0 : tokens.spacing.sm, y: tokens.spacing.sm)
                         }
                     }
                     subtitleView
@@ -71,13 +87,17 @@ struct ReguertaImagePickerField: View {
                     }
                 }
             } else {
-                VStack(alignment: .leading, spacing: tokens.spacing.md) {
+                VStack(
+                    alignment: centersActionsBelowImage ? .center : .leading,
+                    spacing: centersActionsBelowImage ? tokens.spacing.sm : tokens.spacing.md
+                ) {
                     interactiveImagePreview
                     subtitleView
                     if showsImageControls {
                         imageControls
                     }
                 }
+                .frame(maxWidth: centersActionsBelowImage ? .infinity : nil)
             }
         }
         .confirmationDialog(
@@ -95,6 +115,16 @@ struct ReguertaImagePickerField: View {
         } message: {
             Text(LocalizedStringKey(AccessL10nKey.imageSourceDialogMessage))
         }
+        .onChange(of: sourceHost?.selectedRequestID, initial: true) { _, requestID in
+            guard let sourceHost, sourceHost.isCurrent(), let requestID,
+                  let source = sourceHost.takeSelection(requestID) else { return }
+            switch source {
+            case .camera:
+                openCameraFlow()
+            case .gallery:
+                isPhotoPickerPresented = true
+            }
+        }
         .photosPicker(
             isPresented: $isPhotoPickerPresented,
             selection: $selectedPhotoItem,
@@ -103,7 +133,7 @@ struct ReguertaImagePickerField: View {
         .sheet(isPresented: $isCameraPresented) {
             ReguertaCameraCaptureView { image in
                 isCameraPresented = false
-                guard let image else { return }
+                guard sourceHost?.isCurrent() != false, let image else { return }
                 guard let data = image.jpegData(compressionQuality: 0.95) else {
                     onImageSelectionFailed()
                     return
@@ -113,34 +143,31 @@ struct ReguertaImagePickerField: View {
             .ignoresSafeArea()
         }
         .onChange(of: selectedPhotoItem) { _, newValue in
-            guard let newValue else { return }
-            Task {
+            guard sourceHost?.isCurrent() != false, let newValue else { return }
+            Task { @MainActor in
+                let imageData: Data?
                 do {
-                    guard let imageData = try await newValue.loadTransferable(type: Data.self) else {
-                        await MainActor.run {
-                            selectedPhotoItem = nil
-                            onImageSelectionFailed()
-                        }
-                        return
-                    }
-                    await MainActor.run {
-                        selectedPhotoItem = nil
-                        onPickImageData(imageData)
-                    }
+                    imageData = try await newValue.loadTransferable(type: Data.self)
+                } catch is CancellationError {
+                    if selectedPhotoItem == newValue { selectedPhotoItem = nil }
+                    return
                 } catch {
-                    await MainActor.run {
-                        selectedPhotoItem = nil
-                        onImageSelectionFailed()
-                    }
+                    imageData = nil
+                }
+                guard selectedPhotoItem == newValue else { return }
+                selectedPhotoItem = nil
+                guard !Task.isCancelled, sourceHost?.isCurrent() != false else { return }
+                if let imageData {
+                    onPickImageData(imageData)
+                } else {
+                    onImageSelectionFailed()
                 }
             }
         }
     }
 
     private var imagePreview: some View {
-        RoundedRectangle(cornerRadius: ReguertaImagePickerLayoutContract.previewCornerRadius)
-            .fill(tokens.colors.surfaceSecondary)
-            .frame(width: previewSize, height: previewSize)
+        imagePreviewSurface
             .overlay {
                 if let imageURL = URL(string: imageURLString), !imageURLString.isEmpty {
                     AsyncImage(url: imageURL) { phase in
@@ -183,11 +210,11 @@ struct ReguertaImagePickerField: View {
     private var interactiveImagePreview: some View {
         if selectsImageOnPreviewTap {
             Button {
-                isSourceDialogPresented = true
+                requestImageSource()
             } label: {
                 imagePreview
                     .overlay {
-                        if isUploading {
+                        if isUploading && !showsImageControls {
                             ProgressView()
                                 .tint(tokens.colors.actionPrimary)
                         }
@@ -196,6 +223,7 @@ struct ReguertaImagePickerField: View {
             .buttonStyle(.plain)
             .disabled(isUploading)
             .accessibilityLabel(Text(LocalizedStringKey(AccessL10nKey.commonActionSelect)))
+            .accessibilityHidden((usesIconControls && showsImageControls) || (overlaysControlsOnImage && isUploading))
         } else {
             imagePreview
         }
@@ -211,7 +239,7 @@ struct ReguertaImagePickerField: View {
     }
 
     private var imageControls: some View {
-        HStack(spacing: tokens.spacing.sm) {
+        HStack(spacing: centersActionsBelowImage ? tokens.spacing.md : tokens.spacing.sm) {
             if usesIconControls {
                 ReguertaListActionIconButton(
                     systemImageName: "pencil",
@@ -221,7 +249,7 @@ struct ReguertaImagePickerField: View {
                     size: resolvedControlSize,
                     isEnabled: !isUploading
                 ) {
-                    isSourceDialogPresented = true
+                    requestImageSource()
                 }
 
                 if !imageURLString.isEmpty {
@@ -242,7 +270,7 @@ struct ReguertaImagePickerField: View {
                     isEnabled: !isUploading,
                     fullWidth: false
                 ) {
-                    isSourceDialogPresented = true
+                    requestImageSource()
                 }
 
                 if !imageURLString.isEmpty {
@@ -256,7 +284,7 @@ struct ReguertaImagePickerField: View {
                 }
             }
 
-            if isUploading {
+            if isUploading && !overlaysControlsOnImage {
                 ProgressView()
                     .tint(tokens.colors.actionPrimary)
             }
@@ -267,6 +295,14 @@ struct ReguertaImagePickerField: View {
             x: 0,
             y: overlaysControlsOnImage ? ReguertaImagePickerLayoutContract.overlayShadowYOffset : 0
         )
+    }
+
+    private func requestImageSource() {
+        if let sourceHost {
+            sourceHost.request()
+        } else {
+            isSourceDialogPresented = true
+        }
     }
 
     private func openCameraFlow() {
@@ -281,6 +317,7 @@ struct ReguertaImagePickerField: View {
         case .notDetermined:
             AVCaptureDevice.requestAccess(for: .video) { granted in
                 DispatchQueue.main.async {
+                    guard sourceHost?.isCurrent() != false else { return }
                     if granted {
                         isCameraPresented = true
                     } else {
@@ -292,6 +329,29 @@ struct ReguertaImagePickerField: View {
             onCameraPermissionDenied()
         @unknown default:
             onCameraPermissionDenied()
+        }
+    }
+}
+
+private extension ReguertaImagePickerField {
+    var imagePreviewSurface: some View {
+        RoundedRectangle(cornerRadius: ReguertaImagePickerLayoutContract.previewCornerRadius)
+            .fill(tokens.colors.surfaceSecondary)
+            .frame(width: previewSize, height: previewSize)
+    }
+
+    var overlayImagePreview: some View {
+        ZStack {
+            interactiveImagePreview
+                .opacity(isUploading ? 0 : 1)
+            if isUploading {
+                imagePreviewSurface
+                    .overlay {
+                        ProgressView()
+                            .tint(tokens.colors.actionPrimary)
+                            .accessibilityLabel(Text(LocalizedStringKey(AccessL10nKey.imageUploading)))
+                    }
+            }
         }
     }
 }

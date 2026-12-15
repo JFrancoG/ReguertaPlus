@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicTextField
@@ -32,6 +33,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.reguerta.user.R
@@ -70,6 +74,10 @@ fun ReguertaInputField(
     singleLine: Boolean = true,
     minLines: Int = 1,
     maxLines: Int = if (singleLine) 1 else 4,
+    uppercaseLabel: Boolean = true,
+    compactValueHeight: Dp? = null,
+    placeholderColor: Color? = null,
+    inputAccessibilityLabel: String? = null,
 ) {
     var focused by remember { mutableStateOf(false) }
     var interacted by remember(liveValidationRevision) { mutableStateOf(false) }
@@ -101,13 +109,14 @@ fun ReguertaInputField(
         verticalArrangement = Arrangement.spacedBy(spacing.xs),
     ) {
         Text(
-            text = label.uppercase(),
+            text = if (uppercaseLabel) label.uppercase() else label,
+            modifier = if (inputAccessibilityLabel == null) Modifier else Modifier.semantics { hideFromAccessibility() },
             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
             color = labelColor(state),
         )
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = compactValueHeight ?: 0.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -119,7 +128,7 @@ fun ReguertaInputField(
                     Text(
                         text = placeholder,
                         style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                        color = placeholderColor ?: MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
                     )
                 }
 
@@ -143,6 +152,10 @@ fun ReguertaInputField(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(
+                            if (inputAccessibilityLabel == null) Modifier
+                            else Modifier.semantics { contentDescription = inputAccessibilityLabel },
+                        )
                         .onFocusChanged {
                             focused = it.isFocused
                             if (it.isFocused) {
@@ -179,12 +192,19 @@ fun ReguertaInputField(
                 }
 
                 showClearAction && enabled -> {
-                    IconButton(onClick = {
-                        interacted = true
-                        if (value.isNotEmpty()) {
-                            onValueChange("")
-                        }
-                    }) {
+                    IconButton(
+                        onClick = {
+                            interacted = true
+                            if (value.isNotEmpty()) {
+                                onValueChange("")
+                            }
+                        },
+                        modifier = if (compactValueHeight == null) {
+                            Modifier
+                        } else {
+                            Modifier.size(width = 48.dp, height = compactValueHeight)
+                        },
+                    ) {
                         Icon(
                             imageVector = Icons.Filled.Close,
                             contentDescription = stringResource(R.string.common_action_clear),

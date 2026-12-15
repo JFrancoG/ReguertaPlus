@@ -46,7 +46,7 @@ actor FirestoreShiftSwapRequestRepository: ShiftSwapRequestRepository {
                 response: ShiftSwapTransitionResponse.self
             )
         } catch {
-            throw Self.mapFunctionError(error)
+            throw Self.mapFunctionError(error, command: command)
         }
         let responseRequestId = response.requestId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard response.ok,
@@ -138,7 +138,7 @@ actor FirestoreShiftSwapRequestRepository: ShiftSwapRequestRepository {
         return Int64(timestamp.dateValue().timeIntervalSince1970 * 1_000)
     }
 
-    private static func mapFunctionError(_ error: any Error) -> any Error {
+    private static func mapFunctionError(_ error: any Error, command: ShiftSwapCommand) -> any Error {
         if error is CancellationError {
             return error
         }
@@ -151,7 +151,56 @@ actor FirestoreShiftSwapRequestRepository: ShiftSwapRequestRepository {
         guard let functionError = error as? FirebaseFunctionClientError else {
             return ShiftSwapCommandError.unknown
         }
+        switch command {
+        case .create, .cancel:
+            if let rejection = mapCreateOrCancelRejection(functionError, command: command) {
+                return rejection
+            }
+        case .respond:
+            if case .forbidden(let code, _) = functionError, code == "invalid_shift_swap_candidate" {
+                return ShiftSwapCommandError.responseShiftUnavailable
+            }
+        case .apply:
+            if let rejection = mapApplyConflict(functionError) {
+                return rejection
+            }
+        }
         return mapFunctionClientError(functionError)
+    }
+
+    private static func mapApplyConflict(_ error: FirebaseFunctionClientError) -> ShiftSwapCommandError? {
+        guard case .conflict(let code, _) = error else { return nil }
+        return switch code {
+        case "shift_assignments_changed": .shiftAssignmentsChanged
+        case "shift_swap_closed": .requestClosed
+        case "shift_swap_candidate_expired": .applyCandidateExpired
+        case "shift_in_past": .applyRequestedShiftPassed
+        case "shift_swap_participant_inactive": .applyParticipantInactive
+        default: nil
+        }
+    }
+
+    /// Create and cancel need the endpoint's rejection code to distinguish a rejected write from an unknown outcome.
+    private static func mapCreateOrCancelRejection(
+        _ error: FirebaseFunctionClientError,
+        command: ShiftSwapCommand
+    ) -> ShiftSwapCommandError? {
+        switch error {
+        case .http(let statusCode, let code, _) where statusCode == 400 || statusCode == 422:
+            return hasStructuredCode(code, statusCode: statusCode) ? .invalidRequest : .unknown
+        case .conflict(let code, _):
+            if case .cancel = command, code == "shift_swap_closed" {
+                return .requestClosed
+            }
+            return hasStructuredCode(code, statusCode: 409) ? nil : .unknown
+        default:
+            return nil
+        }
+    }
+
+    private static func hasStructuredCode(_ code: String, statusCode: Int) -> Bool {
+        guard let trimmed = nonEmptyTrimmedString(code) else { return false }
+        return trimmed != "http_\(statusCode)"
     }
 
     private static func mapRepositoryError(_ error: RepositoryError) -> ShiftSwapCommandError {

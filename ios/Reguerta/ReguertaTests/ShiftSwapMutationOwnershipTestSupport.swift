@@ -281,7 +281,8 @@ func makeShiftSwapOwnershipRootViewModel(
     session: AuthorizedSession? = nil,
     shiftRepository: any ShiftRepository = InMemoryShiftRepository(),
     shiftSwapRequestRepository: any ShiftSwapRequestRepository,
-    environmentProvider: @escaping @MainActor () -> SessionEnvironment = { .develop }
+    environmentProvider: @escaping @MainActor () -> SessionEnvironment = { .develop },
+    nowMillisProvider: @escaping @MainActor () -> Int64 = { 0 }
 ) -> AccessRootViewModel {
     let sessionViewModel = SessionViewModel(dependencies: .preview())
     sessionViewModel.mode = .authorized(session ?? authorizedShiftsSession(member: member))
@@ -294,7 +295,8 @@ func makeShiftSwapOwnershipRootViewModel(
             shiftSwapRequestRepository: shiftSwapRequestRepository,
             shiftPlanningRequestRepository: InMemoryShiftPlanningRequestRepository(),
             deliveryCalendarRepository: InMemoryDeliveryCalendarRepository(),
-            nowMillisProvider: { 0 },
+            coverageRepositoryFactory: { _ in InactiveShiftCoverageRepository() },
+            nowMillisProvider: nowMillisProvider,
             environmentProvider: environmentProvider
         ),
         newsNotificationsFeatureDependencies: .preview(),

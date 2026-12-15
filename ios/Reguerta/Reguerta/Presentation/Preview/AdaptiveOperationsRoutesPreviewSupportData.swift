@@ -372,10 +372,6 @@ enum AdaptiveOperationsPreviewOrderData {
         totalQuantity: 3,
         quantityUnitSingular: "cesta",
         quantityUnitPlural: "cestas",
-        totalMeasureQuantity: 3,
-        measureUnitSingular: "cesta",
-        measureUnitPlural: "cestas",
-        measureUnitAbbreviation: "ud",
         subtotal: 55.50
     )
 
@@ -388,10 +384,6 @@ enum AdaptiveOperationsPreviewOrderData {
         totalQuantity: 2,
         quantityUnitSingular: "botella",
         quantityUnitPlural: "botellas",
-        totalMeasureQuantity: 2,
-        measureUnitSingular: "botella",
-        measureUnitPlural: "botellas",
-        measureUnitAbbreviation: "ud",
         subtotal: 25.80
     )
 
@@ -408,10 +400,6 @@ enum AdaptiveOperationsPreviewOrderData {
                 quantity: 2,
                 quantityUnitSingular: "cesta",
                 quantityUnitPlural: "cestas",
-                totalMeasureQuantity: 2,
-                measureUnitSingular: "cesta",
-                measureUnitPlural: "cestas",
-                measureUnitAbbreviation: "ud",
                 subtotal: 37
             ),
             ReceivedOrdersMemberLine(
@@ -421,10 +409,6 @@ enum AdaptiveOperationsPreviewOrderData {
                 quantity: 1,
                 quantityUnitSingular: "botella",
                 quantityUnitPlural: "botellas",
-                totalMeasureQuantity: 1,
-                measureUnitSingular: "botella",
-                measureUnitPlural: "botellas",
-                measureUnitAbbreviation: "ud",
                 subtotal: 12.80
             )
         ],
@@ -444,10 +428,6 @@ enum AdaptiveOperationsPreviewOrderData {
                 quantity: 1,
                 quantityUnitSingular: "cesta",
                 quantityUnitPlural: "cestas",
-                totalMeasureQuantity: 1,
-                measureUnitSingular: "cesta",
-                measureUnitPlural: "cestas",
-                measureUnitAbbreviation: "ud",
                 subtotal: 18.50
             ),
             ReceivedOrdersMemberLine(
@@ -457,10 +437,6 @@ enum AdaptiveOperationsPreviewOrderData {
                 quantity: 1,
                 quantityUnitSingular: "botella",
                 quantityUnitPlural: "botellas",
-                totalMeasureQuantity: 1,
-                measureUnitSingular: "botella",
-                measureUnitPlural: "botellas",
-                measureUnitAbbreviation: "ud",
                 subtotal: 12.80
             )
         ],

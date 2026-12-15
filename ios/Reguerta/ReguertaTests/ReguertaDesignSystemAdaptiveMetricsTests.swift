@@ -67,10 +67,11 @@ struct ReguertaDesignSystemAdaptiveMetricsTests {
         #expect(dialogSource.contains(".defaultScrollAnchor(.center, for: .alignment)"))
         #expect(scaffoldSource.contains(".ignoresSafeArea(.container, edges: .bottom)") == false)
         #expect(scaffoldSource.contains("tokens.colors.surfacePrimary.ignoresSafeArea()"))
+        #expect(scaffoldSource.contains(".safeAreaPadding(.horizontal, horizontalPadding)"))
         #expect(
             scaffoldSource.components(
                 separatedBy: ".padding(.horizontal, tokens.layout.compactHorizontalPadding)"
-            ).count == 4
+            ).count == 3
         )
     }
 

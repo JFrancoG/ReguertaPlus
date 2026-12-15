@@ -7,6 +7,9 @@ final class ProductsRouteViewModel {
     @ObservationIgnored let sessionViewModel: SessionViewModel
     @ObservationIgnored let feedbackCenter: GlobalFeedbackCenter
     @ObservationIgnored let productRepository: any ProductRepository
+    @ObservationIgnored let ecocestaPricingRepository: any EcocestaPricingRepository
+    @ObservationIgnored let ecocestaPricingAdministration: (any EcocestaPricingAdministrationRepository)?
+    @ObservationIgnored var editorPriceGeneration: UInt64 = 0
     @ObservationIgnored let memberRepository: any MemberRepository
     @ObservationIgnored let seasonalCommitmentRepository: any SeasonalCommitmentRepository
     @ObservationIgnored let imagePipelineManager: any ImagePipelineManager
@@ -17,12 +20,26 @@ final class ProductsRouteViewModel {
     @ObservationIgnored var productImageUploadTask: Task<ImageUploadResult, any Error>?
     var currentSession: AuthorizedSession?
     var currentMember: Member?
-    var catalogProducts: [Product] = []
+    var catalogProducts: [Product] = [] {
+        didSet { invalidateProductArchiveIfUnavailable() }
+    }
+    var pendingProductArchive: ProductArchiveCandidate?
+    var pendingProductArchiveFailure: ProductArchiveFailure?
+    @ObservationIgnored var productCatalogVisitRevision: UInt64 = 0
+    var pendingProductSaveFailure: ProductSaveFailure?
+    var pendingProductPhotoUploadFailure: ProductPhotoUploadFailure?
+    var pendingProductSaveConfirmation: ProductSaveConfirmation?
+    var catalogVisibilityConfirmation: CatalogVisibilityConfirmation?
+    @ObservationIgnored var catalogVisibilitySettingsVisitRevision: UInt64 = 0
     var myOrderProducts: [Product] = []
     var myOrderSeasonalCommitments: [SeasonalCommitment] = []
     var draft = ProductDraft() { didSet { editorRevision &+= 1 } }
     var editingProductId: String?
+    var editorEcocestaPrice: EditorEcocestaPrice = .loading
+    var catalogEcocestaPrice: CatalogEcocestaPrice = .uninitialized
+    var ecocestaPriceSettings = EcocestaPriceSettingsState()
     var isLoadingCatalog = false
+    var catalogLoadFailureID: UInt64?
     var isLoadingOrderingProducts = false
     var hasLoadedOrderingProducts = false
     var isSaving = false
@@ -30,7 +47,13 @@ final class ProductsRouteViewModel {
     var isUpdatingCatalogVisibility = false
     var highlightedProductId: String?
     var pendingNewProductId: String?
-    var editorRevision: UInt64 = 0
+    var editorRevision: UInt64 = 0 {
+        didSet {
+            pendingProductSaveFailure = nil
+            pendingProductPhotoUploadFailure = nil
+            pendingProductSaveConfirmation = nil
+        }
+    }
     var activeSaveOperationId: UInt64?
     var nextSaveOperationId: UInt64 = 0
     var activeUploadOperationId: UInt64?
@@ -68,6 +91,8 @@ final class ProductsRouteViewModel {
         sessionViewModel: SessionViewModel,
         feedbackCenter: GlobalFeedbackCenter = GlobalFeedbackCenter(),
         productRepository: any ProductRepository,
+        ecocestaPricingRepository: any EcocestaPricingRepository = UnscheduledEcocestaPricingRepository(),
+        ecocestaPricingAdministration: (any EcocestaPricingAdministrationRepository)? = nil,
         memberRepository: any MemberRepository,
         seasonalCommitmentRepository: any SeasonalCommitmentRepository,
         imagePipelineManager: any ImagePipelineManager,
@@ -80,6 +105,8 @@ final class ProductsRouteViewModel {
         self.sessionViewModel = sessionViewModel
         self.feedbackCenter = feedbackCenter
         self.productRepository = productRepository
+        self.ecocestaPricingRepository = ecocestaPricingRepository
+        self.ecocestaPricingAdministration = ecocestaPricingAdministration
         self.memberRepository = memberRepository
         self.seasonalCommitmentRepository = seasonalCommitmentRepository
         self.imagePipelineManager = imagePipelineManager
@@ -96,7 +123,10 @@ extension ProductsRouteViewModel {
     /// Revokes every Products owner before a different session revision is adopted.
     func invalidateProductsSessionOwner() {
         sessionIdentityEpoch &+= 1
+        leaveProductCatalogVisit()
+        catalogVisibilityConfirmation = nil
         invalidateOperationsForIdentityChange()
+        ecocestaPriceSettings = EcocestaPriceSettingsState()
         clearEditor()
     }
 
@@ -246,12 +276,17 @@ extension ProductsRouteViewModel {
 
 private extension ProductsRouteViewModel {
     private func reset() {
+        leaveProductCatalogVisit()
         cancelProductImageUpload()
         cancelProductHighlight()
         catalogRefreshGeneration &+= 1
         invalidateOrderingRefresh()
         currentSession = nil
         currentMember = nil
+        catalogVisibilityConfirmation = nil
+        invalidateEditorEcocestaPrice()
+        catalogEcocestaPrice = .uninitialized
+        ecocestaPriceSettings = EcocestaPriceSettingsState()
         synchronizedSessionStateRevision = nil
         catalogProducts = []
         myOrderProducts = []
@@ -285,6 +320,7 @@ private extension ProductsRouteViewModel {
         isLoadingCatalog = false
         isLoadingOrderingProducts = false
         catalogProducts = []
+        catalogEcocestaPrice = .uninitialized
         highlightedProductId = nil
     }
 
@@ -325,7 +361,8 @@ private extension ProductsRouteViewModel {
         let membersById = Dictionary(uniqueKeysWithValues: effectiveMembers.map { ($0.id, $0) })
         let refreshedCurrentMember = prefetchedPayload.selectedMember ??
             membersById[session.member.id] ?? session.member
-        let currentWeekParity = producerParityForISOWeek(nowMillis: nowMillisProvider())
+        let nowMillis = nowMillisProvider()
+        let currentWeekParity = producerParityForISOWeek(nowMillis: nowMillis)
 
         async let commitments = if let commitments = prefetchedPayload.seasonalCommitments {
             commitments
@@ -348,9 +385,14 @@ private extension ProductsRouteViewModel {
             }
             .sorted(by: sortProductsForOrdering)
         let resolvedCommitments = try await commitments
+        let pricedProducts = try await applyEcocestaOrderingPrices(
+            visibleProducts,
+            weekKey: nowMillis.isoWeekKey,
+            environment: environment
+        )
         return try applyOrderingState(ProductsOrderingStateApplication(
             members: effectiveMembers,
-            products: visibleProducts,
+            products: pricedProducts,
             commitments: resolvedCommitments,
             sessionContext: context,
             refreshGeneration: refreshGeneration,

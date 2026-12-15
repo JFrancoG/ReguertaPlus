@@ -338,7 +338,7 @@ private func sessionCleanupFreshnessMetadata() -> CriticalDataFreshnessMetadata 
     )
 }
 
-private actor ControlledSessionCleanupRegistrar: AuthorizedDeviceRegistrar {
+actor ControlledSessionCleanupRegistrar: AuthorizedDeviceRegistrar {
     private var clearContinuation: CheckedContinuation<Void, any Error>?
     private var clearRequestWaiters: [Int: CheckedContinuation<Bool, Never>] = [:]
     private var nextClearRequestWaiterID = 0

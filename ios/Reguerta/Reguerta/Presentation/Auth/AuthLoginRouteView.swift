@@ -3,11 +3,13 @@ import SwiftUI
 struct AuthLoginRouteView: View {
     @Binding var email: String
     @Binding var password: String
+    @State private var isPasswordVisible = false
 
     let emailErrorKey: String?
     let passwordErrorKey: String?
     let isLoading: Bool
     let canSubmit: Bool
+    var showsSignInFailure = false
     let tokens: ReguertaDesignTokens
     let onBack: () -> Void
     let onOpenRecovery: () -> Void
@@ -52,6 +54,7 @@ struct AuthLoginRouteView: View {
                     liveValidation: isValidAccessPassword,
                     isEnabled: !isLoading,
                     isSecure: true,
+                    sharedPasswordVisibility: $isPasswordVisible,
                     showsPasswordToggle: true,
                     keyboardType: .default,
                     textContentType: .password,
@@ -85,6 +88,16 @@ struct AuthLoginRouteView: View {
                 }
             }
         }
+        .onChange(of: passwordErrorKey) { _, error in
+            if error == AccessL10nKey.authErrorInvalidCredentials {
+                isPasswordVisible = false
+            }
+        }
+        .onChange(of: showsSignInFailure) { _, showsFailure in
+            if showsFailure {
+                isPasswordVisible = false
+            }
+        }
     }
 }
 
@@ -108,7 +121,7 @@ struct AuthLoginRouteView: View {
     } onOpenRecovery: {
     } onSubmit: {
     }
-    .reguertaAuthRoutePreviewSurface(tokens: .light)
+    .reguertaAuthRoutePreviewSurface(tokens: .light, route: .login)
     .reguertaPreviewTheme(
         tokens: .light,
         motionPolicy: ReguertaMotionPolicy(reducesMotion: false)
@@ -138,7 +151,7 @@ struct AuthLoginRouteView: View {
     } onOpenRecovery: {
     } onSubmit: {
     }
-    .reguertaAuthRoutePreviewSurface(tokens: .dark)
+    .reguertaAuthRoutePreviewSurface(tokens: .dark, route: .login)
     .reguertaPreviewTheme(
         tokens: .dark,
         motionPolicy: ReguertaMotionPolicy(reducesMotion: false)
@@ -168,7 +181,7 @@ struct AuthLoginRouteView: View {
     } onOpenRecovery: {
     } onSubmit: {
     }
-    .reguertaAuthRoutePreviewSurface(tokens: .dark)
+    .reguertaAuthRoutePreviewSurface(tokens: .dark, route: .login)
     .reguertaPreviewTheme(
         tokens: .dark,
         motionPolicy: ReguertaMotionPolicy(reducesMotion: true)
@@ -198,7 +211,7 @@ struct AuthLoginRouteView: View {
     } onOpenRecovery: {
     } onSubmit: {
     }
-    .reguertaAuthRoutePreviewSurface(tokens: .dark)
+    .reguertaAuthRoutePreviewSurface(tokens: .dark, route: .login)
     .reguertaPreviewTheme(
         tokens: .dark,
         motionPolicy: ReguertaMotionPolicy(reducesMotion: false)

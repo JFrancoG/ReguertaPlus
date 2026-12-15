@@ -73,6 +73,41 @@ class ProductEditorStateTest {
     }
 
     @Test
+    fun `packaged editor requires both recognized selections and displays canonical equivalents`() {
+        val missingSelections = ProductDraft().editorSelection(canSelectEcoBasket = false)
+        assertEquals(null, missingSelections.container)
+        assertEquals(null, missingSelections.measure)
+        assertEquals(false, missingSelections.allowsSave)
+
+        val legacy = ProductDraft(packContainerName = "  cAjA  ", unitName = "Pieza")
+        val legacySelection = legacy.editorSelection(canSelectEcoBasket = false)
+        assertEquals(ProductContainerOption.BOX, legacySelection.container)
+        assertEquals(null, legacySelection.measure)
+        assertEquals(false, legacySelection.allowsSave)
+
+        val canonical = legacy.copy(unitName = "  .UnIdAd.  ").editorSelection(canSelectEcoBasket = false)
+        assertEquals(ProductContainerOption.BOX, canonical.container)
+        assertEquals(ProductMeasureOption.UNIT, canonical.measure)
+        assertEquals(true, canonical.allowsSave)
+    }
+
+    @Test
+    fun `bulk does not require a measure and unavailable eco basket blocks save`() {
+        val bulk = ProductDraft(packContainerName = "A granel").editorSelection(canSelectEcoBasket = false)
+        assertEquals(true, bulk.isBulk)
+        assertEquals(null, bulk.measure)
+        assertEquals(true, bulk.allowsSave)
+
+        val ecoBasket = ProductDraft(packContainerName = "Ecocesta", unitName = "unidad")
+        val restricted = ecoBasket.editorSelection(canSelectEcoBasket = false)
+        assertEquals(null, restricted.container)
+        assertEquals(false, restricted.allowsSave)
+        val permitted = ecoBasket.editorSelection(canSelectEcoBasket = true)
+        assertEquals(ProductContainerOption.ECO_BASKET, permitted.container)
+        assertEquals(true, permitted.allowsSave)
+    }
+
+    @Test
     fun `bulk weight range validates reachable maximum`() {
         assertEquals(true, isValidWeightRange(0.5, 3.0, 0.5))
         assertEquals(false, isValidWeightRange(1.0, 0.5, 0.5))

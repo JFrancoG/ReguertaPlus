@@ -12,6 +12,12 @@ private struct AdaptiveCommunityRoutesPreview: View {
         let tokens = variant.colorScheme == .dark
             ? ReguertaDesignTokens.dark
             : ReguertaDesignTokens.light
+        let news = fixture.rootViewModel.newsNotificationsViewModel
+        let newsDialog: NewsFeedbackDialog? = switch scenario.route {
+        case .newsEditor: news.newsSaveDialog ?? news.newsImageUploadFailureDialog
+        case .newsList: news.newsLoadDialog
+        default: nil
+        }
 
         ZStack(alignment: .bottom) {
             routeContent(tokens: tokens)
@@ -28,6 +34,21 @@ private struct AdaptiveCommunityRoutesPreview: View {
             }
         }
         .background(tokens.colors.surfacePrimary)
+        .sharedProfileImageSourceDialog(
+            viewModel: fixture.rootViewModel.sharedProfileViewModel,
+            isActive: scenario.route == .sharedProfile
+        )
+        .newsFeedbackDialog(newsDialog) { dialog in
+            switch dialog {
+            case .confirmation: news.closeNewsSaveConfirmation()
+            case .failure(let id): news.dismissNewsSaveFailure(id: id)
+            case .imageUploadFailure(let id): news.dismissNewsImageUploadFailure(id: id)
+            case .loadFailure(let id): news.dismissNewsLoadFailure(id: id)
+            case .deletion(let revision, let outcome):
+                news.dismissNewsDeletionFeedback(revision: revision, outcome: outcome)
+            case .publication(let id, _): news.dismissNewsPublicationFeedback(id: id)
+            }
+        }
         .reguertaPreviewTheme(
             tokens: tokens,
             motionPolicy: ReguertaMotionPolicy(reducesMotion: variant.reducesMotion)
@@ -51,14 +72,13 @@ private struct AdaptiveCommunityRoutesPreview: View {
                 tokens: tokens,
                 viewModel: fixture.rootViewModel.usersViewModel
             )
+            .usersAccessConfirmation(viewModel: fixture.rootViewModel.usersViewModel) { true }
         case .sharedProfile:
             SharedProfileHubRoute(
                 tokens: tokens,
                 session: fixture.session,
                 viewModel: fixture.rootViewModel.sharedProfileViewModel,
-                displayName: fixture.displayName,
-                onTitleChanged: { _ in },
-                onProfileSaved: {}
+                displayName: fixture.displayName
             )
         case .newsList:
             NewsListRouteView(
@@ -70,23 +90,16 @@ private struct AdaptiveCommunityRoutesPreview: View {
                 onEditNews: {}
             )
         case .newsEditor:
-            NewsEditorRouteView(
-                tokens: tokens,
-                viewModel: fixture.rootViewModel.newsNotificationsViewModel,
-                onSaveSuccess: {}
-            )
+            NewsEditorRouteView(tokens: tokens, viewModel: fixture.rootViewModel.newsNotificationsViewModel)
         case .notificationsList:
             NotificationsListRouteView(
                 tokens: tokens,
                 viewModel: fixture.rootViewModel.newsNotificationsViewModel,
-                notificationDateText: previewNotificationDate
+                notificationDateText: previewNotificationDate,
+                onToggleShiftDetail: { _ in }
             )
         case .notificationEditor:
-            NotificationEditorRouteView(
-                tokens: tokens,
-                viewModel: fixture.rootViewModel.newsNotificationsViewModel,
-                onSendSuccess: {}
-            )
+            NotificationEditorRouteView(tokens: tokens, viewModel: fixture.rootViewModel.newsNotificationsViewModel)
         }
     }
 

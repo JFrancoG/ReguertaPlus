@@ -30,12 +30,13 @@ struct ProductsRouteView: View {
                     withAnimation(
                         motionPolicy.materialAnimation(.easeInOut(duration: tokens.motion.standardDuration))
                     ) {
-                        proxy.scrollTo(productId, anchor: .center)
+                        proxy.scrollTo(productId)
                     }
                 }
             }
 
         }
+        .onDisappear { viewModel.dismissProductArchive() }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !viewModel.isEditing {
                 reguertaFloatingActionButton(localizedKey(AccessL10nKey.productsListActionAdd)) {
@@ -64,6 +65,7 @@ struct ProductsRouteView: View {
 }
 
 private struct ProductsListRouteView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.reguertaMotionPolicy) private var motionPolicy
 
     let tokens: ReguertaDesignTokens
@@ -81,24 +83,29 @@ private struct ProductsListRouteView: View {
                         .font(tokens.typography.bodySecondary)
                 }
             } else {
-                if activeProducts.isEmpty {
+                if let failureID = viewModel.catalogLoadFailureID {
+                    feedNoticeCard(localizedKey(AccessL10nKey.productsListLoadFailure), tokens: tokens) {
+                        retryButton(failedOperationID: failureID)
+                    }
+                } else if activeProducts.isEmpty {
                     reguertaCard {
                         Text(localizedKey(AccessL10nKey.productsListEmpty))
                             .font(tokens.typography.bodySecondary)
                             .foregroundStyle(tokens.colors.textSecondary)
                     }
-                } else {
-                    ForEach(activeProducts) { product in
-                        ProductCardRowView(
-                            tokens: tokens,
-                            product: product,
-                            archived: false,
-                            isHighlighted: viewModel.highlightedProductId == product.id,
-                            onEdit: { viewModel.startEditing(productId: product.id) },
-                            onArchive: { Task { await viewModel.archive(productId: product.id) } }
-                        )
-                        .id(product.id)
-                    }
+                }
+
+                ForEach(activeProducts) { product in
+                    ProductCardRowView(
+                        tokens: tokens,
+                        product: product,
+                        priceOverride: viewModel.displayPrice(for: product),
+                        archived: false,
+                        isHighlighted: viewModel.highlightedProductId == product.id,
+                        onEdit: { viewModel.startEditing(productId: product.id) },
+                        onArchive: { viewModel.requestProductArchive(productId: product.id) }
+                    )
+                    .id(product.id)
                 }
 
                 if !archivedProducts.isEmpty {
@@ -109,6 +116,7 @@ private struct ProductsListRouteView: View {
                         ProductCardRowView(
                             tokens: tokens,
                             product: product,
+                            priceOverride: nil,
                             archived: true,
                             isHighlighted: viewModel.highlightedProductId == product.id,
                             onEdit: { viewModel.startEditing(productId: product.id) },
@@ -128,11 +136,30 @@ private struct ProductsListRouteView: View {
             value: archivedProducts.map(\.id)
         )
     }
+
+    @ViewBuilder private func retryButton(failedOperationID: UInt64) -> some View {
+        let button = reguertaButton(
+            localizedKey(AccessL10nKey.productsListRetry),
+            horizontalContentPadding: tokens.spacing.sm,
+            accessibilityIdentifier: "products.catalog.retry"
+        ) {
+            Task { await viewModel.retryCatalogLoad(failedOperationID: failedOperationID) }
+        }
+        .multilineTextAlignment(.center)
+        if dynamicTypeSize.isAccessibilitySize {
+            button
+        } else {
+            button
+                .containerRelativeFrame(.horizontal) { width, _ in max(0, width - 2 * tokens.spacing.lg) * 0.5 }
+                .frame(maxWidth: .infinity)
+        }
+    }
 }
 
 private struct ProductCardRowView: View {
     let tokens: ReguertaDesignTokens
     let product: Product
+    let priceOverride: String?
     let archived: Bool
     let isHighlighted: Bool
     let onEdit: () -> Void
@@ -147,7 +174,7 @@ private struct ProductCardRowView: View {
     private func decimalText(_ value: Double) -> String { value.productUIDecimal }
 
     private var priceText: String {
-        product.price.euroCurrencyText()
+        priceOverride ?? product.price.euroCurrencyText()
     }
 
     private var stockText: String {
@@ -161,7 +188,11 @@ private struct ProductCardRowView: View {
     }
 
     var body: some View {
-        reguertaListItemCard(isHighlighted: isHighlighted) {
+        reguertaListItemCard(
+            isHighlighted: isHighlighted,
+            backgroundColor: archived ? Color("productArchivedBack") : nil,
+            outlineHighlightOnly: true
+        ) {
             VStack(alignment: .leading, spacing: 0) {
                 Spacer().frame(height: tokens.spacing.lg)
                 ZStack(alignment: .topTrailing) {
@@ -184,8 +215,8 @@ private struct ProductCardRowView: View {
                             ReguertaListActionIconButton(
                                 systemImageName: "trash",
                                 accessibilityLabel: l10n(AccessL10nKey.productsCardActionArchive),
-                                backgroundColor: tokens.colors.feedbackError,
-                                foregroundColor: tokens.colors.feedbackOnError,
+                                backgroundColor: tokens.colors.archiveActionBackground,
+                                foregroundColor: tokens.colors.archiveActionForeground,
                                 action: onArchive
                             )
                         }

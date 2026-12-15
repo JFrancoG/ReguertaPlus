@@ -7,32 +7,30 @@ struct ReguertaButtonView: View {
 
     var body: some View {
         switch configuration.variant {
-        case .primary:
+        case .primary, .destructive, .archive:
             baseButton
                 .padding(.horizontal, configuration.fullWidth ? 0 : tokens.spacing.sm)
                 .background(configuration.backgroundColor(tokens: tokens))
                 .foregroundStyle(configuration.foregroundColor(tokens: tokens))
-                .clipShape(Capsule())
+                .clipShape(buttonShape)
         case .secondary:
             baseButton
                 .padding(.horizontal, configuration.fullWidth ? 0 : tokens.spacing.sm)
                 .background(configuration.backgroundColor(tokens: tokens))
-                .overlay(
-                    Capsule()
-                        .stroke(tokens.colors.borderSubtle, lineWidth: 1)
-                )
+                .overlay(buttonShape.stroke(tokens.colors.borderSubtle, lineWidth: 1))
                 .foregroundStyle(configuration.foregroundColor(tokens: tokens))
-                .clipShape(Capsule())
-        case .destructive:
-            baseButton
-                .padding(.horizontal, configuration.fullWidth ? 0 : tokens.spacing.sm)
-                .background(configuration.backgroundColor(tokens: tokens))
-                .foregroundStyle(configuration.foregroundColor(tokens: tokens))
-                .clipShape(Capsule())
+                .clipShape(buttonShape)
         case .text:
             baseButton
                 .foregroundStyle(configuration.foregroundColor(tokens: tokens))
         }
+    }
+
+    private var buttonShape: AnyShape {
+        if let cornerRadius = configuration.cornerRadius {
+            return AnyShape(RoundedRectangle(cornerRadius: cornerRadius))
+        }
+        return AnyShape(Capsule())
     }
 
     private var baseButton: some View {
@@ -45,6 +43,7 @@ struct ReguertaButtonView: View {
                 Text(configuration.title)
             }
             .font(configuration.fontStyle(tokens: tokens))
+            .padding(.horizontal, configuration.horizontalContentPadding)
             .frame(
                 maxWidth: configuration.fullWidth ? .infinity : nil,
                 minHeight: max(tokens.button.fullHeight, tokens.layout.minimumTouchTarget)
@@ -58,7 +57,7 @@ struct ReguertaButtonView: View {
     }
 }
 
-private struct ReguertaContrastPreservingButtonStyle: ButtonStyle {
+struct ReguertaContrastPreservingButtonStyle: ButtonStyle {
     @Environment(\.reguertaMotionPolicy) private var motionPolicy
     @Environment(\.reguertaTokens) private var tokens
 
@@ -91,6 +90,8 @@ private struct ReguertaContrastPreservingButtonStyle: ButtonStyle {
             isLoading: false,
             fullWidth: true,
             fixedWidth: nil,
+            horizontalContentPadding: 0,
+            cornerRadius: nil,
             accessibilityIdentifier: nil,
             action: {}
         )

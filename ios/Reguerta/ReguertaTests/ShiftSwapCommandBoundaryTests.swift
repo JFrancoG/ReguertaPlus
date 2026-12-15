@@ -171,14 +171,14 @@ struct ShiftSwapCommandBoundaryTests {
             expectedError: .permissionDenied
         ),
         ShiftSwapHTTPErrorScenario(
-            statusCode: 409,
-            code: "no_shift_swap_candidates",
-            expectedError: .noCandidates
+            statusCode: 403,
+            code: "invalid_shift_swap_candidate",
+            expectedError: .permissionDenied
         ),
         ShiftSwapHTTPErrorScenario(
             statusCode: 409,
-            code: "shift_swap_closed",
-            expectedError: .conflict(code: "shift_swap_closed")
+            code: "no_shift_swap_candidates",
+            expectedError: .noCandidates
         ),
         ShiftSwapHTTPErrorScenario(
             statusCode: 503,
@@ -188,29 +188,22 @@ struct ShiftSwapCommandBoundaryTests {
         ShiftSwapHTTPErrorScenario(
             statusCode: 400,
             code: "invalid_shift_swap_payload",
-            expectedError: .invalidData
-        )
+            expectedError: .invalidRequest
+        ),
+        ShiftSwapHTTPErrorScenario(
+            statusCode: 422,
+            code: "invalid_shift_swap_payload",
+            expectedError: .invalidRequest
+        ),
+        ShiftSwapHTTPErrorScenario(statusCode: 400, code: nil, expectedError: .unknown),
+        ShiftSwapHTTPErrorScenario(statusCode: 409, code: nil, expectedError: .unknown),
+        ShiftSwapHTTPErrorScenario(statusCode: 422, code: nil, expectedError: .unknown)
+    ], [
+        ShiftSwapCommand.create(requestedShiftId: "shift_1", reason: "reason"),
+        .cancel(requestId: "swap_1")
     ])
-    func preservesFunctionErrorTaxonomy(_ scenario: ShiftSwapHTTPErrorScenario) async throws {
-        let payload = FirebaseFunctionErrorResponse(
-            error: FirebaseFunctionErrorPayload(
-                code: scenario.code,
-                message: "test"
-            )
-        )
-        let repository = makeRepository(
-            dataLoader: RecordingHTTPDataLoader(
-                data: try JSONEncoder().encode(payload),
-                statusCode: scenario.statusCode
-            )
-        )
-
-        await #expect(throws: scenario.expectedError) {
-            try await repository.transition(
-                .create(requestedShiftId: "shift_1", reason: "reason"),
-                environment: .develop
-            )
-        }
+    func mapsFunctionRejections(_ scenario: ShiftSwapHTTPErrorScenario, command: ShiftSwapCommand) async throws {
+        try await expectRejection(scenario, command: command)
     }
 
     @Test(arguments: [
@@ -325,7 +318,7 @@ struct ShiftSwapCommandPayloadScenario {
 
 struct ShiftSwapHTTPErrorScenario {
     let statusCode: Int
-    let code: String
+    let code: String?
     let expectedError: ShiftSwapCommandError
 }
 
@@ -379,5 +372,125 @@ extension TestJSONKey {
     init?(intValue: Int) {
         self.stringValue = String(intValue)
         self.intValue = intValue
+    }
+}
+
+extension ShiftSwapCommandBoundaryTests {
+    @Test(arguments: [
+        ShiftSwapHTTPErrorScenario(
+            statusCode: 403, code: "invalid_shift_swap_candidate", expectedError: .responseShiftUnavailable
+        ),
+        ShiftSwapHTTPErrorScenario(statusCode: 403, code: "member_required", expectedError: .permissionDenied),
+        ShiftSwapHTTPErrorScenario(
+            statusCode: 409, code: "invalid_shift_swap_candidate",
+            expectedError: .conflict(code: "invalid_shift_swap_candidate")
+        ),
+        ShiftSwapHTTPErrorScenario(
+            statusCode: 409,
+            code: "shift_swap_candidate_expired",
+            expectedError: .conflict(code: "shift_swap_candidate_expired")
+        ),
+        ShiftSwapHTTPErrorScenario(
+            statusCode: 409,
+            code: "shift_swap_participant_inactive",
+            expectedError: .conflict(code: "shift_swap_participant_inactive")
+        ),
+        ShiftSwapHTTPErrorScenario(
+            statusCode: 409, code: "shift_in_past", expectedError: .conflict(code: "shift_in_past")
+        )
+    ], [ShiftSwapResponseStatus.available, .unavailable])
+    func mapsOnlyTheSpecific403WhenResponding(
+        _ scenario: ShiftSwapHTTPErrorScenario,
+        response: ShiftSwapResponseStatus
+    ) async throws {
+        let command = ShiftSwapCommand.respond(requestId: "swap_1", candidateShiftId: "shift_2", response: response)
+        try await expectRejection(scenario, command: command)
+    }
+
+    @Test(arguments: [
+        ShiftSwapHTTPErrorScenario(
+            statusCode: 409, code: "shift_assignments_changed", expectedError: .shiftAssignmentsChanged
+        ),
+        ShiftSwapHTTPErrorScenario(
+            statusCode: 404,
+            code: "shift_assignments_changed",
+            expectedError: .conflict(code: "shift_assignments_changed")
+        ),
+        ShiftSwapHTTPErrorScenario(
+            statusCode: 409,
+            code: "available_response_required",
+            expectedError: .conflict(code: "available_response_required")
+        ),
+        ShiftSwapHTTPErrorScenario(statusCode: 409, code: "shift_swap_closed", expectedError: .requestClosed),
+        ShiftSwapHTTPErrorScenario(statusCode: 409, code: "shift_in_past", expectedError: .applyRequestedShiftPassed),
+        ShiftSwapHTTPErrorScenario(
+            statusCode: 404, code: "shift_in_past", expectedError: .conflict(code: "shift_in_past")
+        ),
+        ShiftSwapHTTPErrorScenario(
+            statusCode: 409, code: "shift_swap_participant_inactive", expectedError: .applyParticipantInactive
+        ),
+        ShiftSwapHTTPErrorScenario(
+            statusCode: 404,
+            code: "shift_swap_participant_inactive",
+            expectedError: .conflict(code: "shift_swap_participant_inactive")
+        ),
+        ShiftSwapHTTPErrorScenario(
+            statusCode: 409, code: "shift_swap_candidate_expired", expectedError: .applyCandidateExpired
+        ),
+        ShiftSwapHTTPErrorScenario(
+            statusCode: 404,
+            code: "shift_swap_candidate_expired",
+            expectedError: .conflict(code: "shift_swap_candidate_expired")
+        ),
+        ShiftSwapHTTPErrorScenario(
+            statusCode: 404,
+            code: "shift_swap_closed",
+            expectedError: .conflict(code: "shift_swap_closed")
+        )
+    ])
+    func mapsOnlyTheSpecificApplyConflict(_ scenario: ShiftSwapHTTPErrorScenario) async throws {
+        let command = ShiftSwapCommand.apply(requestId: "swap_1", candidateShiftId: "shift_2")
+        try await expectRejection(scenario, command: command)
+    }
+
+    @Test(arguments: [
+        ShiftSwapHTTPErrorScenario(statusCode: 409, code: "shift_swap_closed", expectedError: .requestClosed),
+        ShiftSwapHTTPErrorScenario(
+            statusCode: 404, code: "shift_swap_closed", expectedError: .conflict(code: "shift_swap_closed")
+        ),
+        ShiftSwapHTTPErrorScenario(statusCode: 403, code: "shift_swap_closed", expectedError: .permissionDenied),
+        ShiftSwapHTTPErrorScenario(statusCode: 409, code: nil, expectedError: .unknown),
+        ShiftSwapHTTPErrorScenario(
+            statusCode: 409, code: "other_conflict", expectedError: .conflict(code: "other_conflict")
+        )
+    ])
+    func mapsOnlyTheSpecificCancellationConflict(_ scenario: ShiftSwapHTTPErrorScenario) async throws {
+        try await expectRejection(scenario, command: .cancel(requestId: "swap_1"))
+    }
+
+    @Test(arguments: [
+        ShiftSwapCommand.create(requestedShiftId: "shift_1", reason: "reason"),
+        .respond(requestId: "swap_1", candidateShiftId: "shift_2", response: .available)
+    ])
+    func keepsTheClosedConflictGenericForOtherCommands(_ command: ShiftSwapCommand) async throws {
+        let scenario = ShiftSwapHTTPErrorScenario(
+            statusCode: 409, code: "shift_swap_closed", expectedError: .conflict(code: "shift_swap_closed")
+        )
+        try await expectRejection(scenario, command: command)
+    }
+
+    private func expectRejection(_ scenario: ShiftSwapHTTPErrorScenario, command: ShiftSwapCommand) async throws {
+        let data = try scenario.code.map { code in
+            try JSONEncoder().encode(
+                FirebaseFunctionErrorResponse(error: FirebaseFunctionErrorPayload(code: code, message: "test"))
+            )
+        } ?? Data()
+        let repository = makeRepository(
+            dataLoader: RecordingHTTPDataLoader(data: data, statusCode: scenario.statusCode)
+        )
+
+        await #expect(throws: scenario.expectedError) {
+            try await repository.transition(command, environment: .develop)
+        }
     }
 }

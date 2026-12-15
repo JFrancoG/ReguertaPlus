@@ -43,30 +43,53 @@ class FirestoreNewsRepository(
         }
     }
 
-    override suspend fun upsertNews(article: NewsArticle): NewsArticle = withContext(Dispatchers.IO) {
+    override suspend fun upsertNews(
+        article: NewsArticle,
+        preserveVisibility: Boolean,
+    ): NewsArticle = withContext(Dispatchers.IO) {
+        if (preserveVisibility && article.id.isBlank()) {
+            throw RepositoryException(RepositoryErrorKind.INVALID_DATA, "news")
+        }
         val documentId = article.id.ifBlank {
             firestore.collection(newsCollectionPath).document().id
         }
         val persisted = article.copy(id = documentId)
-        val payload = mapOf(
+        val fields = mutableMapOf<String, Any?>(
             "title" to persisted.title,
             "body" to persisted.body,
-            "active" to persisted.active,
             "publishedBy" to persisted.publishedBy,
             "publishedAt" to Timestamp(persisted.publishedAtMillis / 1_000, ((persisted.publishedAtMillis % 1_000) * 1_000_000).toInt()),
             "urlImage" to persisted.urlImage,
         )
 
         try {
-            firestore.collection(newsCollectionPath)
-                .document(documentId)
-                .set(payload, com.google.firebase.firestore.SetOptions.merge())
-                .await()
+            val document = firestore.collection(newsCollectionPath).document(documentId)
+            if (preserveVisibility) {
+                document.update(fields).await()
+            } else {
+                fields["active"] = persisted.active
+                document.set(fields, com.google.firebase.firestore.SetOptions.merge()).await()
+            }
             persisted
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
             throw error.toRepositoryException(resource = "news/$documentId")
+        }
+    }
+
+    override suspend fun setNewsActive(newsId: String, active: Boolean) {
+        withContext(Dispatchers.IO) {
+            try {
+                firestore.collection(newsCollectionPath)
+                    .document(newsId)
+                    .update("active", active)
+                    .await()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                throw error.toRepositoryException(resource = "news/$newsId")
+            }
         }
     }
 

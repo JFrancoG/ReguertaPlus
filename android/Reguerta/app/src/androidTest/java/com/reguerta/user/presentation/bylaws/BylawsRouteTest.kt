@@ -6,8 +6,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -21,6 +27,7 @@ import com.reguerta.user.presentation.root.BylawsAnswerResult
 import com.reguerta.user.presentation.root.BylawsCitation
 import com.reguerta.user.presentation.root.BylawsEvidenceDiagnostic
 import com.reguerta.user.ui.theme.ReguertaTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,12 +60,55 @@ class BylawsRouteTest {
 
         composeRule.onAllNodesWithText(context.getString(R.string.bylaws_open_pdf_action))
             .assertCountEquals(1)
-        composeRule.onNodeWithText(context.getString(R.string.bylaws_open_pdf_action))
-            .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.bylaws_open_pdf_action)).performClick()
-        composeRule.onNodeWithText(context.getString(R.string.bylaws_title)).assertIsDisplayed()
-        composeRule.onAllNodesWithText(context.getString(R.string.bylaws_input_label)).assertCountEquals(0)
+        val openPdf = composeRule.onNodeWithText(context.getString(R.string.bylaws_open_pdf_action))
+        openPdf.assertIsDisplayed().performClick()
+        val closePdf = composeRule.onNode(
+            hasContentDescription(context.getString(R.string.common_action_back)) and
+                hasAnyAncestor(isDialog()),
+        )
+        closePdf.assertIsDisplayed().performClick()
+        closePdf.assertDoesNotExist()
+        openPdf.assertIsDisplayed()
+        composeRule.onAllNodesWithText(context.getString(R.string.bylaws_question_heading)).assertCountEquals(0)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.bylaws_input_label)).assertDoesNotExist()
         composeRule.onAllNodesWithText(context.getString(R.string.bylaws_retry_capability_action)).assertCountEquals(0)
+    }
+
+    @Test
+    fun pdfOpensDuringPendingQuestionWithoutCancellingIt() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        var cancellations = 0
+        composeRule.setContent {
+            ReguertaTheme {
+                BylawsRoute(
+                    queryInput = "¿Cuáles son los derechos?",
+                    answerResult = null,
+                    assistantCapability = BylawsAssistantCapability(BylawsAssistantStatus.AVAILABLE),
+                    isLoading = true,
+                    onQueryChanged = {},
+                    onAsk = {},
+                    onClear = {},
+                    onCancel = { cancellations++ },
+                    onPrepareModel = {},
+                    onRetryCapability = {},
+                    isDevelopBuild = false,
+                )
+            }
+        }
+
+        val question = composeRule.onNodeWithContentDescription(context.getString(R.string.bylaws_input_label))
+        question.assertIsNotEnabled()
+        val openPdf = composeRule.onNodeWithText(context.getString(R.string.bylaws_open_pdf_action))
+        openPdf.assertIsEnabled().performClick()
+        val closePdf = composeRule.onNode(
+            hasContentDescription(context.getString(R.string.common_action_back)) and
+                hasAnyAncestor(isDialog()),
+        )
+        closePdf.assertIsDisplayed().performClick()
+        closePdf.assertDoesNotExist()
+        openPdf.assertIsEnabled()
+        question.assertIsNotEnabled()
+        composeRule.runOnIdle { assertEquals(0, cancellations) }
     }
 
     @Test

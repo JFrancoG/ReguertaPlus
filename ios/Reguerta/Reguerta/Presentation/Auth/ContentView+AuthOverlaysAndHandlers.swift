@@ -12,11 +12,48 @@ private struct StartupVersionGateCardContent {
     let onPrimaryAction: () -> Void
     let onSecondaryAction: (() -> Void)?
     var isDismissible = true
+    var type: ReguertaDialogType = .info
 }
 
 extension RootOverlayView {
     @ViewBuilder
     var overlayDialogs: some View {
+        if rootViewModel.visibleSignInVerificationDialog == .resent {
+            reguertaDialog(
+                type: .info,
+                title: l10n(AccessL10nKey.signInVerificationDialogTitle),
+                message: l10n(AccessL10nKey.authInfoVerificationResent),
+                primaryAction: ReguertaDialogAction(
+                    title: l10n(AccessL10nKey.commonAccept),
+                    action: rootViewModel.dismissSignInVerificationDialog
+                ),
+                keepsContentInsideSafeArea: true,
+                onDismiss: rootViewModel.dismissSignInVerificationDialog
+            )
+            .accessibilityAction(.escape, rootViewModel.dismissSignInVerificationDialog)
+        }
+        if rootViewModel.visibleSignInVerificationDialog == .resendFailed {
+            authFailureDialog(
+                titleKey: AccessL10nKey.signInVerificationResendFailedTitle,
+                messageKey: AccessL10nKey.signInVerificationResendFailedMessage,
+                acceptIdentifier: "auth.login.verificationResendFailed.accept",
+                onDismiss: rootViewModel.dismissSignInVerificationDialog
+            )
+        }
+        if rootViewModel.showsRegistrationSuccessDialog {
+            reguertaDialog(
+                type: .info,
+                title: l10n(AccessL10nKey.registerSuccessDialogTitle),
+                message: l10n(AccessL10nKey.registerSuccessDialogMessage),
+                primaryAction: ReguertaDialogAction(
+                    title: l10n(AccessL10nKey.commonAccept),
+                    action: rootViewModel.dismissRegistrationSuccessDialog
+                ),
+                keepsContentInsideSafeArea: true,
+                onDismiss: rootViewModel.dismissRegistrationSuccessDialog
+            )
+            .accessibilityAction(.escape, rootViewModel.dismissRegistrationSuccessDialog)
+        }
         if rootViewModel.showsRecoverSuccessDialog {
             reguertaDialog(
                 type: .info,
@@ -27,6 +64,23 @@ extension RootOverlayView {
                     action: rootViewModel.handleRecoverSuccessDialogDismiss
                 ),
                 onDismiss: rootViewModel.handleRecoverSuccessDialogDismiss
+            )
+        }
+        if let signInFailure = rootViewModel.visibleSignInFailureDialog {
+            let presentation = signInFailure.presentation
+            authFailureDialog(
+                titleKey: AccessL10nKey.signInNetworkFailureDialogTitle,
+                messageKey: presentation.messageKey,
+                acceptIdentifier: presentation.acceptIdentifier,
+                onDismiss: sessionViewModel.dismissSignInFailureDialog
+            )
+        }
+        if rootViewModel.showsRecoverNetworkFailureDialog {
+            authFailureDialog(
+                titleKey: AccessL10nKey.recoverNetworkFailureDialogTitle,
+                messageKey: AccessL10nKey.authErrorNetwork,
+                acceptIdentifier: "auth.recoverPassword.networkFailure.accept",
+                onDismiss: sessionViewModel.dismissPasswordRecoveryNetworkFailure
             )
         }
         if sessionViewModel.showSessionExpiredDialog {
@@ -53,32 +107,37 @@ extension RootOverlayView {
                 dismissible: false
             )
         }
-        if let article = rootViewModel.newsNotificationsViewModel.pendingNewsDeletionArticle {
-            reguertaDialog(
-                type: .error,
-                title: l10n(AccessL10nKey.newsDeleteDialogTitle),
-                message: l10n(AccessL10nKey.newsDeleteDialogMessage, article.title),
-                primaryAction: ReguertaDialogAction(
-                    title: l10n(AccessL10nKey.newsDeleteActionConfirm),
-                    action: confirmPendingNewsDeletion
-                ),
-                secondaryAction: ReguertaDialogAction(
-                    title: l10n(AccessL10nKey.newsDeleteActionCancel),
-                    action: clearPendingNewsDeletion
-                ),
-                onDismiss: clearPendingNewsDeletion
-            )
-        }
     }
 
-    func confirmPendingNewsDeletion() {
-        Task {
-            await rootViewModel.newsNotificationsViewModel.confirmNewsDeletion()
-        }
+    private func authFailureDialog(
+        titleKey: String,
+        messageKey: String,
+        acceptIdentifier: String,
+        onDismiss: @escaping () -> Void
+    ) -> some View {
+        reguertaDialog(
+            type: .error,
+            title: l10n(titleKey),
+            message: l10n(messageKey),
+            primaryAction: ReguertaDialogAction(
+                title: l10n(AccessL10nKey.commonAccept),
+                accessibilityIdentifier: acceptIdentifier,
+                action: onDismiss
+            ),
+            keepsContentInsideSafeArea: true,
+            onDismiss: onDismiss
+        )
+        .accessibilityAction(.escape, onDismiss)
     }
+}
 
-    func clearPendingNewsDeletion() {
-        rootViewModel.newsNotificationsViewModel.clearPendingNewsDeletion()
+private extension SignInFailureDialog {
+    var presentation: (messageKey: String, acceptIdentifier: String) {
+        switch self {
+        case .network: (AccessL10nKey.authErrorNetwork, "auth.login.networkFailure.accept")
+        case .timeout: (AccessL10nKey.signInTimeoutDialogMessage, "auth.login.timeout.accept")
+        case .accountData: (AccessL10nKey.authErrorSessionData, "auth.login.accountData.accept")
+        }
     }
 }
 
@@ -138,7 +197,8 @@ extension AuthShellView {
                     onPrimaryAction: {
                         openStoreURL(storeURL)
                     },
-                    onSecondaryAction: nil
+                    onSecondaryAction: nil,
+                    type: .error
                 )
             )
         case .timedOut:
@@ -150,7 +210,8 @@ extension AuthShellView {
                     secondaryActionTitleKey: AccessL10nKey.startupValidationActionContinue,
                     onPrimaryAction: rootViewModel.retryStartupGate,
                     onSecondaryAction: rootViewModel.continueAfterStartupGateFailure,
-                    isDismissible: false
+                    isDismissible: false,
+                    type: .error
                 )
             )
         case .unavailable:
@@ -162,7 +223,8 @@ extension AuthShellView {
                     secondaryActionTitleKey: AccessL10nKey.startupValidationActionContinue,
                     onPrimaryAction: rootViewModel.retryStartupGate,
                     onSecondaryAction: rootViewModel.continueAfterStartupGateFailure,
-                    isDismissible: false
+                    isDismissible: false,
+                    type: .error
                 )
             )
         case .checking, .ready, .optionalDismissed:
@@ -172,7 +234,7 @@ extension AuthShellView {
 
     @ViewBuilder private func startupVersionGateCard(_ content: StartupVersionGateCardContent) -> some View {
         reguertaDialog(
-            type: content.onSecondaryAction == nil ? .error : .info,
+            type: content.type,
             title: l10n(content.titleKey),
             message: l10n(content.messageKey),
             primaryAction: ReguertaDialogAction(
@@ -187,6 +249,7 @@ extension AuthShellView {
                     action: onSecondaryAction
                 )
             }(),
+            keepsContentInsideSafeArea: true,
             dismissible: content.isDismissible,
             onDismiss: content.isDismissible ? content.onSecondaryAction : nil
         )

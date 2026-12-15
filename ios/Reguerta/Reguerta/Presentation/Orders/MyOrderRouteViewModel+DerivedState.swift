@@ -6,7 +6,11 @@ extension MyOrderRouteViewModel {
     }
 
     var products: [Product] {
-        context.products
+        guard !confirmedEcocestaPrices.isEmpty else { return context.products }
+        return context.products.map { product in
+            guard let savedPrice = confirmedEcocestaPrices[product.id] else { return product }
+            return product.withEcocestaPrice(savedPrice)
+        }
     }
 
     var seasonalCommitments: [SeasonalCommitment] {
@@ -42,18 +46,39 @@ extension MyOrderRouteViewModel {
     }
 
     var hasPendingConfirmedEdits: Bool {
-        hasConfirmedOrder && (
-            selectedQuantities != confirmedQuantities ||
-                selectedEcoBasketOptions != confirmedEcoBasketOptions
+        guard hasConfirmedOrder else { return false }
+        let selected = MyOrderCartSnapshot(
+            selectedQuantities: selectedQuantities,
+            selectedEcoBasketOptions: selectedEcoBasketOptions
         )
+        let confirmed = MyOrderCartSnapshot(
+            selectedQuantities: confirmedQuantities,
+            selectedEcoBasketOptions: confirmedEcoBasketOptions
+        )
+        return !myOrderSnapshotsMatch(selected, confirmed)
     }
 
     var isReadOnlyConfirmedView: Bool {
         hasConfirmedOrder && !hasPendingConfirmedEdits && isViewingConfirmedOrder
     }
 
+    var canEditConfirmedOrder: Bool {
+        isReadOnlyConfirmedView && !shouldShowDatabaseOrderSummary && !context.isLoading &&
+            !isSubmittingCheckout && checkoutAlert == nil
+    }
+
     var shouldShowDatabaseOrderSummary: Bool {
-        isConsultaPhase || (!hasConfirmedOrder && previousOrderState.isLoaded)
+        isConsultaPhase || requiresConfirmedEcocestaPrices || (!hasConfirmedOrder && previousOrderState.isLoaded)
+    }
+
+    var requiredConfirmedEcocestaIDs: [String] {
+        context.products.compactMap { product in
+            product.isEcoBasket && confirmedQuantities[product.id, default: 0] > 0 ? product.id : nil
+        }
+    }
+
+    var requiresConfirmedEcocestaPrices: Bool {
+        requiredConfirmedEcocestaIDs.contains { confirmedEcocestaPrices[$0] == nil }
     }
 
     var consultaWindow: MyOrderConsultaWindow {
@@ -80,12 +105,17 @@ extension MyOrderRouteViewModel {
     }
 
     var finalizeCheckoutTitle: String {
-        l10n(hasConfirmedOrder ? AccessL10nKey.myOrderFinalizeUpdateAction : AccessL10nKey.myOrderFinalizeAction)
+        l10n(AccessL10nKey.myOrderFinalizeAction)
+    }
+
+    var isCheckoutWindowOpen: Bool {
+        context.isOrderWindowOpen(at: context.nowMillis)
     }
 
     var canSubmitCheckout: Bool {
         !isSubmittingCheckout &&
             !isReadOnlyMode &&
+            isCheckoutWindowOpen &&
             selectedUnits > 0 &&
             (!hasConfirmedOrder || hasPendingConfirmedEdits)
     }
@@ -176,7 +206,9 @@ extension MyOrderRouteViewModel {
                 product: product,
                 unitsSelected: unitsSelected,
                 quantityAtOrder: quantityAtOrder,
-                subtotal: quantityAtOrder * product.price
+                subtotal: quantityAtOrder * product.price,
+                skipsEcoBasketPickup: product.isEcoBasket
+                    && confirmedEcoBasketOptions[product.id] == ecoBasketOptionNoPickup
             )
         }
 

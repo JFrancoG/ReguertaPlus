@@ -300,3 +300,190 @@ struct P101SharedProfileFailureTests {
         )
     }
 }
+
+extension P101SharedProfileFailureTests {
+    @Test func aQueuedSaveDoesNotRunWhileChoosingTheProfileImageSource() async throws {
+        let member = makeMember()
+        let repository = InMemorySharedProfileRepository(items: [])
+        let viewModel = makeViewModel(member: member, repository: repository)
+        viewModel.profileDestination = .editor
+        viewModel.updateDraft(SharedProfileDraft(familyNames: "Familia preparada"))
+        let ownership = try #require(viewModel.profileEditorOwnership)
+        #expect(viewModel.requestProfileImageSource(ownership: ownership))
+
+        await viewModel.saveProfileFromEditor(routeRevision: ownership.routeRevision)
+
+        #expect(viewModel.visibleProfileImageSourceDialog != nil)
+        #expect(viewModel.profileDestination == .editor)
+        #expect(await repository.sharedProfile(userId: member.id, environment: .develop) == nil)
+    }
+
+    @Test(arguments: [ReguertaImageSource.camera, .gallery])
+    func profileImageSourceClosesBeforeLaunchingTheSelectedPickerOnce(source: ReguertaImageSource) throws {
+        let viewModel = makeViewModel(member: makeMember(), repository: InMemorySharedProfileRepository(items: []))
+        viewModel.profileDestination = .editor
+        let ownership = try #require(viewModel.profileEditorOwnership)
+        #expect(viewModel.requestProfileImageSource(ownership: ownership))
+        let request = try #require(viewModel.visibleProfileImageSourceDialog)
+        #expect(viewModel.selectedProfileImageSourceRequestID == nil)
+        #expect(viewModel.takeProfileImageSourceSelection(id: request.id) == nil)
+
+        viewModel.chooseProfileImageSource(source, id: request.id)
+        #expect(viewModel.visibleProfileImageSourceDialog == nil)
+        #expect(viewModel.selectedProfileImageSourceRequestID == request.id)
+        #expect(viewModel.takeProfileImageSourceSelection(id: request.id) == source)
+        #expect(viewModel.takeProfileImageSourceSelection(id: request.id) == nil)
+
+        #expect(viewModel.requestProfileImageSource(ownership: ownership))
+        let reopened = try #require(viewModel.visibleProfileImageSourceDialog)
+        viewModel.dismissProfileImageSourceDialog(id: reopened.id)
+        viewModel.chooseProfileImageSource(source, id: reopened.id)
+        #expect(viewModel.visibleProfileImageSourceDialog == nil)
+        #expect(viewModel.selectedProfileImageSourceRequestID == nil)
+    }
+
+    @Test(arguments: [true, false])
+    func leavingTheEditorOrSessionDiscardsItsImageSourceSelection(signsOut: Bool) throws {
+        let viewModel = makeViewModel(member: makeMember(), repository: InMemorySharedProfileRepository(items: []))
+        viewModel.profileDestination = .editor
+        let ownership = try #require(viewModel.profileEditorOwnership)
+        #expect(viewModel.requestProfileImageSource(ownership: ownership))
+        let request = try #require(viewModel.visibleProfileImageSourceDialog)
+        viewModel.chooseProfileImageSource(.gallery, id: request.id)
+
+        if signsOut {
+            viewModel.sessionViewModel.mode = .signedOut
+        } else {
+            viewModel.leaveProfileRoute()
+            viewModel.profileDestination = .editor
+        }
+
+        #expect(!viewModel.requestProfileImageSource(ownership: ownership))
+        #expect(viewModel.visibleProfileImageSourceDialog == nil)
+        #expect(viewModel.takeProfileImageSourceSelection(id: request.id) == nil)
+    }
+
+    @Test func onlyASuccessfulEmptyReadShowsTheEmptyCardAfterADismissedFailure() async throws {
+        let repository = EnvironmentSuspendedProfileRepository(suspendsReads: true)
+        let viewModel = makeViewModel(member: makeMember(), repository: repository)
+        defer { repository.cancelAll() }
+
+        #expect(!viewModel.showsEmptyProfileList)
+        let rejected = try #require(viewModel.requestProfileListRefresh())
+        #expect(viewModel.isLoading)
+        #expect(!viewModel.showsEmptyProfileList)
+        try await repository.waitUntilReadStarts(environment: .develop)
+        repository.completeRead(environment: .develop, profiles: [], rejection: URLError(.cannotParseResponse))
+        await rejected.value
+
+        let failure = try #require(viewModel.visibleProfileFeedbackDialog)
+        #expect(failure.outcome == .loadFailed)
+        #expect(!viewModel.showsEmptyProfileList)
+        #expect(viewModel.feedbackCenter.messageKey == nil)
+        viewModel.dismissProfileFeedbackDialog(id: failure.id)
+        #expect(viewModel.visibleProfileFeedbackDialog == nil)
+        #expect(viewModel.profileDestination == .list)
+        #expect(!viewModel.isLoading)
+        #expect(!viewModel.showsEmptyProfileList)
+
+        viewModel.leaveProfileRoute()
+        let recovered = try #require(viewModel.requestProfileListRefresh())
+        try await repository.waitUntilReadStarts(environment: .develop)
+        repository.completeRead(environment: .develop, profiles: [])
+        await recovered.value
+
+        #expect(viewModel.showsEmptyProfileList)
+        #expect(viewModel.visibleProfileFeedbackDialog == nil)
+        #expect(viewModel.feedbackCenter.messageKey == nil)
+    }
+
+    enum RejectedReadScope: CaseIterable {
+        case leftList
+        case openedEditor
+        case signedOut
+        case cancelled
+    }
+
+    @Test(arguments: RejectedReadScope.allCases)
+    func aScopedLoadFailureDoesNotPresentOnAnotherVisitOrAfterCancellation(scope: RejectedReadScope) async throws {
+        let repository = EnvironmentSuspendedProfileRepository(suspendsReads: true)
+        let viewModel = makeViewModel(member: makeMember(), repository: repository)
+        defer { repository.cancelAll() }
+        let refresh = try #require(viewModel.requestProfileListRefresh())
+        try await repository.waitUntilReadStarts(environment: .develop)
+        switch scope {
+        case .leftList:
+            viewModel.leaveProfileRoute()
+        case .openedEditor:
+            viewModel.profileDestination = .editor
+        case .signedOut:
+            viewModel.sessionViewModel.mode = .signedOut
+        case .cancelled:
+            break
+        }
+        let rejection: any Error = scope == .cancelled ? CancellationError() : URLError(.cannotParseResponse)
+        repository.completeRead(environment: .develop, profiles: [], rejection: rejection)
+        await refresh.value
+
+        #expect(viewModel.visibleProfileFeedbackDialog == nil)
+        #expect(!viewModel.showsEmptyProfileList)
+        let fallback = scope == .leftList || scope == .openedEditor ? AccessL10nKey.feedbackUnableLoadData : nil
+        #expect(viewModel.feedbackCenter.messageKey == fallback)
+    }
+
+    enum RejectedSaveScope: CaseIterable {
+        case currentEditor
+        case reopenedEditor
+        case newerDraft
+        case signedOut
+        case cancelled
+    }
+
+    @Test(arguments: RejectedSaveScope.allCases)
+    func rejectedSaveOnlyShowsADialogForTheCurrentEditor(scope: RejectedSaveScope) async throws {
+        let repository = SuspendedProfileRepository()
+        let viewModel = makeViewModel(member: makeMember(), repository: repository)
+        let existing = makeProfile(familyNames: "Familia guardada", about: "Descripción original")
+        let attempted = SharedProfileDraft(familyNames: "Familia editada", about: existing.about)
+        let newer = SharedProfileDraft(familyNames: "Familia nueva", about: existing.about)
+        viewModel.profiles = [existing]
+        viewModel.profileDestination = .editor
+        viewModel.updateDraft(attempted)
+        let routeRevision = viewModel.profileRouteRevision
+        let editorRevision = viewModel.editorRevision
+
+        let save = Task { await viewModel.saveProfileFromEditor(routeRevision: routeRevision) }
+        defer { repository.cancelAll() }
+        try await repository.waitUntilWriteStarts()
+        switch scope {
+        case .currentEditor, .cancelled:
+            break
+        case .reopenedEditor:
+            viewModel.leaveProfileRoute()
+            viewModel.profileDestination = .editor
+        case .newerDraft:
+            viewModel.updateDraft(newer)
+        case .signedOut:
+            viewModel.sessionViewModel.mode = .signedOut
+        }
+        let error: any Error = scope == .cancelled
+            ? CancellationError()
+            : RepositoryError.unavailable(resource: "sharedProfiles")
+        repository.completeWrite(rejection: error)
+        await save.value
+
+        #expect(viewModel.profiles == [existing])
+        #expect(viewModel.draft == (scope == .newerDraft ? newer : attempted))
+        #expect(!viewModel.isSaving)
+        if scope == .currentEditor {
+            let dialog = try #require(viewModel.visibleProfileFeedbackDialog)
+            #expect(dialog.outcome == .saveFailed(editorRevision: editorRevision))
+            viewModel.dismissProfileFeedbackDialog(id: dialog.id)
+            #expect(viewModel.profileDestination == .editor)
+        }
+        #expect(viewModel.visibleProfileFeedbackDialog == nil)
+        let fallback = scope == .reopenedEditor ? AccessL10nKey.feedbackUnableSaveChanges : nil
+        #expect(viewModel.feedbackCenter.messageKey == fallback)
+        #expect(repository.writeCount == 1)
+    }
+}

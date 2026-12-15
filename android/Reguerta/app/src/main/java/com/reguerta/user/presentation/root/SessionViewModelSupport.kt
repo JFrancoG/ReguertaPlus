@@ -5,6 +5,7 @@ import com.reguerta.user.domain.access.MemberRole
 import com.reguerta.user.domain.access.canManageProductCatalog
 import com.reguerta.user.domain.access.isProducer
 import com.reguerta.user.domain.calendar.DeliveryCalendarOverride
+import com.reguerta.user.domain.calendar.DeliveryCalendarZoneId
 import com.reguerta.user.domain.calendar.DeliveryWeekday
 import com.reguerta.user.domain.notifications.NotificationAudience
 import com.reguerta.user.domain.profiles.SharedProfile
@@ -243,7 +244,7 @@ internal fun buildDeliveryCalendarOverride(
 ): DeliveryCalendarOverride? {
     val weekStart = weekKey.toIsoWeekStartDate() ?: return null
     val deliveryDate = weekStart.plusDays(weekday.toDayOfWeek().value.toLong() - 1L)
-    val zone = ZoneId.systemDefault()
+    val zone = DeliveryCalendarZoneId
     val deliveryMillis = deliveryDate.atStartOfDay(zone).toInstant().toEpochMilli()
     val ordersBlockedMillis = deliveryDate.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
     val ordersOpenMillis = deliveryDate.plusDays(2).atTime(LocalTime.MIDNIGHT).atZone(zone).toInstant().toEpochMilli()

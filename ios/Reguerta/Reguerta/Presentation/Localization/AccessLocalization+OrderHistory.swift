@@ -1,9 +1,10 @@
 import Foundation
 
 extension AccessL10nKey {
+    static let orderHistoryTitle = "order_history.title"
     static let orderHistoryWeek = "order_history.week"
     static let orderHistoryWeekShort = "order_history.week_short"
-    static let orderHistoryOrder = "order_history.order"
+    static let orderHistoryChooseWeek = "order_history.choose_week"
     static let orderHistoryPreviousWeek = "order_history.previous_week"
     static let orderHistoryNextWeek = "order_history.next_week"
     static let orderHistorySelect = "order_history.select"
@@ -25,15 +26,24 @@ extension AccessL10nKey {
     static let receivedOrdersWindowClosedTitle = "received_orders.window_closed.title"
     static let receivedOrdersWindowClosedBody = "received_orders.window_closed.body"
     static let receivedOrdersEmptyTitle = "received_orders.empty.title"
-    static let receivedOrdersEmptyBodyFormat = "received_orders.empty.body_format"
+    static let receivedOrdersNoProductsToPrepare = "received_orders.empty.products"
+    static let receivedOrdersMemberNoPickup = "received_orders.member.no_pickup"
     static let receivedOrdersHistoryEmpty = "received_orders.history.empty"
     static let receivedOrdersErrorTitle = "received_orders.error.title"
     static let receivedOrdersErrorBody = "received_orders.error.body"
     static let receivedOrdersRetry = "received_orders.retry"
     static let receivedOrdersStatusPermissionDenied = "received_orders.status.permission_denied"
     static let receivedOrdersStatusFailure = "received_orders.status.failure"
+    static let receivedOrdersStatusMarkDeliveredFailure = "received_orders.status.mark_delivered_failure"
+    static let receivedOrdersStatusMarkPreparedFailure = "received_orders.status.mark_prepared_failure"
+    static let receivedOrdersStatusMarkReceivedFailure = "received_orders.status.mark_received_failure"
+    static let receivedOrdersStatusSaveError = "received_orders.status.save_error"
     static let receivedOrdersStatusSaving = "received_orders.status.saving"
+    static let receivedOrdersMarkDelivered = "received_orders.status.mark_delivered"
+    static let receivedOrdersMarkPrepared = "received_orders.status.mark_prepared"
+    static let receivedOrdersReturnToReceived = "received_orders.status.return_to_received"
     static let receivedOrdersStatusPending = "received_orders.status.pending"
+    static let receivedOrdersStatusReceived = "received_orders.status.received"
     static let receivedOrdersStatusPrepared = "received_orders.status.prepared"
     static let receivedOrdersStatusDelivered = "received_orders.status.delivered"
     static let receivedOrdersStatusFormat = "received_orders.status.format"
@@ -58,5 +68,14 @@ func localizedProducerOrderStatusTitle(_ status: ProducerOrderStatus) -> String 
         l10n(AccessL10nKey.receivedOrdersStatusPrepared)
     case .delivered:
         l10n(AccessL10nKey.receivedOrdersStatusDelivered)
+    }
+}
+
+func localizedReceivedOrderStatusTitle(_ status: ProducerOrderStatus) -> String {
+    switch status {
+    case .unread, .read:
+        l10n(AccessL10nKey.receivedOrdersStatusReceived)
+    case .prepared, .delivered:
+        localizedProducerOrderStatusTitle(status)
     }
 }

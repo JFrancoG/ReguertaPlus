@@ -35,8 +35,10 @@ struct SessionPostAuthenticationFailureTests {
             member: member,
             provider: provider,
             resolver: SuccessfulPostAuthenticationResolver(member: member),
-            failsMemberList: true
+            memberListError: PostAuthenticationTestError.failed
         )
+        let root = makeAuthFlowAccessRootViewModel(sessionViewModel: viewModel)
+        root.shellState = AuthShellState(backStack: [.welcome, .login])
 
         guard let operation = startPostAuthenticationSignIn(
             in: viewModel,
@@ -45,6 +47,69 @@ struct SessionPostAuthenticationFailureTests {
         await operation.value
 
         assertPostAuthenticationFailure(viewModel: viewModel, provider: provider)
+        #expect(root.visibleSignInFailureDialog == .accountData)
+        #expect(viewModel.emailInput == member.normalizedEmail)
+        #expect(viewModel.passwordInput.isEmpty)
+        #expect(viewModel.emailErrorKey == nil)
+        #expect(viewModel.passwordErrorKey == nil)
+
+        viewModel.dismissSignInFailureDialog()
+        #expect(root.visibleSignInFailureDialog == nil)
+        #expect(viewModel.emailInput == member.normalizedEmail)
+        #expect(!viewModel.canSubmitSignIn)
+        viewModel.passwordInput = "new-secret12"
+        #expect(viewModel.canSubmitSignIn)
+        #expect(provider.signInRequestCount == 1)
+    }
+
+    @Test(arguments: [true, false])
+    func staleMemberListFailureKeepsTheNewLoginDraft(reopensLogin: Bool) async throws {
+        let member = postAuthenticationMember()
+        let provider = ControlledSessionAuthProvider()
+        let session = makePostAuthenticationViewModel(
+            member: member,
+            provider: provider,
+            resolver: SuccessfulPostAuthenticationResolver(member: member),
+            memberListError: PostAuthenticationTestError.failed
+        )
+        let root = makeAuthFlowAccessRootViewModel(sessionViewModel: session)
+        root.shellState = AuthShellState(backStack: [.welcome, .login])
+        let operation = try #require(startPostAuthenticationSignIn(in: session, member: member))
+        try #require(await provider.waitForSignInRequestCount(1))
+
+        if reopensLogin {
+            root.dispatchShell(.back)
+            root.dispatchShell(.continueFromWelcome)
+        }
+        session.emailInput = "new@example.test"
+        session.passwordInput = "new-secret12"
+        provider.completeSignIn(with: .success(postAuthenticationPrincipal(for: member)))
+        await operation.value
+
+        #expect(root.visibleSignInFailureDialog == nil)
+        #expect(session.feedbackCenter.messageKey == nil)
+        #expect(session.emailInput == "new@example.test")
+        #expect(session.passwordInput == "new-secret12")
+        #expect(session.canSubmitSignIn)
+        #expect(!provider.isAuthenticated)
+    }
+
+    @Test func cancelledMemberListSignsOutWithoutReportingADataFailure() async throws {
+        let member = postAuthenticationMember()
+        let provider = ControlledSessionAuthProvider(signInResult: .success(postAuthenticationPrincipal(for: member)))
+        let session = makePostAuthenticationViewModel(
+            member: member,
+            provider: provider,
+            resolver: SuccessfulPostAuthenticationResolver(member: member),
+            memberListError: CancellationError()
+        )
+        let operation = try #require(startPostAuthenticationSignIn(in: session, member: member))
+        await operation.value
+
+        #expect(session.mode == .signedOut)
+        #expect(!provider.isAuthenticated)
+        #expect(session.signInFailureDialog == nil)
+        #expect(session.feedbackCenter.messageKey == nil)
     }
 
     @Test("Un fallo post-mutación sin sign-out conserva el carril en drenaje")
@@ -171,12 +236,9 @@ private func makePostAuthenticationViewModel(
     member: Member,
     provider: ControlledSessionAuthProvider,
     resolver: some AuthorizedMemberResolving,
-    failsMemberList: Bool = false
+    memberListError: (any Error)? = nil
 ) -> SessionViewModel {
-    let repository = PostAuthenticationMemberRepository(
-        member: member,
-        failsMemberList: failsMemberList
-    )
+    let repository = PostAuthenticationMemberRepository(member: member, memberListError: memberListError)
     let environmentRouter = FixedSessionEnvironmentRouter()
     return SessionViewModel(
         repository: repository,
@@ -207,7 +269,8 @@ private func assertPostAuthenticationFailure(viewModel: SessionViewModel, provid
     #expect(viewModel.sessionOperationState == .idle)
     #expect(viewModel.sessionOperationTask == nil)
     #expect(viewModel.isAuthenticating == false)
-    #expect(viewModel.feedbackCenter.messageKey == AccessL10nKey.authErrorSessionData)
+    #expect(viewModel.feedbackCenter.messageKey == nil)
+    #expect(viewModel.signInFailureDialog == .accountData)
     #expect(provider.isAuthenticated == false)
     #expect(provider.signOutCallCount == 2)
 }
@@ -260,16 +323,14 @@ nonisolated private struct SuccessfulPostAuthenticationResolver: AuthorizedMembe
 
 nonisolated private struct PostAuthenticationMemberRepository: MemberRepository {
     let member: Member
-    let failsMemberList: Bool
+    let memberListError: (any Error)?
 
     func member(id: String, environment _: SessionEnvironment) async throws -> Member? {
         id == member.id ? member : nil
     }
 
     func members(visibleTo _: Member, environment _: SessionEnvironment) async throws -> [Member] {
-        if failsMemberList {
-            throw PostAuthenticationTestError.failed
-        }
+        if let memberListError { throw memberListError }
         return [member]
     }
 

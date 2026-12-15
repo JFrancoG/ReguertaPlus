@@ -19,6 +19,7 @@ const {
 } = require("../lib/shift-planning-candidate.js");
 const {
   createGovernedShiftPlanningForwardActivationResolver,
+  rebuildShiftPlanningLiveSourceInTransaction,
   refreshShiftPlanningLiveSource,
 } = require("../lib/shift-planning-firestore-source-producer.js");
 const {
@@ -380,6 +381,38 @@ const clear = async (database) => {
 };
 
 const emulatorTest = process.env.FIRESTORE_EMULATOR_HOST ? test : test.skip;
+
+emulatorTest("only the Develop preview captures larger device histories", async () => {
+  const database = new Firestore({projectId});
+  const devices = database.collection(`${root}/users/member-a/devices`);
+  const read = (policy) => database.runTransaction((transaction) =>
+    rebuildShiftPlanningLiveSourceInTransaction({
+      firestore: database, transaction, environment,
+    }, policy), {readOnly: true});
+  const addDevices = async (start, end) => {
+    const batch = database.batch();
+    for (let index = start; index <= end; index++) {
+      const id = `device-${index}`;
+      batch.create(devices.doc(id), {...device(`token-${index}`), deviceId: id});
+    }
+    await batch.commit();
+  };
+  try {
+    await clear(database);
+    await seed(database);
+    await addDevices(2, 56);
+    await assert.rejects(read(), /exceeds.*bound|exceeds.*limit/);
+    const preview = await read("developPreview");
+    await devices.doc("device-56").update({fcmToken: "token-updated"});
+    const updated = await read("developPreview");
+    assert.notEqual(preview.sourceDigest, updated.sourceDigest);
+    await addDevices(57, 65);
+    await assert.rejects(read("developPreview"), /exceeds.*bound|exceeds.*limit/);
+  } finally {
+    await clear(database);
+    await database.terminate();
+  }
+});
 
 emulatorTest("retry-enabled trigger resumes a claimed request after transient failure", async () => {
   const {createVersionedShiftPlanningRequestTrigger} =

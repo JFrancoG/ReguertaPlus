@@ -1,11 +1,17 @@
 import Foundation
 
 extension SessionViewModel {
-    func applyLocalSessionTermination(firebaseSignOutSucceeded: Bool, showsExpiredDialog: Bool) {
+    func applyLocalSessionTermination(
+        firebaseSignOutSucceeded: Bool,
+        showsExpiredDialog: Bool,
+        preservingDrafts: Bool = false
+    ) {
         let principalEmail = sessionOperationState == .idle
             ? currentPrincipalEmail
             : sessionOperationPrincipalEmail
-        let hadOwnedSessionOperation = prepareForLocalSessionTermination()
+        let hadOwnedSessionOperation = prepareForLocalSessionTermination(
+            preservingDrafts: firebaseSignOutSucceeded && preservingDrafts
+        )
         if firebaseSignOutSucceeded {
             mode = .signedOut
         } else {
@@ -28,13 +34,16 @@ extension SessionViewModel {
     func applyEmailVerificationRequiredSession(
         email: String,
         firebaseSignOutSucceeded: Bool,
-        feedbackMessageKey: String
+        feedbackMessageKey: String?,
+        preservingDrafts: Bool = false
     ) {
-        let hadOwnedSessionOperation = prepareForLocalSessionTermination()
+        let hadOwnedSessionOperation = prepareForLocalSessionTermination(preservingDrafts: preservingDrafts)
         mode = firebaseSignOutSucceeded
             ? .signedOut
             : .unauthorized(email: email, reason: .emailVerificationRequired)
-        feedbackCenter.show(feedbackMessageKey)
+        if let feedbackMessageKey {
+            feedbackCenter.show(feedbackMessageKey)
+        }
         if !hadOwnedSessionOperation {
             startStandaloneSessionTerminationBarrier(
                 firebaseSignOutSucceeded: firebaseSignOutSucceeded,
@@ -105,7 +114,7 @@ extension SessionViewModel {
         isSessionRefreshInFlight = false
     }
 
-    func startSessionOperationTimeout(_ generation: UInt64) {
+    func startSessionOperationTimeout(_ generation: UInt64, signInDraftRevision: UInt64? = nil) {
         guard sessionOperationState == .active(generation: generation) else { return }
         let timeout = sessionOperationTimeout
         let sleeper = sessionOperationSleeper
@@ -118,7 +127,7 @@ extension SessionViewModel {
                 self?.finishSessionOperationTimeout(generation)
                 return
             }
-            self?.handleSessionOperationTimeout(generation)
+            self?.handleSessionOperationTimeout(generation, signInDraftRevision: signInDraftRevision)
         }
     }
 
@@ -154,7 +163,7 @@ extension SessionViewModel {
         )
     }
 
-    @discardableResult private func prepareForLocalSessionTermination() -> Bool {
+    @discardableResult private func prepareForLocalSessionTermination(preservingDrafts: Bool = false) -> Bool {
         let environmentLease = authorizedEnvironmentLease
         let deviceSessionLease = authorizedDeviceSessionLease
         let hadOwnedSessionOperation = sessionOperationState != .idle
@@ -195,11 +204,13 @@ extension SessionViewModel {
             cleanupTask = nil
         }
         appendSessionTerminationCleanup(cleanupTask)
-        resetAccessCredentialsAndErrors()
+        resetAccessCredentialsAndErrors(preservingDrafts: preservingDrafts)
         isAuthenticating = false
         isRegistering = false
         isRecoveringPassword = false
-        feedbackCenter.clear()
+        if !preservingDrafts {
+            feedbackCenter.clear()
+        }
         showSessionExpiredDialog = false
         showUnauthorizedDialog = false
         return hadOwnedSessionOperation
@@ -211,19 +222,30 @@ extension SessionViewModel {
         authorizedDeviceRegistrationTask = nil
     }
 
-    private func handleSessionOperationTimeout(_ generation: UInt64) {
+    private func handleSessionOperationTimeout(_ generation: UInt64, signInDraftRevision: UInt64?) {
         guard sessionOperationState == .active(generation: generation) else { return }
+        #if DEBUG
+        accessDiagnostic?.recordSession(.timeout, error: nil)
+        #endif
 
+        let ownsSignInDraft = isAuthenticating && signInDraftRevision == self.signInDraftRevision
+        let signInEmail = ownsSignInDraft ? emailInput : nil
+        let isStaleSignIn = signInDraftRevision != nil && !ownsSignInDraft
         sessionOperationState = .draining(generation: generation)
         sessionOperationTask?.cancel()
         sessionOperationTimeoutTask = nil
         let principalEmail = sessionOperationPrincipalEmail
         let firebaseSignOutSucceeded = authSessionProvider.signOut()
-        prepareForLocalSessionTermination()
+        prepareForLocalSessionTermination(preservingDrafts: firebaseSignOutSucceeded && isStaleSignIn)
         mode = firebaseSignOutSucceeded
             ? .signedOut
             : .unauthorized(email: principalEmail, reason: .userAccessRestricted)
-        feedbackCenter.show(AccessL10nKey.authErrorNetwork)
+        if firebaseSignOutSucceeded, let signInEmail {
+            emailInput = signInEmail
+            signInFailureDialog = .timeout
+        } else if !firebaseSignOutSucceeded || !isStaleSignIn {
+            feedbackCenter.show(AccessL10nKey.authErrorNetwork)
+        }
         showSessionExpiredDialog = false
         showUnauthorizedDialog = false
     }
@@ -239,6 +261,7 @@ extension SessionViewModel {
             showUnauthorizedDialog = false
             return
         }
+        dismissSignInFailureDialog()
         mode = .unauthorized(
             email: sessionOperationPrincipalEmail,
             reason: .userAccessRestricted

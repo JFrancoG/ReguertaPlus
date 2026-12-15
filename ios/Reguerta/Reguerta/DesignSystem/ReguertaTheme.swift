@@ -70,6 +70,10 @@ struct ReguertaDesignTokens {
         let feedbackError: Color
         let feedbackOnError: Color
         let feedbackWarning: Color
+
+        var archiveActionBackground: Color { textPrimary }
+        var archiveActionForeground: Color { surfacePrimary }
+        var disabledActionBackground: Color { surfaceSecondary.mix(with: borderSubtle, by: 0.5, in: .device) }
     }
 
     struct Spacing {
@@ -107,11 +111,15 @@ struct ReguertaDesignTokens {
     }
 
     struct Typography {
+        static let bodyFontName = "CabinSketch-Regular"
+        static let bodyFontSize: CGFloat = 18
+
         @MainActor var titleHero: Font { .custom("CabinSketch-Bold", size: 36, relativeTo: .title) }
+        @MainActor var titleScreen: Font { .custom("CabinSketch-Bold", size: 30, relativeTo: .title) }
         @MainActor var titleSection: Font { .custom("CabinSketch-Bold", size: 24, relativeTo: .title3) }
         @MainActor var titleDialog: Font { .custom("CabinSketch-Bold", size: 22, relativeTo: .headline) }
         @MainActor var titleCard: Font { .custom("CabinSketch-Regular", size: 20, relativeTo: .headline) }
-        @MainActor var body: Font { .custom("CabinSketch-Regular", size: 18, relativeTo: .body) }
+        @MainActor var body: Font { .custom(Self.bodyFontName, size: Self.bodyFontSize, relativeTo: .body) }
         @MainActor var bodyDialog: Font { .custom("CabinSketch-Regular", size: 16, relativeTo: .body) }
         @MainActor var bodySecondary: Font { .custom("CabinSketch-Regular", size: 16, relativeTo: .subheadline) }
         @MainActor var label: Font { .custom("CabinSketch-Bold", size: 14, relativeTo: .footnote) }

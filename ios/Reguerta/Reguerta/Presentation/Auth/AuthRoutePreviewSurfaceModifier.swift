@@ -3,6 +3,7 @@ import SwiftUI
 struct AuthRoutePreviewSurfaceModifier: ViewModifier {
     let tokens: ReguertaDesignTokens
     let scrollsContent: Bool
+    let paddingEdges: Edge.Set
 
     func body(content: Content) -> some View {
         Group {
@@ -26,7 +27,7 @@ struct AuthRoutePreviewSurfaceModifier: ViewModifier {
 
     private func previewContent(_ content: Content) -> some View {
         content
-            .padding(tokens.spacing.lg)
+            .padding(paddingEdges, tokens.spacing.lg)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }
@@ -34,8 +35,13 @@ struct AuthRoutePreviewSurfaceModifier: ViewModifier {
 extension View {
     func reguertaAuthRoutePreviewSurface(
         tokens: ReguertaDesignTokens,
-        scrollsContent: Bool = true
+        scrollsContent: Bool = true,
+        route: AuthShellRoute = .welcome
     ) -> some View {
-        modifier(AuthRoutePreviewSurfaceModifier(tokens: tokens, scrollsContent: scrollsContent))
+        modifier(
+            AuthRoutePreviewSurfaceModifier(
+                tokens: tokens, scrollsContent: scrollsContent, paddingEdges: route.contentPaddingEdges
+            )
+        )
     }
 }

@@ -18,6 +18,7 @@ Convert the side drawer route `Todos mis pedidos` / `Ver mis pedidos` into a wee
 - Arrows are bounded by first/last generated week; swipe navigation is intentionally disabled until it can ship with a clear animation.
 - Picker wheel lists continuous ISO weeks between the first and last real order week as `dd MMM - dd MMM · aaaa Sem xx`.
 - Missing intermediate weeks show an empty state.
+- Retry reloads the available weeks if the first read of the week list fails. If only the selected order fails, retry reads that week again and preserves the selection.
 - Android and iOS route away from the placeholder with equivalent behavior.
 
 ## Scope

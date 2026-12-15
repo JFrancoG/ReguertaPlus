@@ -26,12 +26,11 @@ struct NotificationDraft: Equatable {
     var body = ""
     var audience: NotificationAudience = .all
 
-    var normalized: NotificationDraft {
-        NotificationDraft(
-            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-            body: body.trimmingCharacters(in: .whitespacesAndNewlines),
-            audience: audience
-        )
+    var normalizedForSending: NotificationDraft? {
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedBody = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedTitle.isEmpty, !trimmedBody.isEmpty else { return nil }
+        return NotificationDraft(title: trimmedTitle, body: trimmedBody, audience: audience)
     }
 }
 

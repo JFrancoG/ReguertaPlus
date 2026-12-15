@@ -3,4 +3,11 @@
     <style name="LaunchTheme" parent="@style/Theme.Reguerta">
         <item name="android:windowBackground">@drawable/ic_launcher_background</item>
     </style>
+    <style name="ThemeOverlay.Reguerta.ReceivedOrdersWeekPicker" parent="">
+        <item name="android:editTextStyle">@style/Widget.Reguerta.ReceivedOrdersWeekPickerInput</item>
+    </style>
+    <style name="Widget.Reguerta.ReceivedOrdersWeekPickerInput" parent="@android:style/Widget.Material.EditText">
+        <item name="android:fontFamily">@font/cabin_sketch_regular</item>
+        <item name="android:textSize">16sp</item>
+    </style>
 </resources>

@@ -6,6 +6,7 @@ enum ReguertaListItemCardLayout {
     static let cardCornerRadius: CGFloat = 16
     static let highlightCornerRadius: CGFloat = 12
     static let highlightStrokeWidth: CGFloat = 3
+    static let outlineHighlightStrokeWidth: CGFloat = 2
     static let highlightShadowRadius: CGFloat = 10
     static let highlightShadowVerticalOffset: CGFloat = 4
 
@@ -19,27 +20,41 @@ struct ReguertaListItemCardView<Content: View>: View {
     @Environment(\.reguertaTokens) private var tokens
 
     let isHighlighted: Bool
+    private let backgroundColor: Color?
+    private let outlineHighlightOnly: Bool
     private let storedContent: () -> Content
+
+    private var cardShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: ReguertaListItemCardLayout.cardCornerRadius)
+    }
+
+    private var highlightStrokeWidth: CGFloat {
+        outlineHighlightOnly
+            ? ReguertaListItemCardLayout.outlineHighlightStrokeWidth
+            : ReguertaListItemCardLayout.highlightStrokeWidth
+    }
+
+    private var isSurfaceHighlighted: Bool {
+        isHighlighted && !outlineHighlightOnly
+    }
 
     var body: some View {
         storedContent()
             .frame(maxWidth: .infinity)
-            .background(tokens.colors.actionPrimary.opacity(0.15))
-            .clipShape(RoundedRectangle(cornerRadius: ReguertaListItemCardLayout.cardCornerRadius))
-            .overlay(
-                RoundedRectangle(cornerRadius: ReguertaListItemCardLayout.highlightCornerRadius)
-                    .stroke(
-                        tokens.colors.actionPrimary.opacity(isHighlighted ? 0.9 : 0),
-                        lineWidth: ReguertaListItemCardLayout.highlightStrokeWidth
-                    )
-            )
-            .background(
-                RoundedRectangle(cornerRadius: ReguertaListItemCardLayout.highlightCornerRadius)
-                    .fill(tokens.colors.actionPrimary.opacity(isHighlighted ? 0.22 : 0))
-            )
+            .background(backgroundColor ?? tokens.colors.actionPrimary.opacity(0.15))
+            .clipShape(cardShape)
+            .overlay {
+                cardShape.strokeBorder(
+                    tokens.colors.actionPrimary.opacity(isHighlighted ? 0.9 : 0),
+                    lineWidth: highlightStrokeWidth
+                )
+            }
+            .background {
+                cardShape.fill(tokens.colors.actionPrimary.opacity(isSurfaceHighlighted ? 0.22 : 0))
+            }
             .shadow(
-                color: tokens.colors.actionPrimary.opacity(isHighlighted ? 0.25 : 0),
-                radius: isHighlighted ? ReguertaListItemCardLayout.highlightShadowRadius : 0,
+                color: tokens.colors.actionPrimary.opacity(isSurfaceHighlighted ? 0.25 : 0),
+                radius: isSurfaceHighlighted ? ReguertaListItemCardLayout.highlightShadowRadius : 0,
                 x: 0,
                 y: ReguertaListItemCardLayout.highlightShadowVerticalOffset
             )
@@ -53,9 +68,13 @@ struct ReguertaListItemCardView<Content: View>: View {
 extension ReguertaListItemCardView {
     init(
         isHighlighted: Bool = false,
+        backgroundColor: Color? = nil,
+        outlineHighlightOnly: Bool = false,
         @ViewBuilder content: @escaping () -> Content
     ) {
         self.isHighlighted = isHighlighted
+        self.backgroundColor = backgroundColor
+        self.outlineHighlightOnly = outlineHighlightOnly
         self.storedContent = content
     }
 }
@@ -99,10 +118,14 @@ struct ReguertaListActionIconButton: View {
 @ViewBuilder
 func reguertaListItemCard<Content: View>(
     isHighlighted: Bool = false,
+    backgroundColor: Color? = nil,
+    outlineHighlightOnly: Bool = false,
     @ViewBuilder content: @escaping () -> Content
 ) -> some View {
     ReguertaListItemCardView(
         isHighlighted: isHighlighted,
+        backgroundColor: backgroundColor,
+        outlineHighlightOnly: outlineHighlightOnly,
         content: content
     )
 }

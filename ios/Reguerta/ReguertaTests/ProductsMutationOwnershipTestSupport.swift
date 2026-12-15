@@ -103,6 +103,11 @@ final class ControlledProductsVisibilityMemberRepository: MemberRepository, Send
 
     private let mutations = [SessionRevisionOperation(), SessionRevisionOperation()]
     private let state = Mutex(State())
+    private let acceptsUpdate: Bool
+
+    init(acceptsUpdate: Bool = true) {
+        self.acceptsUpdate = acceptsUpdate
+    }
 
     var mutationEnvironments: [SessionEnvironment] {
         state.withLock { $0.mutationEnvironments }
@@ -128,6 +133,7 @@ final class ControlledProductsVisibilityMemberRepository: MemberRepository, Send
         }
         guard mutations.indices.contains(index) else { return member.copy(producerCatalogEnabled: enabled) }
         try await mutations[index].suspend()
+        guard acceptsUpdate else { throw RepositoryError.unavailable(resource: "test.catalogVisibility") }
         return member.copy(producerCatalogEnabled: enabled)
     }
 

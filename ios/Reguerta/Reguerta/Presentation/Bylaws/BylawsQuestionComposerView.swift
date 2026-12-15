@@ -5,6 +5,7 @@ struct BylawsQuestionComposerView: View {
 
     let tokens: ReguertaDesignTokens
     @Binding var query: String
+    @FocusState.Binding var isQuestionFocused: Bool
     let isLoading: Bool
     let isSendEnabled: Bool
     let onSend: () -> Void
@@ -26,6 +27,7 @@ struct BylawsQuestionComposerView: View {
             .lineLimit(2 ... 6)
             .frame(maxWidth: .infinity, alignment: .leading)
             .disabled(isLoading)
+            .focused($isQuestionFocused)
             .accessibilityLabel(Text(LocalizedStringKey(AccessL10nKey.bylawsInputLabel)))
 
             if isLoading {
@@ -37,6 +39,7 @@ struct BylawsQuestionComposerView: View {
                     )
             } else {
                 Button {
+                    isQuestionFocused = false
                     onSend()
                 } label: {
                     Image(systemName: "paperplane.fill")
@@ -69,10 +72,12 @@ struct BylawsQuestionComposerView: View {
 
 #Preview("Compositor", traits: .modifier(BylawsPreviewModifier())) {
     @Previewable @State var query = "¿Qué ocurre si dimite la coordinación general?"
+    @Previewable @FocusState var isQuestionFocused: Bool
 
     BylawsQuestionComposerView(
         tokens: .light,
         query: $query,
+        isQuestionFocused: $isQuestionFocused,
         isLoading: false,
         isSendEnabled: true,
         onSend: {}

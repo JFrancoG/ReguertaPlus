@@ -13,13 +13,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -29,6 +32,7 @@ fun ReguertaFloatingActionButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     loading: Boolean = false,
+    textStyle: TextStyle? = null,
 ) {
     val shape = RoundedCornerShape(28.dp)
     val isInteractive = enabled && !loading
@@ -80,7 +84,8 @@ fun ReguertaFloatingActionButton(
             }
             Text(
                 text = label,
-                fontWeight = FontWeight.SemiBold,
+                modifier = if (textStyle?.textAlign == TextAlign.Center) Modifier.weight(1f) else Modifier,
+                style = textStyle ?: LocalTextStyle.current.copy(fontWeight = FontWeight.SemiBold),
             )
         }
     }

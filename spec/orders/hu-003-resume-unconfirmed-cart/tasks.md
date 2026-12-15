@@ -24,6 +24,8 @@
 - [x] Execute unit tests for impacted areas.
 - [x] Execute required integration tests.
 - [x] Perform full manual acceptance validation.
+- [x] Verify Back from the confirmed-order editor and local draft restoration in both apps. [Order editor evidence](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#returning-to-a-saved-order-from-editing).
+- [x] Verify cart card alignment, quantity touch targets and footer clearance on both apps. [Cart card evidence](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#cart-cards-and-quantity-controls).
 
 ## 6. Documentation
 - [x] Update technical notes in the linked issue.

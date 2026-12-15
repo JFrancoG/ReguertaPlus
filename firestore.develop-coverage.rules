@@ -1,0 +1,309 @@
+// Develop coverage successor to firestore.develop-writer-controls.rules.
+// The historical fence remains the authority for production and all client writes.
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSupportedEnv(env) {
+      return env in ["develop", "production"];
+    }
+
+    function isSupportedDataset(dataset) {
+      return dataset == "plus-collections";
+    }
+
+    function isLegacyCollection(collectionId) {
+      return collectionId in [
+        "config",
+        "containers",
+        "measures",
+        "news",
+        "orderLines",
+        "orders",
+        "products",
+        "users",
+      ];
+    }
+
+    function isValidProducerStatus(status) {
+      return status in ["unread", "read", "prepared", "delivered"];
+    }
+
+    function userPath(env, dataset, userId) {
+      return /databases/$(database)/documents/$(env)/$(dataset)/users/$(userId);
+    }
+
+    function actorExists(env, dataset, actorId) {
+      return exists(userPath(env, dataset, actorId));
+    }
+
+    function actorData(env, dataset, actorId) {
+      return actorExists(env, dataset, actorId) ? get(userPath(env, dataset, actorId)).data : {};
+    }
+
+    function actorMatchesUid(env, dataset, actorId) {
+      return actorData(env, dataset, actorId).authUid == request.auth.uid;
+    }
+
+    function actorIsActive(env, dataset, actorId) {
+      return actorData(env, dataset, actorId).isActive != false;
+    }
+
+    function actorHasRole(env, dataset, actorId, role) {
+      let actor = actorData(env, dataset, actorId);
+      let roles = actor.roles is list ? actor.roles : [];
+      return roles.hasAny([role]) ||
+        (role == "producer" && actor.isProducer == true) ||
+        (role == "admin" && actor.isAdmin == true);
+    }
+
+    function producerStatusActorId(field) {
+      let actorId = request.resource.data.get(field, "");
+      return actorId is string ? actorId : "";
+    }
+
+    function isProducerStatusMutation() {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      return affected.hasAny([
+        "producerStatus",
+        "producerStatusesByVendor",
+        "producerStatusUpdatedBy",
+        "producerStatusDeliveryUpdatedBy",
+        "producerStatusLegacyGlobalActor",
+      ]);
+    }
+
+    function hasValidInitialProducerStatusPayload() {
+      let data = request.resource.data;
+      let keys = data.keys();
+      return !keys.hasAny(["producerStatusDeliveryUpdatedBy", "producerStatusLegacyGlobalActor"]) && (
+        !keys.hasAny(["producerStatus", "producerStatusesByVendor"]) ||
+        data.get("producerStatus", "") == "unread"
+      );
+    }
+
+    function isAllowedProducerTransition(previousStatus, nextStatus) {
+      return (previousStatus in ["unread", "read"] && nextStatus in ["read", "prepared"]) ||
+        (previousStatus == "prepared" && nextStatus in ["read", "prepared", "delivered"]) ||
+        (previousStatus == "delivered" && nextStatus == "delivered");
+    }
+
+    function previousProducerStatus(data, statusesByVendor, producerId) {
+      let scopedStatus = statusesByVendor.get(producerId, null);
+      let legacyActor = data.get("producerStatusUpdatedBy", null);
+      let legacyGlobalActor = data.get("producerStatusLegacyGlobalActor", null);
+      let isOtherVendorMirror = legacyActor is string && legacyActor != producerId &&
+        legacyActor != legacyGlobalActor &&
+        statusesByVendor.get(legacyActor, null) is string;
+      return scopedStatus is string ? scopedStatus :
+        (isOtherVendorMirror ? "unread" : data.get("producerStatus", "unread"));
+    }
+
+    function hasExpectedLegacyGlobalActor(beforeByVendor, actorId, affected) {
+      let legacyActor = resource.data.get("producerStatusUpdatedBy", null);
+      let needsLegacyGlobalActor = legacyActor == actorId && !(beforeByVendor.get(actorId, null) is string);
+      return needsLegacyGlobalActor
+        ? request.resource.data.get("producerStatusLegacyGlobalActor", null) == actorId
+        : !affected.hasAny(["producerStatusLegacyGlobalActor"]);
+    }
+
+    function producerCanUpdateOwnStatus(env, dataset, actorId) {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      let rawBeforeByVendor = resource.data.get("producerStatusesByVendor", {});
+      let rawAfterByVendor = request.resource.data.get("producerStatusesByVendor", {});
+      let beforeByVendor = rawBeforeByVendor is map ? rawBeforeByVendor : {};
+      let afterByVendor = rawAfterByVendor is map ? rawAfterByVendor : {};
+      let vendorDiff = afterByVendor.diff(beforeByVendor).affectedKeys();
+      let previousStatus = previousProducerStatus(resource.data, beforeByVendor, actorId);
+      let nextStatus = afterByVendor.get(actorId, null);
+
+      return affected.hasOnly([
+        "producerStatus",
+        "producerStatusesByVendor",
+        "producerStatusUpdatedBy",
+        "producerStatusDeliveryUpdatedBy",
+        "producerStatusLegacyGlobalActor",
+        "updatedAt",
+      ]) &&
+        vendorDiff.hasOnly([actorId]) &&
+        actorMatchesUid(env, dataset, actorId) &&
+        actorIsActive(env, dataset, actorId) &&
+        actorHasRole(env, dataset, actorId, "producer") &&
+        resource.data.totalsByVendor is map &&
+        resource.data.totalsByVendor[actorId] is number &&
+        nextStatus is string &&
+        isValidProducerStatus(nextStatus) &&
+        (nextStatus == "delivered"
+          ? request.resource.data.get("producerStatusDeliveryUpdatedBy", "") == actorId &&
+            !affected.hasAny(["producerStatus", "producerStatusUpdatedBy"]) &&
+            hasExpectedLegacyGlobalActor(beforeByVendor, actorId, affected) &&
+            (previousStatus == "prepared" || beforeByVendor.get(actorId, null) == "delivered")
+          : request.resource.data.get("producerStatusUpdatedBy", "") == actorId &&
+            !affected.hasAny(["producerStatusDeliveryUpdatedBy", "producerStatusLegacyGlobalActor"]) &&
+            request.resource.data.get("producerStatus", "") == nextStatus) &&
+        isAllowedProducerTransition(previousStatus, nextStatus);
+    }
+
+    function adminCanApplyStatusCorrection(env, dataset, actorId) {
+      let affected = request.resource.data.diff(resource.data).affectedKeys();
+      let nextStatus = request.resource.data.producerStatus;
+      return affected.hasOnly([
+        "producerStatus",
+        "producerStatusUpdatedBy",
+        "updatedAt",
+      ]) &&
+        request.resource.data.producerStatusUpdatedBy == actorId &&
+        actorMatchesUid(env, dataset, actorId) &&
+        actorIsActive(env, dataset, actorId) &&
+        actorHasRole(env, dataset, actorId, "admin") &&
+        nextStatus is string &&
+        isValidProducerStatus(nextStatus) &&
+        request.resource.data.producerStatusesByVendor == resource.data.producerStatusesByVendor;
+    }
+
+    function canUpdateProducerStatus(env, dataset) {
+      let deliveryActorId = producerStatusActorId("producerStatusDeliveryUpdatedBy");
+      let legacyActorId = producerStatusActorId("producerStatusUpdatedBy");
+      return (deliveryActorId.size() > 0 && producerCanUpdateOwnStatus(env, dataset, deliveryActorId)) ||
+        (legacyActorId.size() > 0 && (
+          (legacyActorId != deliveryActorId && producerCanUpdateOwnStatus(env, dataset, legacyActorId)) ||
+          adminCanApplyStatusCorrection(env, dataset, legacyActorId)
+        ));
+    }
+
+    match /{env}/collections/{collectionId}/{document=**} {
+      allow read: if isSignedIn() &&
+        isSupportedEnv(env) &&
+        isLegacyCollection(collectionId);
+      allow write: if env != "develop" && isSignedIn() &&
+        isSupportedEnv(env) &&
+        isLegacyCollection(collectionId);
+    }
+
+    // Develop coverage uses the reciprocal server-owned link and current member.
+    function developActorId() {
+      return get(/databases/$(database)/documents/develop/plus-collections/authLinks/$(request.auth.uid)).data.memberId;
+    }
+
+    function isActiveDevelopOwner(memberId) {
+      let member = get(/databases/$(database)/documents/develop/plus-collections/users/$(memberId)).data;
+      let roles = member.get("roles", []);
+      return isSignedIn() && developActorId() == memberId &&
+        member.get("authUid", "") == request.auth.uid && member.get("isActive", false) == true &&
+        roles is list && roles.hasAny(["member"]);
+    }
+
+    function canReadDevelopConfig(configId) {
+      let memberId = developActorId();
+      return isActiveDevelopOwner(memberId) && (configId == "member" ||
+        (configId == "global" &&
+          get(/databases/$(database)/documents/develop/plus-collections/users/$(memberId)).data.roles.hasAny(["admin"])));
+    }
+
+    match /develop/plus-collections/authLinks/{uid} {
+      allow get: if isSignedIn() && request.auth.uid == uid;
+    }
+
+    match /develop/plus-collections/config/{configId} {
+      allow get: if isSignedIn() && canReadDevelopConfig(configId);
+    }
+
+    // Startup version gating runs before authentication and contains no member data.
+    match /{env}/plus-collections/config/public {
+      allow get: if isSupportedEnv(env);
+    }
+
+    match /{env}/{dataset}/orders/{orderId} {
+      allow read: if isSignedIn() && isSupportedEnv(env) && isSupportedDataset(dataset);
+
+      allow create: if env != "develop" && isSignedIn() &&
+        isSupportedEnv(env) &&
+        isSupportedDataset(dataset) &&
+        hasValidInitialProducerStatusPayload();
+
+      allow update: if env != "develop" && isSignedIn() &&
+        isSupportedEnv(env) &&
+        isSupportedDataset(dataset) &&
+        (
+          !isProducerStatusMutation() ||
+          canUpdateProducerStatus(env, dataset)
+        );
+
+      allow delete: if env != "develop" && isSignedIn() && isSupportedEnv(env) && isSupportedDataset(dataset);
+    }
+
+    // The signed-in app reads its own inbox, device registration and read state.
+    // All Develop client writes stay fenced, including registration updates.
+    match /develop/plus-collections/users/{userId} {
+      allow read: if isSignedIn();
+      match /{subcollection}/{id} {
+        allow read: if subcollection in ["devices", "notificationInbox", "notificationReads"] &&
+          isActiveDevelopOwner(userId);
+      }
+      match /{subcollection}/{document=**} {
+        allow read: if isSignedIn() && !(subcollection in ["devices", "notificationInbox", "notificationReads"]);
+      }
+    }
+
+    // Keep administrator identity fields server-owned in the shared project.
+    function productionMemberIdentityFields() {
+      return ["authUid", "isActive", "roles"];
+    }
+
+    match /production/plus-collections/users/{userId} {
+      allow create: if isSignedIn() &&
+        !request.resource.data.keys().hasAny(productionMemberIdentityFields());
+      allow update: if isSignedIn() &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(productionMemberIdentityFields());
+      allow delete: if isSignedIn() &&
+        !resource.data.keys().hasAny(productionMemberIdentityFields());
+
+      match /{subcollection}/{document=**} {
+        allow write: if isSignedIn();
+      }
+    }
+
+    function orderWindowDefaults(config) {
+      let nested = config.get("otherConfig", {});
+      let legacy = nested is map ? nested : {};
+      return [config.get("deliveryDayOfWeek", null), config.get("deliveryDateOfWeek", null),
+        legacy.get("deliveryDayOfWeek", null), legacy.get("deliveryDateOfWeek", null)];
+    }
+
+    match /production/plus-collections/config/{configId} {
+      allow create: if isSignedIn() && (configId != "global" ||
+        orderWindowDefaults(request.resource.data) == orderWindowDefaults({}));
+      allow update: if isSignedIn() && (configId != "global" ||
+        orderWindowDefaults(request.resource.data) == orderWindowDefaults(resource.data));
+      allow delete: if isSignedIn() && (configId != "global" ||
+        orderWindowDefaults(resource.data) == orderWindowDefaults({}));
+
+      match /{subcollection}/{document=**} {
+        allow write: if isSignedIn();
+      }
+    }
+
+    match /{env}/plus-collections/ecocestaPricing/schedule {
+      allow get: if isSupportedEnv(env) && isSignedIn();
+    }
+
+    match /{env}/{dataset}/{collectionId}/{document=**} {
+      allow read: if isSignedIn() &&
+        isSupportedEnv(env) &&
+        isSupportedDataset(dataset) &&
+        !(collectionId in ["orders", "ecocestaPricing"]) &&
+        (env != "develop" || (
+          !(collectionId in ["users", "authLinks", "config", "notificationEvents", "deliveryCalendarMutationReceipts"]) &&
+          (!collectionId.matches("shift.*") || collectionId in ["shifts", "shiftSwapRequests"])
+        ));
+      allow write: if env != "develop" && isSignedIn() &&
+        isSupportedEnv(env) &&
+        isSupportedDataset(dataset) &&
+        !(collectionId in ["orders", "ecocestaPricing", "authLinks", "users", "config", "deliveryCalendar"]);
+    }
+  }
+}

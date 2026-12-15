@@ -3,6 +3,8 @@ import Foundation
 
 struct ProductsFeatureDependencies {
     let productRepository: any ProductRepository
+    let ecocestaPricingRepository: any EcocestaPricingRepository
+    let ecocestaPricingAdministration: (any EcocestaPricingAdministrationRepository)?
     let memberRepository: any MemberRepository
     let seasonalCommitmentRepository: any SeasonalCommitmentRepository
     let imagePipelineManager: any ImagePipelineManager
@@ -11,12 +13,15 @@ struct ProductsFeatureDependencies {
     static func live(
         configuration: ReguertaAppConfiguration,
         db: Firestore,
+        functionsClient: AuthenticatedFirebaseFunctionsClient,
         imagePipelineManager: any ImagePipelineManager,
         nowMillisProvider: @escaping @MainActor () -> Int64
     ) -> ProductsFeatureDependencies {
         if configuration.productData == .mock {
             return ProductsFeatureDependencies(
                 productRepository: InMemoryProductRepository(items: mockProductData),
+                ecocestaPricingRepository: UnscheduledEcocestaPricingRepository(),
+                ecocestaPricingAdministration: nil,
                 memberRepository: InMemoryMemberRepository(),
                 seasonalCommitmentRepository: InMemorySeasonalCommitmentRepository(),
                 imagePipelineManager: imagePipelineManager,
@@ -26,6 +31,8 @@ struct ProductsFeatureDependencies {
 
         return ProductsFeatureDependencies(
             productRepository: FirestoreProductRepository(firebaseAppName: db.app.name),
+            ecocestaPricingRepository: FirestoreEcocestaPricingRepository(firebaseAppName: db.app.name),
+            ecocestaPricingAdministration: FirebaseEcocestaPricingAdministrationRepository(client: functionsClient),
             memberRepository: FirestoreMemberRepository(firebaseAppName: db.app.name),
             seasonalCommitmentRepository: FirestoreSeasonalCommitmentRepository(firebaseAppName: db.app.name),
             imagePipelineManager: imagePipelineManager,
@@ -42,6 +49,8 @@ struct ProductsFeatureDependencies {
     ) -> ProductsFeatureDependencies {
         ProductsFeatureDependencies(
             productRepository: productRepository,
+            ecocestaPricingRepository: UnscheduledEcocestaPricingRepository(),
+            ecocestaPricingAdministration: nil,
             memberRepository: memberRepository,
             seasonalCommitmentRepository: seasonalCommitmentRepository,
             imagePipelineManager: imagePipelineManager,
@@ -57,6 +66,8 @@ struct ProductsFeatureDependencies {
             productRepository: InMemoryProductRepository(
                 items: mockProductData
             ),
+            ecocestaPricingRepository: UnscheduledEcocestaPricingRepository(),
+            ecocestaPricingAdministration: nil,
             memberRepository: memberRepository,
             seasonalCommitmentRepository: InMemorySeasonalCommitmentRepository(),
             imagePipelineManager: NoOpImagePipelineManager(),

@@ -31,18 +31,30 @@ final class NewsNotificationsFeatureViewModel {
     var notificationsFeed: [NotificationEvent] = []
     var notificationShiftDetail: ShiftNotificationDetail?
     var loadingNotificationDetailEventID: String?
+    var notificationDetailFailure: NotificationDetailFailure?
     var readNotificationIds: Set<String> = []
     @ObservationIgnored var pendingConfirmedNotifications: [String: NotificationEvent] = [:]
     @ObservationIgnored var pendingConfirmedReadNotificationIds: Set<String> = []
     var editingNewsId: String?
-    var pendingNewsDeletionId: String?
+    var pendingNewsDeletion: NewsDeletionOwnership?
+    var pendingNewsDeletionFeedback: NewsDeletionFeedback?
     var pendingNewsSaveConfirmation: NewsSaveConfirmation?
+    var pendingNewsSaveFailureID: UInt64?
+    var pendingNewsImageUploadFailure: NewsImageUploadFailure?
+    var pendingNewsPublicationChange: NewsPublicationChange?
+    var pendingNewsPublicationFeedback: NewsPublicationFeedback?
     var isNotificationSendConfirmationPresented = false
+    var pendingNotificationSendFailureID: UInt64?
     var highlightedNewsId: String?
     var isLoadingNews = false
+    var pendingNewsLoadFailureID: UInt64?
+    @ObservationIgnored var newsListVisitID: UUID?
     var isSavingNews = false
     var isUploadingNewsImage = false
     var isLoadingNotifications = false
+    var notificationsInboxState: NotificationsInboxState = .awaitingSnapshot
+    @ObservationIgnored var notificationsInboxVisitID: UUID?
+    @ObservationIgnored var pendingNotificationsInboxPushEventID: String?
     var isSendingNotification = false
     var isPushNotificationPermissionActive = true
     var showsPushNotificationPermissionDialog = false
@@ -55,8 +67,9 @@ final class NewsNotificationsFeatureViewModel {
     @ObservationIgnored var activeNewsRefreshOperationId: UInt64?
     @ObservationIgnored var nextNewsRefreshOperationId: UInt64 = 0
     @ObservationIgnored var activeNotificationsRefreshOperationId: UInt64?
+    @ObservationIgnored var activeNotificationsInboxRefreshOperationID: UInt64?
     @ObservationIgnored var nextNotificationsRefreshOperationId: UInt64 = 0
-    @ObservationIgnored var activeNotificationsRouteOperationId: UInt64?
+    var activeNotificationsRouteOperationId: UInt64?
     @ObservationIgnored var nextNotificationsRouteOperationId: UInt64 = 0
     @ObservationIgnored var activeNotificationDetailOperationId: UInt64?
     @ObservationIgnored var nextNotificationDetailOperationId: UInt64 = 0
@@ -64,7 +77,7 @@ final class NewsNotificationsFeatureViewModel {
     @ObservationIgnored var nextPermissionRefreshOperationId: UInt64 = 0
     @ObservationIgnored var activeMarkReadOperationId: UInt64?
     @ObservationIgnored var nextMarkReadOperationId: UInt64 = 0
-    @ObservationIgnored var activeNewsMutationOperationId: UInt64?
+    var activeNewsMutationOperationId: UInt64?
     @ObservationIgnored var nextNewsMutationOperationId: UInt64 = 0
     @ObservationIgnored var activeNotificationMutationOperationId: UInt64?
     @ObservationIgnored var nextNotificationMutationOperationId: UInt64 = 0
@@ -72,15 +85,12 @@ final class NewsNotificationsFeatureViewModel {
     @ObservationIgnored var nextNewsImageUploadOperationId: UInt64 = 0
     @ObservationIgnored var newsEditorRevision: UInt64 = 0
     @ObservationIgnored var newsDraftRevision: UInt64 = 0
+    @ObservationIgnored var newsSaveFailureRouteRevision: UInt64 = 0
+    @ObservationIgnored var newsFeedbackRouteRevision: UInt64 = 0
     @ObservationIgnored var notificationEditorRevision: UInt64 = 0
     @ObservationIgnored var notificationDraftRevision: UInt64 = 0
     @ObservationIgnored var newsDeletionRevision: UInt64 = 0
     @ObservationIgnored var notificationsStateRevision: UInt64 = 0
-
-    var pendingNewsDeletionArticle: NewsArticle? {
-        guard let pendingNewsDeletionId else { return nil }
-        return newsFeed.first(where: { $0.id == pendingNewsDeletionId })
-    }
 
     var canPublishNews: Bool {
         currentMember?.canPublishNews == true
@@ -193,6 +203,12 @@ final class NewsNotificationsFeatureViewModel {
         let newsID: String?
     }
 
+    struct NewsImageUploadFailure {
+        let operationId: UInt64
+        let routeRevision: UInt64
+        let context: SessionContext
+    }
+
     struct NotificationMutationEditorOwnership: Equatable {
         let editorRevision: UInt64
         let draftRevision: UInt64
@@ -200,11 +216,20 @@ final class NewsNotificationsFeatureViewModel {
 
     struct NewsDeletionOwnership: Equatable {
         let revision: UInt64
+        let routeRevision: UInt64
         let newsID: String
+        let context: SessionContext
+        let editor: NewsMutationEditorOwnership?
     }
 
     enum NewsConvergenceFeedbackOwnership: Equatable {
         case editor(NewsMutationEditorOwnership)
         case deletion(NewsDeletionOwnership)
+    }
+
+    enum NotificationsInboxState: Equatable {
+        case awaitingSnapshot
+        case loaded
+        case failed(UInt64)
     }
 }

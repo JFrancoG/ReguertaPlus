@@ -1,5 +1,7 @@
 package com.reguerta.user.data.news
 
+import com.reguerta.user.domain.RepositoryErrorKind
+import com.reguerta.user.domain.RepositoryException
 import com.reguerta.user.domain.access.Member
 import com.reguerta.user.domain.news.NewsArticle
 import com.reguerta.user.domain.news.NewsRepository
@@ -26,9 +28,22 @@ class InMemoryNewsRepository : NewsRepository {
             .sortedByDescending { it.publishedAtMillis }
     }
 
-    override suspend fun upsertNews(article: NewsArticle): NewsArticle = mutex.withLock {
-        news[article.id] = article
-        article
+    override suspend fun upsertNews(article: NewsArticle, preserveVisibility: Boolean): NewsArticle = mutex.withLock {
+        val persisted = if (preserveVisibility) {
+            if (article.id.isBlank()) throw RepositoryException(RepositoryErrorKind.INVALID_DATA, "news")
+            val existing = news[article.id]
+                ?: throw RepositoryException(RepositoryErrorKind.NOT_FOUND, "news/${article.id}")
+            article.copy(active = existing.active)
+        } else {
+            article
+        }
+        news[article.id] = persisted
+        persisted
+    }
+
+    override suspend fun setNewsActive(newsId: String, active: Boolean) = mutex.withLock {
+        val article = news[newsId] ?: throw RepositoryException(RepositoryErrorKind.NOT_FOUND, "news/$newsId")
+        news[newsId] = article.copy(active = active)
     }
 
     override suspend fun deleteNews(newsId: String): Boolean = mutex.withLock {

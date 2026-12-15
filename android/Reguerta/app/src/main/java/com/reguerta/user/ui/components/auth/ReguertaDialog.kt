@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,16 +53,20 @@ enum class ReguertaDialogType {
 data class ReguertaDialogAction(
     val label: String,
     val onClick: () -> Unit,
+    val enabled: Boolean = true,
+    val modifier: Modifier = Modifier,
 )
 
 @Composable
 fun ReguertaDialog(
     type: ReguertaDialogType,
     title: String,
-    message: String,
+    message: String?,
     primaryAction: ReguertaDialogAction,
     secondaryAction: ReguertaDialogAction? = null,
     dismissible: Boolean = secondaryAction != null,
+    equalWidthActionsAtStandardTextSize: Boolean = false,
+    primaryActionColors: ButtonColors? = null,
     onDismissRequest: () -> Unit = {},
 ) {
     val spacing = ReguertaThemeTokens.spacing
@@ -129,18 +136,21 @@ fun ReguertaDialog(
 
                         Text(
                             text = title,
+                            modifier = Modifier.semantics { heading() },
                             style = dialogTitleStyle,
                             color = MaterialTheme.colorScheme.onSurface,
                             textAlign = TextAlign.Center,
                         )
 
-                        Text(
-                            text = message,
-                            style = dialogBodyStyle,
-                            modifier = Modifier.padding(bottom = spacing.sm),
-                            color = dialogTextSecondary,
-                            textAlign = TextAlign.Center,
-                        )
+                        if (message != null) {
+                            Text(
+                                text = message,
+                                style = dialogBodyStyle,
+                                modifier = Modifier.padding(bottom = spacing.sm),
+                                color = dialogTextSecondary,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
                     }
 
                     DialogActions(
@@ -148,6 +158,8 @@ fun ReguertaDialog(
                         secondaryAction = secondaryAction,
                         accentColor = accentColor,
                         primaryContentColor = primaryActionTextColor,
+                        primaryActionColors = primaryActionColors,
+                        equalWidthActionsAtStandardTextSize = equalWidthActionsAtStandardTextSize,
                         modifier = Modifier.padding(top = spacing.lg),
                     )
                 }
@@ -162,16 +174,18 @@ private fun DialogActions(
     secondaryAction: ReguertaDialogAction?,
     accentColor: Color,
     primaryContentColor: Color,
+    primaryActionColors: ButtonColors?,
+    equalWidthActionsAtStandardTextSize: Boolean,
     modifier: Modifier = Modifier,
 ) {
     if (secondaryAction == null) {
         DialogActionButton(
-            label = primaryAction.label,
-            onClick = primaryAction.onClick,
+            action = primaryAction,
             modifier = modifier,
             accentColor = accentColor,
             primaryContentColor = primaryContentColor,
             isPrimary = true,
+            primaryColors = primaryActionColors,
         )
         return
     }
@@ -182,6 +196,7 @@ private fun DialogActions(
             fontScale = LocalDensity.current.fontScale,
             primaryLabelLength = primaryAction.label.length,
             secondaryLabelLength = secondaryAction.label.length,
+            equalWidthActionsAtStandardTextSize = equalWidthActionsAtStandardTextSize,
         )
         when (actionLayout) {
             ReguertaDialogActionLayout.Horizontal -> Row(
@@ -189,20 +204,21 @@ private fun DialogActions(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 DialogActionButton(
-                    label = secondaryAction.label,
-                    onClick = secondaryAction.onClick,
+                    action = secondaryAction,
                     accentColor = accentColor,
                     primaryContentColor = primaryContentColor,
                     isPrimary = false,
                     modifier = Modifier.weight(1f),
+                    compact = equalWidthActionsAtStandardTextSize,
                 )
                 DialogActionButton(
-                    label = primaryAction.label,
-                    onClick = primaryAction.onClick,
+                    action = primaryAction,
                     accentColor = accentColor,
                     primaryContentColor = primaryContentColor,
                     isPrimary = true,
+                    primaryColors = primaryActionColors,
                     modifier = Modifier.weight(1f),
+                    compact = equalWidthActionsAtStandardTextSize,
                 )
             }
 
@@ -211,18 +227,17 @@ private fun DialogActions(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 DialogActionButton(
-                    label = secondaryAction.label,
-                    onClick = secondaryAction.onClick,
+                    action = secondaryAction,
                     accentColor = accentColor,
                     primaryContentColor = primaryContentColor,
                     isPrimary = false,
                 )
                 DialogActionButton(
-                    label = primaryAction.label,
-                    onClick = primaryAction.onClick,
+                    action = primaryAction,
                     accentColor = accentColor,
                     primaryContentColor = primaryContentColor,
                     isPrimary = true,
+                    primaryColors = primaryActionColors,
                 )
             }
         }
@@ -239,12 +254,15 @@ internal fun resolveReguertaDialogActionLayout(
     fontScale: Float,
     primaryLabelLength: Int,
     secondaryLabelLength: Int,
+    equalWidthActionsAtStandardTextSize: Boolean = false,
 ): ReguertaDialogActionLayout {
+    if (fontScale >= 1.3f) return ReguertaDialogActionLayout.Stacked
+    if (equalWidthActionsAtStandardTextSize) return ReguertaDialogActionLayout.Horizontal
+
     val longestLabelLength = maxOf(primaryLabelLength, secondaryLabelLength)
     val estimatedLabelWidthDp = longestLabelLength * 11f * fontScale + 32f
     val availableWidthPerButtonDp = (availableWidthDp - 12f) / 2f
     return if (
-        fontScale >= 1.3f ||
         availableWidthDp < 280f ||
         estimatedLabelWidthDp > availableWidthPerButtonDp
     ) {
@@ -256,55 +274,67 @@ internal fun resolveReguertaDialogActionLayout(
 
 @Composable
 private fun DialogActionButton(
-    label: String,
-    onClick: () -> Unit,
+    action: ReguertaDialogAction,
     accentColor: Color,
     primaryContentColor: Color,
     isPrimary: Boolean,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    primaryColors: ButtonColors? = null,
 ) {
     val secondaryContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+    val disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val disabledContentColor = MaterialTheme.colorScheme.onSurface
     val shape = RoundedCornerShape(999.dp)
-    val textStyle = MaterialTheme.typography.titleLarge.copy(
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
+    val textStyle = if (compact) {
+        MaterialTheme.typography.titleMedium
+    } else {
+        MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp)
+    }
+    val contentPadding = PaddingValues(
+        horizontal = if (compact) ReguertaThemeTokens.spacing.sm else 16.dp,
+        vertical = 10.dp,
     )
     val buttonModifier = modifier
+        .then(action.modifier)
         .fillMaxWidth()
         .defaultMinSize(minHeight = 58.dp)
 
     if (isPrimary) {
         Button(
-            onClick = onClick,
+            onClick = action.onClick,
             modifier = buttonModifier,
+            enabled = action.enabled,
             shape = shape,
-            colors = ButtonDefaults.buttonColors(
+            colors = primaryColors ?: ButtonDefaults.buttonColors(
                 containerColor = accentColor,
                 contentColor = primaryContentColor,
+                disabledContainerColor = disabledContainerColor,
+                disabledContentColor = disabledContentColor,
             ),
-            contentPadding = dialogButtonPadding(),
+            contentPadding = contentPadding,
         ) {
-            Text(text = label, style = textStyle, textAlign = TextAlign.Center)
+            Text(text = action.label, style = textStyle, textAlign = TextAlign.Center)
         }
     } else {
         OutlinedButton(
-            onClick = onClick,
+            onClick = action.onClick,
             modifier = buttonModifier,
+            enabled = action.enabled,
             shape = shape,
-            border = BorderStroke(1.5.dp, accentColor),
+            border = BorderStroke(1.5.dp, if (action.enabled) accentColor else disabledContentColor),
             colors = ButtonDefaults.outlinedButtonColors(
                 containerColor = secondaryContainerColor,
                 contentColor = accentColor,
+                disabledContainerColor = disabledContainerColor,
+                disabledContentColor = disabledContentColor,
             ),
-            contentPadding = dialogButtonPadding(),
+            contentPadding = contentPadding,
         ) {
-            Text(text = label, style = textStyle, textAlign = TextAlign.Center)
+            Text(text = action.label, style = textStyle, textAlign = TextAlign.Center)
         }
     }
 }
-
-private fun dialogButtonPadding() =
-    PaddingValues(horizontal = 16.dp, vertical = 10.dp)
 
 @Composable
 private fun DialogIcon(
@@ -316,7 +346,7 @@ private fun DialogIcon(
     } else {
         Icons.Filled.Info
     }
-    val contentDescription = if (type == ReguertaDialogType.ERROR) "Error" else "Information"
+    val contentDescription = if (type == ReguertaDialogType.ERROR) "Error" else null
 
     Box(
         modifier = Modifier

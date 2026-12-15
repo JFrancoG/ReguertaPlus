@@ -10,7 +10,7 @@ struct ReguertaScreenScaffold<Content: View, BottomContent: View>: View {
     @Environment(\.reguertaTokens) private var tokens
 
     let contentWidth: CGFloat
-    let headerConfiguration: ReguertaScreenHeaderConfiguration
+    let headerConfiguration: ReguertaScreenHeaderConfiguration?
     let headerHorizontalPadding: CGFloat
     let headerContentSpacing: CGFloat
     let showsBottomInset: Bool
@@ -37,18 +37,21 @@ struct ReguertaScreenScaffold<Content: View, BottomContent: View>: View {
     }
 
     private var scaffoldContent: some View {
-        content
-            .frame(maxWidth: maximumContentWidth, alignment: .topLeading)
-            .padding(.horizontal, tokens.layout.compactHorizontalPadding)
+        let horizontalPadding = tokens.layout.compactHorizontalPadding
+        return content
+            .safeAreaPadding(.horizontal, horizontalPadding)
+            .frame(maxWidth: maximumContentWidth + 2 * horizontalPadding, alignment: .topLeading)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(tokens.colors.surfacePrimary.ignoresSafeArea())
-            .safeAreaInset(edge: .top, spacing: headerContentSpacing) {
-                ReguertaScreenHeaderView(configuration: headerConfiguration)
-                    .padding(.horizontal, headerHorizontalPadding)
-                    .frame(maxWidth: maximumContentWidth)
-                    .padding(.horizontal, tokens.layout.compactHorizontalPadding)
-                    .frame(maxWidth: .infinity)
-                    .background(tokens.colors.surfacePrimary)
+            .safeAreaInset(edge: .top, spacing: headerConfiguration == nil ? 0 : headerContentSpacing) {
+                if let headerConfiguration {
+                    ReguertaScreenHeaderView(configuration: headerConfiguration)
+                        .padding(.horizontal, headerHorizontalPadding)
+                        .frame(maxWidth: maximumContentWidth)
+                        .padding(.horizontal, tokens.layout.compactHorizontalPadding)
+                        .frame(maxWidth: .infinity)
+                        .background(tokens.colors.surfacePrimary)
+                }
             }
     }
 
@@ -64,7 +67,7 @@ struct ReguertaScreenScaffold<Content: View, BottomContent: View>: View {
 extension ReguertaScreenScaffold {
     init(
         contentWidth: CGFloat,
-        headerConfiguration: ReguertaScreenHeaderConfiguration,
+        headerConfiguration: ReguertaScreenHeaderConfiguration?,
         headerHorizontalPadding: CGFloat = 0,
         headerContentSpacing: CGFloat,
         showsBottomInset: Bool = true,
@@ -84,7 +87,7 @@ extension ReguertaScreenScaffold {
 extension ReguertaScreenScaffold where BottomContent == EmptyView {
     init(
         contentWidth: CGFloat,
-        headerConfiguration: ReguertaScreenHeaderConfiguration,
+        headerConfiguration: ReguertaScreenHeaderConfiguration?,
         headerHorizontalPadding: CGFloat = 0,
         headerContentSpacing: CGFloat,
         @ViewBuilder content: () -> Content

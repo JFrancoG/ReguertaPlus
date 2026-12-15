@@ -3,6 +3,7 @@ package com.reguerta.user.presentation.root
 import com.reguerta.user.R
 import com.reguerta.user.domain.access.canPublishNews
 import com.reguerta.user.domain.access.canSendAdminNotifications
+import com.reguerta.user.presentation.shifts.canBeRequestedBy
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import java.util.UUID
@@ -12,11 +13,17 @@ internal class SessionFormActions(
     private val emitMessage: (Int) -> Unit,
 ) {
     fun onEmailChanged(value: String) {
-        uiState.update {
-            it.copy(
+        uiState.update { state ->
+            val sameEmail = state.emailInput.trim().equals(value.trim(), ignoreCase = true)
+            state.copy(
                 emailInput = value,
                 emailErrorRes = null,
-                passwordErrorRes = null,
+                passwordErrorRes = state.passwordErrorRes?.takeIf {
+                    sameEmail && it == R.string.auth_error_invalid_credentials
+                },
+                loginFormRevision = if (sameEmail) state.loginFormRevision else state.loginFormRevision + 1,
+                loginVerificationNoticeId = state.loginVerificationNoticeId.takeIf { sameEmail },
+                loginFailureNotice = state.loginFailureNotice.takeIf { sameEmail },
             )
         }
     }
@@ -26,6 +33,9 @@ internal class SessionFormActions(
             it.copy(
                 emailErrorRes = null,
                 passwordErrorRes = null,
+                loginFormRevision = it.loginFormRevision + 1,
+                loginVerificationNoticeId = null,
+                loginFailureNotice = null,
             )
         }
     }
@@ -72,7 +82,40 @@ internal class SessionFormActions(
                 emailErrorRes = null,
                 passwordErrorRes = null,
                 isAuthenticating = false,
+                loginFormRevision = it.loginFormRevision + 1,
+                loginVerificationNoticeId = null,
+                loginFailureNotice = null,
             )
+        }
+    }
+
+    fun invalidateLoginForm() {
+        uiState.update {
+            it.copy(
+                loginFormRevision = it.loginFormRevision + 1,
+                loginVerificationNoticeId = null,
+                loginFailureNotice = null,
+            )
+        }
+    }
+
+    fun dismissLoginVerificationNotice(noticeId: Long) {
+        uiState.update { state ->
+            if (state.loginVerificationNoticeId == noticeId) {
+                state.copy(loginVerificationNoticeId = null)
+            } else {
+                state
+            }
+        }
+    }
+
+    fun dismissLoginFailureNotice(noticeId: Long) {
+        uiState.update { state ->
+            if (state.loginFailureNotice?.id == noticeId) {
+                state.copy(loginFailureNotice = null)
+            } else {
+                state
+            }
         }
     }
 
@@ -84,8 +127,14 @@ internal class SessionFormActions(
                 registerPasswordErrorRes = null,
                 registerRepeatPasswordErrorRes = null,
                 isRegistering = false,
+                registerFormRevision = it.registerFormRevision + 1,
+                showRegisterSuccessDialog = false,
             )
         }
+    }
+
+    fun dismissRegisterSuccessDialog() {
+        uiState.update { it.copy(showRegisterSuccessDialog = false) }
     }
 
     fun clearRecoverForm() {
@@ -94,13 +143,19 @@ internal class SessionFormActions(
                 recoverEmailInput = "",
                 recoverEmailErrorRes = null,
                 isRecoveringPassword = false,
+                recoverFormRevision = it.recoverFormRevision + 1,
                 showRecoverSuccessDialog = false,
+                showRecoverNetworkFailureDialog = false,
             )
         }
     }
 
     fun dismissRecoverSuccessDialog() {
         uiState.update { it.copy(showRecoverSuccessDialog = false) }
+    }
+
+    fun dismissRecoverNetworkFailureDialog() {
+        uiState.update { it.copy(showRecoverNetworkFailureDialog = false) }
     }
 
     fun dismissSessionExpiredDialog() {
@@ -114,7 +169,7 @@ internal class SessionFormActions(
     fun onNewsDraftChanged(newDraft: NewsDraft) {
         uiState.update {
             it.copy(
-                newsDraft = newDraft,
+                newsDraft = newDraft.copy(active = it.newsDraft.active),
                 newsDraftRevision = it.newsDraftRevision + 1,
             )
         }
@@ -221,18 +276,28 @@ internal class SessionFormActions(
         }
     }
 
-    fun requestNewsDeletion(newsId: String) {
+    fun requestNewsDeletion(
+        newsId: String,
+        editorRevision: Long? = uiState.value.takeIf { it.editingNewsId == newsId }?.newsEditorRevision,
+    ) {
         val mode = uiState.value.mode as? SessionMode.Authorized ?: return
         if (!mode.member.canPublishNews) {
             emitMessage(R.string.feedback_only_admin_delete_news)
             return
         }
         if (uiState.value.newsFeed.none { article -> article.id == newsId }) return
-        uiState.update {
-            it.copy(
-                pendingNewsDeletionId = newsId,
-                newsDeletionRequestRevision = it.newsDeletionRequestRevision + 1,
-            )
+        uiState.update { state ->
+            if (editorRevision != null &&
+                (state.editingNewsId != newsId || state.newsEditorRevision != editorRevision)
+            ) {
+                state
+            } else {
+                state.copy(
+                    pendingNewsDeletionId = newsId,
+                    newsDeletionRequestRevision = state.newsDeletionRequestRevision + 1,
+                    newsDeletionEditorRevision = editorRevision,
+                )
+            }
         }
     }
 
@@ -244,6 +309,7 @@ internal class SessionFormActions(
                 it.copy(
                     pendingNewsDeletionId = null,
                     newsDeletionRequestRevision = it.newsDeletionRequestRevision + 1,
+                    newsDeletionEditorRevision = null,
                 )
             }
         }
@@ -329,16 +395,33 @@ internal class SessionFormActions(
     }
 
     fun onShiftSwapDraftChanged(draft: ShiftSwapDraft) {
-        uiState.update { it.copy(shiftSwapDraft = draft) }
+        uiState.update {
+            if (draft.shiftId == it.shiftSwapDraft.shiftId && draft.shiftId !in it.shiftSwapSubmissions) {
+                it.copy(shiftSwapDraft = draft)
+            } else {
+                it
+            }
+        }
     }
 
-    fun startCreatingShiftSwap(shiftId: String) {
-        uiState.update {
-            it.copy(
-                shiftSwapDraft = ShiftSwapDraft(
-                    shiftId = shiftId,
-                ),
+    fun startCreatingShiftSwap(shiftId: String, expectedSessionEpoch: Long = uiState.value.sessionEpoch): Boolean {
+        while (true) {
+            val state = uiState.value
+            val member = (state.mode as? SessionMode.Authorized)?.member ?: return false
+            if (state.sessionEpoch != expectedSessionEpoch) return false
+
+            val submission = state.shiftSwapSubmissions[shiftId]
+            if (submission == null) {
+                val shift = state.shiftsFeed.firstOrNull { it.id == shiftId } ?: return false
+                val nowMillis = state.nowOverrideMillis ?: System.currentTimeMillis()
+                if (!shift.canBeRequestedBy(member.id, state.deliveryCalendarOverrides, nowMillis)) return false
+            }
+            val updated = state.copy(
+                shiftSwapDraft = submission?.draft ?: ShiftSwapDraft(shiftId),
+                shiftSwapEditorRevision = state.shiftSwapEditorRevision + 1,
+                shiftSwapCreateRejection = null,
             )
+            if (uiState.compareAndSet(state, updated)) return true
         }
     }
 
@@ -346,8 +429,15 @@ internal class SessionFormActions(
         uiState.update {
             it.copy(
                 shiftSwapDraft = ShiftSwapDraft(),
-                isSavingShiftSwapRequest = false,
+                shiftSwapEditorRevision = it.shiftSwapEditorRevision + 1,
+                shiftSwapCreateRejection = null,
             )
+        }
+    }
+
+    fun dismissShiftSwapCreateRejection(id: Long) {
+        uiState.update {
+            if (it.shiftSwapCreateRejection?.id == id) it.copy(shiftSwapCreateRejection = null) else it
         }
     }
 

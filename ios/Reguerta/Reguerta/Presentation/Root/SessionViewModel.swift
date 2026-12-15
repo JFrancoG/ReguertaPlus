@@ -70,6 +70,11 @@ final class SessionViewModel {
         didSet {
             if oldValue != emailInput {
                 emailErrorKey = nil
+                invalidateSignInDraft()
+            }
+            if passwordErrorKey == AccessL10nKey.authErrorInvalidCredentials &&
+                normalizeAccessEmail(oldValue) != normalizeAccessEmail(emailInput) {
+                passwordErrorKey = nil
             }
         }
     }
@@ -77,6 +82,7 @@ final class SessionViewModel {
         didSet {
             if oldValue != passwordInput {
                 passwordErrorKey = nil
+                invalidateSignInDraft()
             }
         }
     }
@@ -114,6 +120,9 @@ final class SessionViewModel {
     var registerPasswordErrorKey: String?
     var registerRepeatPasswordErrorKey: String?
     var recoverEmailErrorKey: String?
+    var signInFailureDialog: SignInFailureDialog?
+    @ObservationIgnored var signInDraftRevision: UInt64 = 0
+    var showsPasswordRecoveryNetworkFailure = false
     var isAuthenticating = false
     var isRegistering = false
     var isRecoveringPassword = false
@@ -133,6 +142,9 @@ final class SessionViewModel {
     /// Advances synchronously when a hard authorization boundary can invalidate an accepted swap command.
     private(set) var shiftSwapAuthorizationBoundaryRevision: UInt64 = 0
 
+    #if DEBUG
+    let accessDiagnostic: (any AccessDiagnosticReporting)?
+    #endif
     let feedbackCenter: GlobalFeedbackCenter
     let repository: any MemberRepository
     let authSessionProvider: any AuthSessionProvider
@@ -176,6 +188,7 @@ final class SessionViewModel {
         let normalizedEmail = normalizeAccessEmail(emailInput)
         return sessionOperationState == .idle &&
             !isAuthenticating &&
+            signInFailureDialog == nil &&
             !normalizedEmail.isEmpty &&
             isValidAccessEmail(normalizedEmail) &&
             isValidAccessPassword(passwordInput) &&
@@ -200,12 +213,16 @@ final class SessionViewModel {
     var canSubmitPasswordReset: Bool {
         let normalizedEmail = normalizeAccessEmail(recoverEmailInput)
         return !isRecoveringPassword &&
+            !showsPasswordRecoveryNetworkFailure &&
             !normalizedEmail.isEmpty &&
             isValidAccessEmail(normalizedEmail) &&
             recoverEmailErrorKey == nil
     }
 
     init(dependencies: SessionViewModelDependencies) {
+        #if DEBUG
+        self.accessDiagnostic = dependencies.accessDiagnostic
+        #endif
         self.feedbackCenter = dependencies.feedbackCenter
         self.repository = dependencies.repository
         self.authSessionProvider = dependencies.authSessionProvider

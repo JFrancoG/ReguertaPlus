@@ -36,6 +36,8 @@ As a producer I want to create, update, and archive my products so that I keep m
 - Product supports `unitAbbreviation` and `packContainerAbbreviation`.
 - Eco-basket products require `ecoBasketOption` (`pickup` or `no_pickup`).
 - Eco-basket price cannot diverge by option (`pickup`/`no_pickup`) or by parity producer.
+- Selecting **Ecocesta** as the container fills the shared price in a read-only field on iOS and Android.
+- An active administrator can schedule a price in **Settings → Ecocesta price** for an ISO week whose ordering window has yet to open in Europe/Madrid. The rate applies from that week until the next scheduled rate. See the [Firestore price schedule contract](../../../docs-es/requirements/firestore-collections-campos-v1.md#412e-ecocestapricingschedule).
 
 ## MVP implementation notes
 

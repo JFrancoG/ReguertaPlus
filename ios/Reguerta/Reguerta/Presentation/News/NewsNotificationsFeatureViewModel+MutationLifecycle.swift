@@ -6,15 +6,22 @@ extension NewsNotificationsFeatureViewModel {
         activeNewsImageUploadOperationId = nil
         isUploadingNewsImage = false
         pendingNewsSaveConfirmation = nil
+        pendingNewsSaveFailureID = nil
+        pendingNewsImageUploadFailure = nil
+        pendingNewsPublicationChange = nil
+        if pendingNewsPublicationFeedback?.change.editor != nil { pendingNewsPublicationFeedback = nil }
+        if pendingNewsDeletionFeedback?.request.editor != nil { pendingNewsDeletionFeedback = nil }
+        if pendingNewsDeletion?.editor != nil { clearPendingNewsDeletion() }
     }
 
     func invalidateNotificationEditorTransition() {
         notificationEditorRevision &+= 1
         isNotificationSendConfirmationPresented = false
+        pendingNotificationSendFailureID = nil
     }
 
     func beginNewsImageUploadOperation() -> UInt64? {
-        guard activeNewsImageUploadOperationId == nil else { return nil }
+        guard activeNewsImageUploadOperationId == nil, pendingNewsImageUploadFailure == nil else { return nil }
         nextNewsImageUploadOperationId &+= 1
         activeNewsImageUploadOperationId = nextNewsImageUploadOperationId
         isUploadingNewsImage = true
@@ -45,6 +52,7 @@ extension NewsNotificationsFeatureViewModel {
     }
 
     func invalidateNotificationsRefreshForConfirmedMutation() {
+        guard activeNotificationsInboxRefreshOperationID == nil else { return }
         activeNotificationsRefreshOperationId = nil
         isLoadingNotifications = false
     }
@@ -59,7 +67,7 @@ extension NewsNotificationsFeatureViewModel {
             id: editorNewsID ?? "",
             title: draft.title,
             body: draft.body,
-            active: draft.active,
+            active: existing?.active ?? draft.active,
             publishedBy: context.session.member.displayName,
             publishedAtMillis: existing?.publishedAtMillis ?? nowMillisProvider(),
             urlImage: draft.normalizedImageURL
@@ -127,12 +135,18 @@ extension NewsNotificationsFeatureViewModel {
         mutationOperationId: UInt64,
         context: SessionContext
     ) -> Bool {
+        let localArticle: NewsArticle
+        if let existing, let latest = newsFeed.first(where: { $0.id == saved.id }), latest.active != existing.active {
+            localArticle = saved.withActive(latest.active)
+        } else {
+            localArticle = saved
+        }
         invalidateNewsRefreshForConfirmedMutation()
-        upsertConfirmedNews(saved, member: context.session.member)
+        upsertConfirmedNews(localArticle, member: context.session.member)
         let ownsEditor = isCurrentNewsMutationEditor(editorOwnership)
         let convergenceOwnership: NewsMutationEditorOwnership
         if ownsEditor {
-            newsDraft = saved.toDraft()
+            newsDraft = localArticle.toDraft()
             editingNewsId = saved.id
             pendingNewsSaveConfirmation = NewsSaveConfirmation(
                 newsId: saved.id,
@@ -169,13 +183,14 @@ extension NewsNotificationsFeatureViewModel {
         return ownsEditor
     }
 
-    func scheduleNewsConvergence(feedbackOwnership: NewsConvergenceFeedbackOwnership) {
+    func scheduleNewsConvergence(feedbackOwnership: NewsConvergenceFeedbackOwnership? = nil) {
         Task { [weak self] in
             await self?.refreshNews(failureFeedbackOwnership: feedbackOwnership)
         }
     }
 
     func scheduleNotificationsConvergence(feedbackOwnership: NotificationMutationEditorOwnership) {
+        guard activeNotificationsInboxRefreshOperationID == nil else { return }
         Task { [weak self] in
             await self?.refreshNotifications(failureFeedbackOwnership: feedbackOwnership)
         }
@@ -205,8 +220,13 @@ extension NewsNotificationsFeatureViewModel {
     }
 
     func isCurrentNewsDeletion(_ ownership: NewsDeletionOwnership) -> Bool {
-        newsDeletionRevision == ownership.revision &&
-            pendingNewsDeletionId == ownership.newsID
+        pendingNewsDeletion == ownership && newsFeedbackRouteRevision == ownership.routeRevision &&
+            isCurrentSession(ownership.context) &&
+            (ownership.editor.map(ownsNewsEditor) ?? true)
+    }
+
+    func ownsNewsEditor(_ editor: NewsMutationEditorOwnership) -> Bool {
+        editingNewsId == editor.newsID && newsEditorRevision == editor.editorRevision
     }
 
     func canPublishNewsConvergenceFeedback(for ownership: NewsConvergenceFeedbackOwnership) -> Bool {

@@ -25,6 +25,7 @@ struct MyOrderConfirmedLine: Identifiable, Equatable {
     let unitsSelected: Int
     let quantityAtOrder: Double
     let subtotal: Double
+    let skipsEcoBasketPickup: Bool
 
     var id: String { product.id }
 }
@@ -51,6 +52,9 @@ struct MyOrderPreviousOrderLine: Identifiable, Equatable {
     let packagingLine: String
     let quantityLabel: String
     let subtotal: Double
+    var productID: String?
+    var priceAtOrder: Double?
+    var skipsEcoBasketPickup = false
 
     var id: String { "\(vendorId)_\(productName)" }
 }
@@ -73,6 +77,24 @@ struct MyOrderPreviousOrderSnapshot: Equatable {
     let weekKey: String
     let groups: [MyOrderPreviousOrderGroup]
     let total: Double
+}
+
+extension MyOrderPreviousOrderSnapshot {
+    func existingEcocestaPrices(for productIDs: [String]) throws -> [String: Double] {
+        var prices: [String: Double] = [:]
+        for line in groups.flatMap(\.lines) {
+            guard let id = line.productID, productIDs.contains(id), let price = line.priceAtOrder else { continue }
+            if let existing = prices[id], existing != price {
+                throw RepositoryError.invalidData(resource: "orders.ecocestaPrice")
+            }
+            prices[id] = price
+        }
+        return prices
+    }
+}
+
+enum EcocestaCheckoutError: Error {
+    case priceChanged
 }
 
 struct MyOrderConsultaWindow: Equatable {

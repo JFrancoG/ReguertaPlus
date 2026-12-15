@@ -1,23 +1,29 @@
 package com.reguerta.user.presentation.sharedprofile
 
 import com.reguerta.user.presentation.root.ReguertaImagePickerField
+import com.reguerta.user.presentation.root.SharedProfileDeletionResult
 import com.reguerta.user.presentation.root.SharedProfileDraft
 import com.reguerta.user.presentation.root.normalized
 import com.reguerta.user.presentation.root.toDraft
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,8 +35,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -40,15 +49,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -58,16 +69,20 @@ import coil3.compose.AsyncImage
 import com.reguerta.user.R
 import com.reguerta.user.domain.access.Member
 import com.reguerta.user.domain.profiles.SharedProfile
+import com.reguerta.user.ui.components.ReguertaMessageCard
+import com.reguerta.user.ui.components.auth.ReguertaButton
+import com.reguerta.user.ui.components.auth.ReguertaButtonVariant
 import com.reguerta.user.ui.components.auth.ReguertaDialog
 import com.reguerta.user.ui.components.auth.ReguertaDialogAction
 import com.reguerta.user.ui.components.auth.ReguertaDialogType
-import com.reguerta.user.ui.components.auth.ReguertaFlatButton
-import com.reguerta.user.ui.components.auth.ReguertaFloatingActionButton
-import com.reguerta.user.ui.components.auth.ReguertaFullButton
+import com.reguerta.user.ui.components.auth.ReguertaInputField
+import com.reguerta.user.ui.theme.ReguertaThemeTokens
+import kotlinx.coroutines.Job
 
 @Composable
 internal fun SharedProfileRoute(
     currentMember: Member?,
+    sessionEpoch: Long,
     members: List<Member>,
     profiles: List<SharedProfile>,
     draft: SharedProfileDraft,
@@ -75,20 +90,26 @@ internal fun SharedProfileRoute(
     isSaving: Boolean,
     isUploadingImage: Boolean,
     isDeleting: Boolean,
+    onLoad: (onLoaded: () -> Unit, onFailure: () -> Boolean) -> Job?,
     onDraftChanged: (SharedProfileDraft) -> Unit,
-    onPickImage: (Uri) -> Unit,
+    onPickImage: (Uri, onFailure: () -> Boolean) -> Unit,
     onClearImage: () -> Unit,
-    onSave: (onSuccess: () -> Unit) -> Unit,
-    onDelete: () -> Unit,
+    onSave: (onFailure: () -> Boolean, onSuccess: () -> Boolean) -> Unit,
+    onDelete: (memberId: String, sessionEpoch: Long, onResult: (SharedProfileDeletionResult) -> Boolean) -> Unit,
     onTitleChanged: (String?) -> Unit = {},
+    onDetailActionsChanged: (SharedProfileDetailActions?) -> Unit = {},
 ) {
     val member = currentMember ?: return
-    var selectedProfileUserId by rememberSaveable { mutableStateOf<String?>(null) }
-    var carouselStartProfileUserId by rememberSaveable { mutableStateOf<String?>(null) }
-    var isEditingOwnProfile by rememberSaveable { mutableStateOf(false) }
-    var isProfileSavedDialogVisible by rememberSaveable { mutableStateOf(false) }
-    var isFamilyNamesFocused by remember { mutableStateOf(false) }
-    var isAboutFocused by remember { mutableStateOf(false) }
+    var selectedProfileUserId by rememberSaveable(member.id, sessionEpoch) { mutableStateOf<String?>(null) }
+    var carouselStartProfileUserId by rememberSaveable(member.id, sessionEpoch) { mutableStateOf<String?>(null) }
+    var isEditingOwnProfile by rememberSaveable(member.id, sessionEpoch) { mutableStateOf(false) }
+    var isProfileSavedDialogVisible by rememberSaveable(member.id, sessionEpoch) { mutableStateOf(false) }
+    var isProfileDeletedDialogVisible by remember(member.id, sessionEpoch) { mutableStateOf(false) }
+    val routeVisit = remember(member.id, sessionEpoch) { SharedProfileVisit() }
+    var awaitingEntryLoadStart by remember(routeVisit) { mutableStateOf(true) }
+    var hasLoadedProfiles by remember(routeVisit) { mutableStateOf(false) }
+    var isProfileLoadFailureVisible by remember(routeVisit) { mutableStateOf(false) }
+    val markProfilesLoaded: () -> Unit = { if (routeVisit.isActive) hasLoadedProfiles = true }
     val sortedProfiles = profiles.sortedBy {
         members.firstOrNull { memberItem -> memberItem.id == it.userId }?.displayName ?: it.userId
     }
@@ -98,7 +119,6 @@ internal fun SharedProfileRoute(
     val hasProfileChanges = normalizedDraft != savedDraft
     val selectedProfile = sortedProfiles.firstOrNull { it.userId == selectedProfileUserId }
     val isOwnSelectedProfile = selectedProfile?.userId == member.id
-    val isEditorInputFocused = isFamilyNamesFocused || isAboutFocused
     val editorTitle = stringResource(
         if (ownProfile != null) {
             R.string.profile_shared_editor_title_edit
@@ -127,6 +147,30 @@ internal fun SharedProfileRoute(
         onDispose { onTitleChanged(null) }
     }
 
+    DisposableEffect(routeVisit) {
+        onDispose { routeVisit.isActive = false }
+    }
+
+    LaunchedEffect(routeVisit) {
+        onLoad(markProfilesLoaded) {
+            if (routeVisit.isActive && !isEditingOwnProfile &&
+                selectedProfileUserId == null && carouselStartProfileUserId == null &&
+                !isProfileSavedDialogVisible && !isProfileDeletedDialogVisible
+            ) {
+                isProfileLoadFailureVisible = true
+                true
+            } else {
+                false
+            }
+        }?.join()
+        awaitingEntryLoadStart = false
+    }
+
+    LaunchedEffect(routeVisit, isLoading) {
+        // Once loading is visible, the shared loading state also covers replacement reads.
+        if (isLoading) awaitingEntryLoadStart = false
+    }
+
     BackHandler(enabled = isEditingOwnProfile || selectedProfileUserId != null || carouselStartProfileUserId != null) {
         when {
             isEditingOwnProfile -> isEditingOwnProfile = false
@@ -135,62 +179,155 @@ internal fun SharedProfileRoute(
         }
     }
 
+    if (!isEditingOwnProfile && selectedProfileUserId == member.id) {
+        val detailVisit = remember(member.id, sessionEpoch) { SharedProfileVisit() }
+        var deleteRequest by remember(detailVisit, isOwnSelectedProfile) { mutableStateOf<Any?>(null) }
+        var isDeleteFailureVisible by remember(detailVisit, isOwnSelectedProfile) { mutableStateOf(false) }
+        val isOwnDetailVisible by rememberUpdatedState(isOwnSelectedProfile)
+        val canAct by rememberUpdatedState(isOwnSelectedProfile && !isSaving && !isUploadingImage && !isDeleting)
+        fun isCurrentDetail(): Boolean =
+            detailVisit.isActive && selectedProfileUserId == member.id && !isEditingOwnProfile
+        fun hasAvailableDetailActions(): Boolean =
+            canAct && deleteRequest == null && !isDeleteFailureVisible
+
+        DisposableEffect(detailVisit) {
+            onDispose { detailVisit.isActive = false }
+        }
+        if (isOwnSelectedProfile) {
+            val toolbarEnabled = hasAvailableDetailActions()
+            DisposableEffect(detailVisit, toolbarEnabled) {
+                onDetailActionsChanged(
+                    SharedProfileDetailActions(
+                        enabled = toolbarEnabled,
+                        onEdit = {
+                            if (isCurrentDetail() && hasAvailableDetailActions()) isEditingOwnProfile = true
+                        },
+                        onRequestDelete = {
+                            if (isCurrentDetail() && hasAvailableDetailActions()) deleteRequest = Any()
+                        },
+                    ),
+                )
+                onDispose { onDetailActionsChanged(null) }
+            }
+        }
+        deleteRequest?.let { request ->
+            val dismiss = { if (deleteRequest === request) deleteRequest = null }
+            ReguertaDialog(
+                type = ReguertaDialogType.ERROR,
+                title = stringResource(R.string.profile_shared_delete_dialog_title),
+                message = stringResource(R.string.profile_shared_delete_dialog_message),
+                primaryAction = ReguertaDialogAction(
+                    label = stringResource(R.string.profile_shared_delete_confirm),
+                    enabled = canAct,
+                    onClick = {
+                        if (isCurrentDetail() && canAct && deleteRequest === request) {
+                            deleteRequest = null
+                            onDelete(member.id, sessionEpoch) { result ->
+                                when {
+                                    !isCurrentDetail() -> false
+                                    result == SharedProfileDeletionResult.DELETED -> {
+                                        selectedProfileUserId = null
+                                        carouselStartProfileUserId = null
+                                        isProfileDeletedDialogVisible = true
+                                        true
+                                    }
+                                    isOwnDetailVisible -> {
+                                        isDeleteFailureVisible = true
+                                        true
+                                    }
+                                    else -> false
+                                }
+                            }
+                        }
+                    },
+                ),
+                secondaryAction = ReguertaDialogAction(
+                    label = stringResource(R.string.common_action_cancel),
+                    onClick = dismiss,
+                ),
+                equalWidthActionsAtStandardTextSize = true,
+                onDismissRequest = dismiss,
+            )
+        }
+        if (isOwnSelectedProfile && isDeleteFailureVisible) {
+            SharedProfileStatusDialog(SharedProfileConfirmation.DELETE_FAILED) { isDeleteFailureVisible = false }
+        }
+    }
+
     when {
         isEditingOwnProfile -> {
-            Box(modifier = Modifier.fillMaxSize()) {
+            val editorVisit = remember(member.id, sessionEpoch) { SharedProfileVisit() }
+            var editorFailure by remember(editorVisit) { mutableStateOf<SharedProfileConfirmation?>(null) }
+            fun isCurrentEditor(): Boolean = editorVisit.isActive && isEditingOwnProfile
+            fun showEditorFailure(failure: SharedProfileConfirmation): Boolean {
+                if (!isCurrentEditor()) return false
+                editorFailure = failure
+                return true
+            }
+            DisposableEffect(editorVisit) {
+                onDispose { editorVisit.isActive = false }
+            }
+            val familyNamesLabel = stringResource(R.string.profile_shared_family_names_label)
+            val aboutLabel = stringResource(R.string.profile_shared_about_label)
+            val spacing = ReguertaThemeTokens.spacing
+            @OptIn(ExperimentalLayoutApi::class)
+            val isKeyboardVisible = WindowInsets.isImeVisible
+            Column(modifier = Modifier.fillMaxSize()) {
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = spacing.md),
+                    verticalArrangement = Arrangement.spacedBy(spacing.xl),
                 ) {
-                    Text(
-                        text = stringResource(R.string.profile_shared_family_names_label),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    OutlinedTextField(
+                    ReguertaInputField(
+                        label = familyNamesLabel,
                         value = draft.familyNames,
                         onValueChange = { onDraftChanged(draft.copy(familyNames = it)) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onFocusChanged { isFamilyNamesFocused = it.isFocused },
-                        placeholder = { Text(stringResource(R.string.profile_shared_family_names_label)) },
-                        singleLine = true,
+                        uppercaseLabel = false,
+                        compactValueHeight = 32.dp,
+                        inputAccessibilityLabel = familyNamesLabel,
                     )
                     ReguertaImagePickerField(
                         imageUrl = draft.photoUrl,
                         isUploading = isUploadingImage,
-                        onPickImage = onPickImage,
+                        onPickImage = { uri ->
+                            if (isCurrentEditor() && editorFailure == null) {
+                                onPickImage(uri) { showEditorFailure(SharedProfileConfirmation.UPLOAD_FAILED) }
+                            }
+                        },
                         onClearImage = onClearImage,
                         placeholderIcon = Icons.Default.Person,
                         usesIconControls = true,
-                        overlaysControlsOnImage = true,
                         previewSize = 160,
                         previewContentScale = ContentScale.Fit,
-                        controlSize = 36,
+                        controlSize = 48,
+                        equalWidthSourceActionsAtStandardTextSize = true,
+                        centersControlsBelowImage = true,
                     )
-                    Text(
-                        text = stringResource(R.string.profile_shared_about_label),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                    )
-                    OutlinedTextField(
-                        value = draft.about,
-                        onValueChange = { onDraftChanged(draft.copy(about = it)) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onFocusChanged { isAboutFocused = it.isFocused },
-                        placeholder = { Text(stringResource(R.string.profile_shared_about_label)) },
-                        minLines = 5,
-                        maxLines = Int.MAX_VALUE,
-                    )
-
-                    Spacer(modifier = Modifier.height(128.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                        Text(
+                            text = aboutLabel,
+                            modifier = Modifier.semantics { hideFromAccessibility() },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                        )
+                        OutlinedTextField(
+                            value = draft.about,
+                            onValueChange = { onDraftChanged(draft.copy(about = it)) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { contentDescription = aboutLabel },
+                            textStyle = MaterialTheme.typography.bodyLarge,
+                            minLines = 3,
+                            maxLines = Int.MAX_VALUE,
+                        )
+                    }
                 }
 
-                if (!isEditorInputFocused) {
-                    ReguertaFloatingActionButton(
+                if (!isKeyboardVisible) {
+                    ReguertaButton(
                         label = stringResource(
                             if (isSaving) {
                                 R.string.profile_shared_action_saving
@@ -200,19 +337,32 @@ internal fun SharedProfileRoute(
                                 R.string.profile_shared_action_create
                             },
                         ),
-                        modifier = Modifier.align(Alignment.BottomCenter),
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .navigationBarsPadding()
+                            .padding(start = 28.dp, end = 28.dp, bottom = spacing.xs),
+                        variant = ReguertaButtonVariant.PRIMARY,
                         onClick = {
-                            onSave {
-                                isEditingOwnProfile = false
-                                selectedProfileUserId = null
-                                carouselStartProfileUserId = null
-                                isProfileSavedDialogVisible = true
+                            onSave({ showEditorFailure(SharedProfileConfirmation.SAVE_FAILED) }) {
+                                if (isCurrentEditor()) {
+                                    isEditingOwnProfile = false
+                                    selectedProfileUserId = null
+                                    carouselStartProfileUserId = null
+                                    isProfileSavedDialogVisible = true
+                                    onLoad(markProfilesLoaded) { false }
+                                    true
+                                } else {
+                                    false
+                                }
                             }
                         },
-                        enabled = hasProfileChanges && !isSaving && !isUploadingImage,
+                        enabled = hasProfileChanges && !isSaving && !isUploadingImage && editorFailure == null,
                         loading = isSaving,
                     )
                 }
+            }
+            editorFailure?.let { failure ->
+                SharedProfileStatusDialog(failure) { editorFailure = null }
             }
         }
 
@@ -220,14 +370,6 @@ internal fun SharedProfileRoute(
             SharedProfileDetailView(
                 profile = selectedProfile,
                 member = members.firstOrNull { it.id == selectedProfile.userId },
-                isOwnProfile = isOwnSelectedProfile,
-                isDeleting = isDeleting,
-                onEdit = { isEditingOwnProfile = true },
-                onDelete = {
-                    onDelete()
-                    selectedProfileUserId = null
-                    carouselStartProfileUserId = null
-                },
             )
         }
 
@@ -263,11 +405,8 @@ internal fun SharedProfileRoute(
                                 text = stringResource(R.string.profile_shared_loading),
                                 style = MaterialTheme.typography.bodyMedium,
                             )
-                        } else if (sortedProfiles.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.profile_shared_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
+                        } else if (sortedProfiles.isEmpty() && hasLoadedProfiles) {
+                            ReguertaMessageCard(stringResource(R.string.profile_shared_empty))
                         } else {
                             sortedProfiles.forEach { profile ->
                                 SharedProfileListRow(
@@ -282,9 +421,14 @@ internal fun SharedProfileRoute(
                     Spacer(modifier = Modifier.height(128.dp))
                 }
 
-                ReguertaFloatingActionButton(
+                ReguertaButton(
                     label = stringResource(R.string.profile_shared_action_view_my_profile),
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(start = 28.dp, end = 28.dp, bottom = 8.dp),
+                    variant = ReguertaButtonVariant.PRIMARY,
+                    enabled = !awaitingEntryLoadStart && !isLoading,
                     onClick = {
                         selectedProfileUserId = null
                         carouselStartProfileUserId = null
@@ -292,20 +436,87 @@ internal fun SharedProfileRoute(
                     },
                 )
             }
+            if (isProfileLoadFailureVisible) {
+                SharedProfileStatusDialog(SharedProfileConfirmation.LOAD_FAILED) { isProfileLoadFailureVisible = false }
+            }
         }
     }
 
-    if (isProfileSavedDialogVisible) {
-        ReguertaDialog(
-            type = ReguertaDialogType.INFO,
-            title = stringResource(R.string.profile_shared_saved_dialog_title),
-            message = stringResource(R.string.profile_shared_saved_dialog_message),
-            primaryAction = ReguertaDialogAction(
-                label = stringResource(R.string.common_action_accept),
-                onClick = { isProfileSavedDialogVisible = false },
-            ),
-            onDismissRequest = { isProfileSavedDialogVisible = false },
-        )
+    val profileConfirmation = when {
+        isProfileDeletedDialogVisible -> SharedProfileConfirmation.DELETED
+        isProfileSavedDialogVisible -> SharedProfileConfirmation.SAVED
+        else -> null
+    }
+    profileConfirmation?.let { confirmation ->
+        SharedProfileStatusDialog(confirmation) {
+            if (confirmation == SharedProfileConfirmation.DELETED) isProfileDeletedDialogVisible = false
+            else isProfileSavedDialogVisible = false
+        }
+    }
+}
+
+@Composable
+private fun SharedProfileStatusDialog(confirmation: SharedProfileConfirmation, onDismiss: () -> Unit) {
+    ReguertaDialog(
+        type = confirmation.type,
+        title = stringResource(confirmation.titleRes),
+        message = stringResource(confirmation.messageRes),
+        primaryAction = ReguertaDialogAction(
+            label = stringResource(R.string.common_action_accept),
+            onClick = onDismiss,
+        ),
+        onDismissRequest = onDismiss,
+    )
+}
+
+private enum class SharedProfileConfirmation(
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val messageRes: Int,
+    val type: ReguertaDialogType = ReguertaDialogType.INFO,
+) {
+    SAVED(R.string.profile_shared_saved_dialog_title, R.string.profile_shared_saved_dialog_message),
+    DELETED(R.string.profile_shared_deleted_dialog_title, R.string.feedback_shared_profile_deleted),
+    LOAD_FAILED(
+        R.string.feedback_load_error_title,
+        R.string.feedback_unable_load_data,
+        ReguertaDialogType.ERROR,
+    ),
+    SAVE_FAILED(
+        R.string.profile_shared_save_failed_dialog_title,
+        R.string.feedback_unable_save_changes,
+        ReguertaDialogType.ERROR,
+    ),
+    UPLOAD_FAILED(
+        R.string.profile_shared_upload_failed_dialog_title,
+        R.string.feedback_shared_profile_image_upload_failed,
+        ReguertaDialogType.ERROR,
+    ),
+    DELETE_FAILED(
+        R.string.profile_shared_delete_failed_dialog_title,
+        R.string.feedback_shared_profile_delete_failed,
+        ReguertaDialogType.ERROR,
+    ),
+}
+
+private class SharedProfileVisit {
+    var isActive = true
+}
+
+internal data class SharedProfileDetailActions(
+    val enabled: Boolean,
+    val onEdit: () -> Unit,
+    val onRequestDelete: () -> Unit,
+)
+
+@Composable
+internal fun SharedProfileDetailToolbar(actions: SharedProfileDetailActions) {
+    Row {
+        IconButton(onClick = actions.onEdit, enabled = actions.enabled) {
+            Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.profile_shared_action_edit))
+        }
+        IconButton(onClick = actions.onRequestDelete, enabled = actions.enabled) {
+            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.profile_shared_action_delete))
+        }
     }
 }
 
@@ -412,6 +623,7 @@ private fun SharedProfileListRow(
     onClick: () -> Unit,
 ) {
     val sharedName = sharedProfileDisplayName(profile, member)
+    val spacing = ReguertaThemeTokens.spacing
 
     Row(
         modifier = Modifier
@@ -420,19 +632,19 @@ private fun SharedProfileListRow(
             .clickable(onClick = onClick)
             .semantics(mergeDescendants = true) {}
             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f))
-            .padding(12.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = spacing.md, vertical = spacing.sm),
+        horizontalArrangement = Arrangement.spacedBy(spacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SharedProfileAvatar(
             profile = profile,
             contentDescription = null,
-            size = 64,
+            size = 56,
             shape = RoundedCornerShape(8.dp),
         )
         Text(
             text = sharedName,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.SemiBold,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
@@ -445,10 +657,6 @@ private fun SharedProfileListRow(
 private fun SharedProfileDetailView(
     profile: SharedProfile,
     member: Member?,
-    isOwnProfile: Boolean,
-    isDeleting: Boolean,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit,
 ) {
     val sharedName = sharedProfileDisplayName(profile, member)
     var imageInfo by remember(profile.photoUrl) { mutableStateOf<SharedProfileImageInfo?>(null) }
@@ -475,9 +683,8 @@ private fun SharedProfileDetailView(
                         .aspectRatio(imageInfo?.aspectRatio ?: 0.7f),
                     onImageInfo = { imageInfo = it },
                 )
-                SharedProfileDetailText(
-                    profile = profile,
-                    member = member,
+                SharedProfileDetailDescription(
+                    about = profile.about,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -492,29 +699,8 @@ private fun SharedProfileDetailView(
                     onImageInfo = { imageInfo = it },
                 )
             }
-            SharedProfileDetailText(
-                profile = profile,
-                member = member,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-
-        if (isOwnProfile) {
-            ReguertaFullButton(
-                label = stringResource(R.string.profile_shared_action_edit),
-                onClick = onEdit,
-                fullWidth = true,
-            )
-            ReguertaFlatButton(
-                label = stringResource(
-                    if (isDeleting) {
-                        R.string.profile_shared_action_deleting
-                    } else {
-                        R.string.profile_shared_action_delete
-                    },
-                ),
-                onClick = onDelete,
-                enabled = !isDeleting,
+            SharedProfileDetailDescription(
+                about = profile.about,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -549,34 +735,16 @@ private fun SharedProfileDetailPhoto(
 }
 
 @Composable
-private fun SharedProfileDetailText(
-    profile: SharedProfile,
-    member: Member?,
+private fun SharedProfileDetailDescription(
+    about: String,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (profile.familyNames.isNotBlank()) {
-            Text(
-                text = profile.familyNames,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-        } else {
-            Text(
-                text = member?.displayName ?: profile.userId,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-        }
-        if (profile.about.isNotBlank()) {
-            Text(
-                text = profile.about,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
+    if (about.isNotBlank()) {
+        Text(
+            text = about,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = modifier,
+        )
     }
 }
 

@@ -11,7 +11,7 @@ enum ShiftSwapResponseStatus: String, Equatable, Sendable {
     case unavailable
 }
 
-struct ShiftSwapCandidate: Equatable {
+struct ShiftSwapCandidate: Hashable {
     let userId: String
     let shiftId: String
 }

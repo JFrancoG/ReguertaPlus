@@ -33,7 +33,21 @@ actor InMemoryNewsRepository: NewsRepository {
         return localized.sorted { $0.publishedAtMillis > $1.publishedAtMillis }
     }
 
-    func upsert(article: NewsArticle, environment _: SessionEnvironment) async -> NewsArticle {
+    func upsert(
+        article: NewsArticle,
+        environment _: SessionEnvironment,
+        preserveVisibility: Bool
+    ) async throws -> NewsArticle {
+        if preserveVisibility {
+            guard !article.id.isEmpty else { throw RepositoryError.invalidData(resource: "news") }
+            guard let existing = articles[article.id] else {
+                throw RepositoryError.notFound(resource: "news/\(article.id)")
+            }
+            let persisted = article.withActive(existing.active)
+            articles[article.id] = persisted
+            return persisted
+        }
+
         let articleId = article.id.isEmpty ? "news_\(articles.count + 1)" : article.id
         let persisted = NewsArticle(
             id: articleId,
@@ -46,6 +60,12 @@ actor InMemoryNewsRepository: NewsRepository {
         )
         articles[articleId] = persisted
         return persisted
+    }
+
+    func setActive(newsId: String, active: Bool, environment _: SessionEnvironment) async throws {
+        try Task.checkCancellation()
+        guard let article = articles[newsId] else { throw RepositoryError.notFound(resource: "news/\(newsId)") }
+        articles[newsId] = article.withActive(active)
     }
 
     func delete(newsId: String, environment _: SessionEnvironment) async -> Bool {

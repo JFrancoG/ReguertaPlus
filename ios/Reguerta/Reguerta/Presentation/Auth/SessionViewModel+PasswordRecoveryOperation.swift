@@ -7,7 +7,7 @@ extension SessionViewModel {
     /// terminating the local session, or starting a successor invalidates that ownership synchronously, so a
     /// late provider result cannot publish feedback or clear state belonging to a later request.
     func sendPasswordReset() {
-        guard passwordRecoveryOperationTask == nil else { return }
+        guard passwordRecoveryOperationTask == nil, !showsPasswordRecoveryNetworkFailure else { return }
         let email = normalizeAccessEmail(recoverEmailInput)
         feedbackCenter.clear()
         recoverEmailErrorKey = nil
@@ -31,6 +31,8 @@ extension SessionViewModel {
             switch result {
             case .success:
                 feedbackCenter.show(AccessL10nKey.authInfoPasswordResetSent)
+            case .failure(.network):
+                showsPasswordRecoveryNetworkFailure = true
             case .failure(let reason):
                 applyPasswordResetFailure(reason)
             }
@@ -43,6 +45,10 @@ extension SessionViewModel {
         recoverEmailErrorKey = nil
     }
 
+    func dismissPasswordRecoveryNetworkFailure() {
+        showsPasswordRecoveryNetworkFailure = false
+    }
+
     /// Revokes publication ownership immediately without waiting for cooperative provider cancellation.
     ///
     /// Incrementing the generation before clearing the retained handle ensures that a late provider completion cannot
@@ -52,6 +58,7 @@ extension SessionViewModel {
         passwordRecoveryOperationTask?.cancel()
         passwordRecoveryOperationTask = nil
         isRecoveringPassword = false
+        showsPasswordRecoveryNetworkFailure = false
     }
 
     private func beginPasswordRecoveryOperation() -> UInt64 {

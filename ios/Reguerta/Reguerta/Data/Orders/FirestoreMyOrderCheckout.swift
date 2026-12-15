@@ -1,5 +1,6 @@
 import FirebaseFirestore
 import Foundation
+import Synchronization
 
 extension Double {
     var myOrderUiDecimal: String {
@@ -55,6 +56,7 @@ private struct MyOrderCheckoutBatchContent {
     let member: Member
     let lineSnapshots: [MyOrderCheckoutLineSnapshot]
     let existingLineDocumentIds: [String]
+    let existingOrderRevision: MyOrderCheckoutRevision?
     let orderRef: DocumentReference
     let createdAt: Timestamp
     let deliveryDate: Timestamp
@@ -100,7 +102,8 @@ extension FirestoreOrdersRepository {
             target: target,
             context: checkoutContext,
             member: member,
-            lineSnapshots: lineSnapshots
+            lineSnapshots: lineSnapshots,
+            environment: environment
         )
     }
 }
@@ -116,9 +119,8 @@ func buildMyOrderCheckoutLineSnapshots(
         let quantityAtOrder = product.selectedQuantity(selectionCount: selectedUnits)
         let subtotal = quantityAtOrder * product.price
         let selectedOption = selectedEcoBasketOptions[product.id]
-        let ecoBasketOption = (selectedOption == ecoBasketOptionPickup || selectedOption == ecoBasketOptionNoPickup)
-            ? selectedOption
-            : nil
+        let isPickupChoice = selectedOption == ecoBasketOptionPickup || selectedOption == ecoBasketOptionNoPickup
+        let ecoBasketOption = product.isEcoBasket && isPickupChoice ? selectedOption : nil
         return MyOrderCheckoutLineSnapshot(
             product: product,
             quantityAtOrder: quantityAtOrder,
@@ -167,12 +169,15 @@ extension FirestoreOrdersRepository {
         target: MyOrderCheckoutWriteTarget,
         context: MyOrderCheckoutContext,
         member: Member,
-        lineSnapshots: [MyOrderCheckoutLineSnapshot]
+        lineSnapshots: [MyOrderCheckoutLineSnapshot],
+        environment: SessionEnvironment
     ) async throws -> Bool {
+        let containsBasket = lineSnapshots.contains { $0.product.isEcoBasket }
         let existingOrderDocuments = try await fetchMyOrderOwnedWeekDocuments(
             collectionPath: target.orders,
             memberId: member.id,
-            weekKey: context.weekKey
+            weekKey: context.weekKey,
+            requireServer: containsBasket
         )
         let effectiveOrderId = try resolveMyOrderCheckoutDocumentId(
             newOrderId: context.orderId,
@@ -194,56 +199,149 @@ extension FirestoreOrdersRepository {
             collectionPath: target.orderlines,
             orderIds: [effectiveOrderId],
             memberId: member.id,
-            weekKey: nil
+            weekKey: nil,
+            requireServer: containsBasket
         )
 
-        let batch = buildMyOrderCheckoutBatch(
-            MyOrderCheckoutBatchContent(
-                target: target,
-                context: effectiveContext,
-                member: member,
-                lineSnapshots: lineSnapshots,
-                existingLineDocumentIds: Array(existingLineDocuments.keys),
-                orderRef: orderRef,
-                createdAt: createdAt,
-                deliveryDate: deliveryDate
-            )
+        let content = MyOrderCheckoutBatchContent(
+            target: target,
+            context: effectiveContext,
+            member: member,
+            lineSnapshots: lineSnapshots,
+            existingLineDocumentIds: Array(existingLineDocuments.keys),
+            existingOrderRevision: containsBasket ? existingData.map(MyOrderCheckoutRevision.init) : nil,
+            orderRef: orderRef,
+            createdAt: createdAt,
+            deliveryDate: deliveryDate
         )
-        try await batch.commit()
+        if containsBasket {
+            try await commitEcocestaCheckout(content, environment: environment)
+        } else {
+            try await commitCheckoutBatch(content)
+        }
         let serverOrderSnapshot = try await orderRef.getDocument(source: .server)
         return serverOrderSnapshot.exists
     }
 
-    private func buildMyOrderCheckoutBatch(_ content: MyOrderCheckoutBatchContent) -> WriteBatch {
+    private func commitCheckoutBatch(_ content: MyOrderCheckoutBatchContent) async throws {
         let batch = storedDB.batch()
-        batch.setData(
-            myOrderCheckoutOrderPayload(
-                member: content.member,
-                context: content.context,
-                createdAt: content.createdAt,
-                deliveryDate: content.deliveryDate
-            ),
-            forDocument: content.orderRef,
-            merge: true
+        writeCheckoutDocuments(
+            content,
+            set: { payload, document in batch.setData(payload, forDocument: document, merge: true) },
+            delete: { document in batch.deleteDocument(document) }
         )
-        for documentId in content.existingLineDocumentIds {
-            batch.deleteDocument(storedDB.document("\(content.target.orderlines)/\(documentId)"))
+        try await batch.commit()
+    }
+
+    private func commitEcocestaCheckout(
+        _ content: MyOrderCheckoutBatchContent,
+        environment: SessionEnvironment
+    ) async throws {
+        try Task.checkCancellation()
+        let checkout = Mutex(content)
+        let paths = ReguertaFirestorePath(environment: environment)
+        let committed: Bool = try await withCheckedThrowingContinuation { continuation in
+            storedDB.runTransaction({ transaction, errorPointer in
+                checkout.withLock { content in
+                    do {
+                        return try transactEcocestaCheckout(content, transaction: transaction, paths: paths)
+                    } catch let error as NSError {
+                        errorPointer?.pointee = error
+                        return nil
+                    }
+                }
+            }, completion: { result, error in
+                if let error {
+                    continuation.resume(throwing: error)
+                } else if let result = result as? Bool {
+                    continuation.resume(returning: result)
+                } else {
+                    continuation.resume(throwing: RepositoryError.invalidData(resource: "orders.ecocestaCheckout"))
+                }
+            })
         }
-        for line in content.lineSnapshots {
-            let lineRef = storedDB.document(
-                "\(content.target.orderlines)/\(content.context.orderId)_\(line.product.id)"
-            )
-            batch.setData(
-                myOrderCheckoutLinePayload(
-                    line: line,
-                    member: content.member,
-                    context: content.context
-                ),
-                forDocument: lineRef,
-                merge: true
-            )
+        guard committed else { throw EcocestaCheckoutError.priceChanged }
+    }
+}
+
+/// Reads the price sources before writing so concurrent rate or paid-line changes invalidate the quote.
+private func transactEcocestaCheckout(
+    _ content: MyOrderCheckoutBatchContent,
+    transaction: Transaction,
+    paths: ReguertaFirestorePath
+) throws -> Bool {
+    let db = content.orderRef.firestore
+    if let existingRevision = content.existingOrderRevision {
+        let savedOrder = try transaction.getDocument(content.orderRef)
+        guard let savedData = savedOrder.data(), MyOrderCheckoutRevision(data: savedData) == existingRevision else {
+            return false
         }
-        return batch
+    }
+    let schedulePath = paths.documentPath(in: .ecocestaPricing, documentId: "schedule")
+    let schedule = try decodeEcocestaPriceSchedule(transaction.getDocument(db.document(schedulePath)))
+    let savedLines = try content.existingLineDocumentIds.map { id in
+        try transaction.getDocument(db.document("\(content.target.orderlines)/\(id)")).data() ?? [:]
+    }
+    for line in content.lineSnapshots where line.product.isEcoBasket {
+        guard try isCurrentEcocestaQuote(
+            line.product,
+            savedLines: savedLines,
+            schedule: schedule,
+            context: content.context,
+            readCatalogProduct: { productID in
+                let productPath = paths.documentPath(in: .products, documentId: productID)
+                return try transaction.getDocument(db.document(productPath)).data()
+            }
+        ) else { return false }
+    }
+    writeCheckoutDocuments(
+        content,
+        set: { payload, document in transaction.setData(payload, forDocument: document, merge: true) },
+        delete: { document in transaction.deleteDocument(document) }
+    )
+    return true
+}
+
+private func isCurrentEcocestaQuote(
+    _ product: Product,
+    savedLines: [[String: Any]],
+    schedule: EcocestaPriceSchedule?,
+    context: MyOrderCheckoutContext,
+    readCatalogProduct: (String) throws -> [String: Any]?
+) throws -> Bool {
+    let existingLines = savedLines.filter { $0["productId"] as? String == product.id }
+    if !existingLines.isEmpty {
+        return existingLines.allSatisfy { myOrderSavedEcocestaPrice(from: $0) == product.price }
+    }
+    if let schedule {
+        guard let cents = schedule.priceCents(for: context.weekKey) else { return false }
+        return Double(cents) / 100 == product.price
+    }
+    guard let current = try readCatalogProduct(product.id) else { return false }
+    return receivedOrderDouble(from: current["price"]) == product.price
+}
+
+private func writeCheckoutDocuments(
+    _ content: MyOrderCheckoutBatchContent,
+    set: ([String: Any], DocumentReference) -> Void,
+    delete: (DocumentReference) -> Void
+) {
+    let db = content.orderRef.firestore
+    set(
+        myOrderCheckoutOrderPayload(
+            member: content.member,
+            context: content.context,
+            createdAt: content.createdAt,
+            deliveryDate: content.deliveryDate
+        ),
+        content.orderRef
+    )
+    for documentId in content.existingLineDocumentIds {
+        delete(db.document("\(content.target.orderlines)/\(documentId)"))
+    }
+    for line in content.lineSnapshots {
+        let lineRef = db.document("\(content.target.orderlines)/\(content.context.orderId)_\(line.product.id)")
+        set(myOrderCheckoutLinePayload(line: line, member: content.member, context: content.context), lineRef)
     }
 }
 
@@ -273,14 +371,15 @@ extension FirestoreOrdersRepository {
     func fetchMyOrderOwnedWeekDocuments(
         collectionPath: String,
         memberId: String,
-        weekKey: String
+        weekKey: String,
+        requireServer: Bool = false
     ) async throws -> [String: [String: Any]] {
         var documents: [String: [String: Any]] = [:]
         for scope in myOrderOwnedWeekQueryScopes(memberId: memberId, weekKey: weekKey) {
             let snapshot = try await storedDB.collection(collectionPath)
                 .whereField(scope.ownerField, isEqualTo: scope.ownerId)
                 .whereField("weekKey", isEqualTo: scope.weekKey)
-                .getDocuments()
+                .getDocuments(source: requireServer ? .server : .default)
             for document in snapshot.documents {
                 documents[document.documentID] = document.data()
             }
@@ -292,7 +391,8 @@ extension FirestoreOrdersRepository {
         collectionPath: String,
         orderIds: [String],
         memberId: String,
-        weekKey: String?
+        weekKey: String?,
+        requireServer: Bool = false
     ) async throws -> [String: [String: Any]] {
         var documents: [String: [String: Any]] = [:]
         for orderId in normalizedUniqueMyOrderIds(orderIds) {
@@ -300,7 +400,7 @@ extension FirestoreOrdersRepository {
                 let snapshot = try await storedDB.collection(collectionPath)
                     .whereField("orderId", isEqualTo: orderId)
                     .whereField(ownerField, isEqualTo: memberId)
-                    .getDocuments()
+                    .getDocuments(source: requireServer ? .server : .default)
                 for document in snapshot.documents {
                     documents[document.documentID] = document.data()
                 }
@@ -312,7 +412,7 @@ extension FirestoreOrdersRepository {
                 let snapshot = try await storedDB.collection(collectionPath)
                     .whereField(scope.ownerField, isEqualTo: scope.ownerId)
                     .whereField("weekKey", isEqualTo: scope.weekKey)
-                    .getDocuments()
+                    .getDocuments(source: requireServer ? .server : .default)
                 for document in snapshot.documents {
                     documents[document.documentID] = document.data()
                 }
@@ -390,6 +490,10 @@ func myOrderCheckoutLinePayload(
 }
 
 func myOrderSnapshotsMatch(_ lhs: MyOrderCartSnapshot, _ rhs: MyOrderCartSnapshot) -> Bool {
-    lhs.selectedQuantities == rhs.selectedQuantities &&
-        lhs.selectedEcoBasketOptions == rhs.selectedEcoBasketOptions
+    guard lhs.selectedQuantities == rhs.selectedQuantities else { return false }
+    // Older confirmed orders can omit the default pickup choice.
+    return lhs.selectedQuantities.keys.allSatisfy { productID in
+        (lhs.selectedEcoBasketOptions[productID] ?? ecoBasketOptionPickup) ==
+            (rhs.selectedEcoBasketOptions[productID] ?? ecoBasketOptionPickup)
+    }
 }

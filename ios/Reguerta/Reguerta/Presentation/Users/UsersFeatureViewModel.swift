@@ -10,6 +10,8 @@ final class UsersFeatureViewModel {
     @ObservationIgnored let upsertMemberByAdmin: any MemberAdminUpserting
     @ObservationIgnored let memberHighlightClock: PresentationDelayClock
     @ObservationIgnored var memberHighlightTask: Task<Void, Never>?
+    @ObservationIgnored var usersListVisitID: UUID?
+    @ObservationIgnored private var editorRouteGeneration: UInt64 = 0
 
     var currentSession: AuthorizedSession?
     var currentMember: Member?
@@ -19,6 +21,9 @@ final class UsersFeatureViewModel {
     var isEditorOpen = false
     var pendingToggleActiveMemberId: String?
     var isLoadingMembers = false
+    var pendingUsersLoadFailureID: UInt64?
+    private(set) var pendingDuplicateMemberEmailID: UUID?
+    private(set) var pendingMemberSaveFailureID: UInt64?
     var isSavingMember = false
     var isTogglingMember = false
     var highlightedMemberId: String?
@@ -53,6 +58,10 @@ final class UsersFeatureViewModel {
         authorizedSessionContext?.session.member.canGrantAdminRole == true
     }
 
+    var canSubmitEditorDraft: Bool {
+        !isSavingMember && (editingMember != nil || draft.hasRequiredFields)
+    }
+
     init(
         sessionViewModel: SessionViewModel,
         feedbackCenter: GlobalFeedbackCenter = GlobalFeedbackCenter(),
@@ -78,7 +87,8 @@ final class UsersFeatureViewModel {
         }
     }
 
-    func refreshMembers(recoversInitialFailure: Bool = false) async {
+    func refreshMembers(recoversInitialFailure: Bool = false, listVisitID: UUID? = nil) async {
+        guard listVisitID == nil || listVisitID == usersListVisitID else { return }
         guard let context = authorizedSessionContext else {
             resetState()
             return
@@ -103,7 +113,11 @@ final class UsersFeatureViewModel {
         } catch is CancellationError {
             return
         } catch {
-            if isCurrentRefresh(refreshOperationId, context: context) {
+            guard !Task.isCancelled, isCurrentRefresh(refreshOperationId, context: context) else { return }
+            if let listVisitID {
+                guard listVisitID == usersListVisitID else { return }
+                pendingUsersLoadFailureID = refreshOperationId
+            } else {
                 feedbackCenter.show(AccessL10nKey.feedbackUnableLoadData)
             }
             return
@@ -122,6 +136,10 @@ final class UsersFeatureViewModel {
             return
         }
 
+        leaveUsersListVisit()
+        dismissToggleActive()
+        pendingDuplicateMemberEmailID = nil
+        pendingMemberSaveFailureID = nil
         draft = MemberDraft()
         editingMemberId = nil
         isEditorOpen = true
@@ -137,6 +155,10 @@ final class UsersFeatureViewModel {
             return
         }
 
+        leaveUsersListVisit()
+        dismissToggleActive()
+        pendingDuplicateMemberEmailID = nil
+        pendingMemberSaveFailureID = nil
         draft = member.toDraft()
         if draft.isCommonPurchaseManager {
             draft.setCommonPurchaseManagerSelection(
@@ -150,6 +172,9 @@ final class UsersFeatureViewModel {
     }
 
     func updateDraft(_ draft: MemberDraft) {
+        if self.draft.email != draft.email {
+            pendingDuplicateMemberEmailID = nil
+        }
         self.draft = draft
         editorRevision += 1
     }
@@ -168,10 +193,41 @@ final class UsersFeatureViewModel {
     }
 
     func clearEditor() {
+        pendingDuplicateMemberEmailID = nil
+        pendingMemberSaveFailureID = nil
         draft = MemberDraft()
         editingMemberId = nil
         isEditorOpen = false
         editorRevision += 1
+    }
+
+    func leaveUsersEditorRoute() {
+        editorRouteGeneration += 1
+        pendingDuplicateMemberEmailID = nil
+        pendingMemberSaveFailureID = nil
+    }
+
+    func dismissDuplicateMemberEmail(id: UUID) {
+        guard pendingDuplicateMemberEmailID == id else { return }
+        pendingDuplicateMemberEmailID = nil
+    }
+
+    func dismissMemberSaveFailure(id: UInt64) {
+        guard pendingMemberSaveFailureID == id else { return }
+        pendingMemberSaveFailureID = nil
+    }
+
+    func submitEditorDraft() {
+        let submittedRevision = editorRevision
+        let routeGeneration = editorRouteGeneration
+        Task {
+            guard isEditorOpen, canSubmitEditorDraft,
+                  pendingDuplicateMemberEmailID == nil, pendingMemberSaveFailureID == nil,
+                  editorRevision == submittedRevision, editorRouteGeneration == routeGeneration else {
+                return
+            }
+            _ = await saveDraft()
+        }
     }
 
     func saveDraft() async -> Bool {
@@ -208,7 +264,7 @@ final class UsersFeatureViewModel {
         return await persistMember(target: updated, context: context, kind: .toggle)
     }
 
-    func toggleActive(memberId: String) async -> Bool {
+    func toggleActive(memberId: String, reportsSaveFailureInDialog: Bool = false) async -> Bool {
         guard let context = authorizedSessionContext else { return false }
         guard activeMutationOperationId == nil, !isSavingMember, !isTogglingMember else { return false }
         guard canManageMembers else {
@@ -222,11 +278,13 @@ final class UsersFeatureViewModel {
         return await persistMember(
             target: target.replacing(isActive: !target.isActive),
             context: context,
-            kind: .toggle
+            kind: .toggle,
+            reportsSaveFailureInDialog: reportsSaveFailureInDialog
         )
     }
 
     func requestToggleActive(memberId: String) {
+        guard pendingMemberSaveFailureID == nil, !isTogglingMember else { return }
         guard canManageMembers else {
             feedbackCenter.show(AccessL10nKey.feedbackOnlyAdminToggleActive)
             return
@@ -237,7 +295,7 @@ final class UsersFeatureViewModel {
     func confirmToggleActive() async -> Bool {
         guard let pendingToggleActiveMemberId else { return false }
         self.pendingToggleActiveMemberId = nil
-        return await toggleActive(memberId: pendingToggleActiveMemberId)
+        return await toggleActive(memberId: pendingToggleActiveMemberId, reportsSaveFailureInDialog: true)
     }
 
     func dismissToggleActive() {
@@ -250,12 +308,15 @@ private extension UsersFeatureViewModel {
     func saveDraft(editingMemberId: String?, clearsEditor: Bool) async -> Bool {
         guard let context = authorizedSessionContext else { return false }
         guard activeMutationOperationId == nil, !isSavingMember, !isTogglingMember else { return false }
-
+        let showsDuplicateEmailDialog = clearsEditor && isEditorOpen && editingMemberId == nil
         switch draft.validated(
             editingMemberId: editingMemberId,
             members: membersFeed,
             canManageMembers: canManageMembers
         ) {
+        case .failure(.memberExists):
+            reportDuplicateMemberEmail(showsDialog: showsDuplicateEmailDialog)
+            return false
         case .failure(let error):
             feedbackCenter.show(error.feedbackKey)
             return false
@@ -265,12 +326,18 @@ private extension UsersFeatureViewModel {
             guard let target = buildTargetMember(
                 editingMemberId: editingMemberId,
                 normalizedEmail: validation.normalizedEmail,
-                roles: validation.roles
+                roles: validation.roles,
+                showsDuplicateEmailDialog: showsDuplicateEmailDialog
             ) else {
                 return false
             }
 
-            let saved = await persistMember(target: target, context: context, kind: .save)
+            let saved = await persistMember(
+                target: target,
+                context: context,
+                kind: .save,
+                reportsSaveFailureInDialog: clearsEditor && isEditorOpen
+            )
             if saved,
                editorRevision == saveEditorRevision,
                self.editingMemberId == saveEditingMemberId {
@@ -285,7 +352,22 @@ private extension UsersFeatureViewModel {
         }
     }
 
-    func buildTargetMember(editingMemberId: String?, normalizedEmail: String, roles: Set<MemberRole>) -> Member? {
+    func reportDuplicateMemberEmail(showsDialog: Bool) {
+        if showsDialog {
+            if pendingDuplicateMemberEmailID == nil {
+                pendingDuplicateMemberEmailID = UUID()
+            }
+        } else {
+            feedbackCenter.show(AccessL10nKey.feedbackMemberExists)
+        }
+    }
+
+    func buildTargetMember(
+        editingMemberId: String?,
+        normalizedEmail: String,
+        roles: Set<MemberRole>,
+        showsDuplicateEmailDialog: Bool
+    ) -> Member? {
         if let editingMemberId {
             guard let existing = membersFeed.first(where: { $0.id == editingMemberId }) else {
                 return nil
@@ -303,7 +385,7 @@ private extension UsersFeatureViewModel {
 
         let newId = buildMemberId(from: normalizedEmail)
         guard !membersFeed.contains(where: { $0.id == newId }) else {
-            feedbackCenter.show(AccessL10nKey.feedbackMemberExists)
+            reportDuplicateMemberEmail(showsDialog: showsDuplicateEmailDialog)
             return nil
         }
 
@@ -321,7 +403,12 @@ private extension UsersFeatureViewModel {
         )
     }
 
-    func persistMember(target: Member, context: SessionContext, kind: MemberMutationKind) async -> Bool {
+    func persistMember(
+        target: Member,
+        context: SessionContext,
+        kind: MemberMutationKind,
+        reportsSaveFailureInDialog: Bool = false
+    ) async -> Bool {
         let session = context.session
         let environment = session.environment
         guard isCurrentSession(context), activeMutationOperationId == nil else { return false }
@@ -333,14 +420,25 @@ private extension UsersFeatureViewModel {
         let operationId = beginMutation(kind: kind)
         defer { finishMutation(operationId) }
 
+        let submittedRevision = editorRevision
+        let submittedRouteGeneration = editorRouteGeneration
+        let submittedListVisitID = usersListVisitID
         let updated: Member
         do {
             updated = try await upsertMemberByAdmin.execute(target: target, environment: environment)
         } catch is CancellationError {
             return false
         } catch {
-            if isCurrentMutation(operationId, context: context) {
-                showMemberMutationFailure(error)
+            guard isCurrentMutation(operationId, context: context) else { return false }
+            let feedbackKey = memberMutationFailureKey(error)
+            if reportsSaveFailureInDialog && feedbackKey == AccessL10nKey.feedbackUnableSaveChanges {
+                if editorRevision == submittedRevision,
+                   editorRouteGeneration == submittedRouteGeneration,
+                   usersListVisitID == submittedListVisitID {
+                    pendingMemberSaveFailureID = operationId
+                }
+            } else {
+                feedbackCenter.show(feedbackKey)
             }
             return false
         }
@@ -359,24 +457,6 @@ private extension UsersFeatureViewModel {
         return true
     }
 
-    func applyMembers(_ members: [Member], basedOn session: AuthorizedSession) -> Bool {
-        let refreshedCurrent = members.first(where: { $0.id == session.member.id }) ?? session.member
-        let refreshedAuthenticated = members.first(where: { $0.id == session.authenticatedMember.id })
-            ?? session.authenticatedMember
-        let refreshedSession = AuthorizedSession(
-            principal: session.principal,
-            authenticatedMember: refreshedAuthenticated,
-            member: refreshedCurrent,
-            members: members,
-            environment: session.environment
-        )
-
-        return adoptAuthorizedSession(
-            refreshedSession,
-            sourceMayContainPrivateMembers: canExposePrivateMemberData(in: session)
-        )
-    }
-
     func syncFromSessionViewModel() {
         guard case .authorized(let session) = sessionViewModel.mode else {
             resetState()
@@ -392,6 +472,8 @@ private extension UsersFeatureViewModel {
     }
 
     func resetState() {
+        leaveUsersListVisit()
+        leaveUsersEditorRoute()
         cancelMemberHighlight()
         currentSession = nil
         currentMember = nil
@@ -408,72 +490,10 @@ private extension UsersFeatureViewModel {
         activeMutationOperationId = nil
     }
 
-    func showMemberMutationFailure(_ error: any Error) {
-        guard let managementError = error as? MemberManagementError else {
-            feedbackCenter.show(AccessL10nKey.feedbackUnableSaveChanges)
-            return
-        }
-        switch managementError {
-        case .accessDenied:
-            feedbackCenter.show(AccessL10nKey.feedbackOnlyAdminManageMembers)
-        case .lastAdminRemoval:
-            feedbackCenter.show(AccessL10nKey.feedbackCannotRemoveLastAdmin)
-        case .conflict:
-            feedbackCenter.show(AccessL10nKey.feedbackUnableSaveChanges)
-        }
-    }
-
     func sortedMembers(from members: [Member]) -> [Member] {
         members.sorted {
             $0.displayName.localizedCaseInsensitiveCompare($1.displayName) == .orderedAscending
         }
     }
 
-}
-
-private extension UsersFeatureViewModel {
-    func highlightMember(_ memberId: String) {
-        memberHighlightTask?.cancel()
-        highlightedMemberId = memberId
-        let clock = memberHighlightClock
-        memberHighlightTask = Task { @MainActor [weak self, clock] in
-            do {
-                try await clock.sleep(.milliseconds(1_600))
-                try Task.checkCancellation()
-            } catch {
-                return
-            }
-            guard let self, highlightedMemberId == memberId else { return }
-            highlightedMemberId = nil
-            memberHighlightTask = nil
-        }
-    }
-}
-
-private extension Member {
-    func replacing(
-        displayName: String? = nil,
-        companyName: String?? = nil,
-        phoneNumber: String?? = nil,
-        normalizedEmail: String? = nil,
-        roles: Set<MemberRole>? = nil,
-        isActive: Bool? = nil,
-        isCommonPurchaseManager: Bool? = nil
-    ) -> Member {
-        Member(
-            id: id,
-            displayName: displayName ?? self.displayName,
-            companyName: companyName ?? self.companyName,
-            phoneNumber: phoneNumber ?? self.phoneNumber,
-            normalizedEmail: normalizedEmail ?? self.normalizedEmail,
-            authUid: authUid,
-            roles: roles ?? self.roles,
-            isActive: isActive ?? self.isActive,
-            producerCatalogEnabled: producerCatalogEnabled,
-            isCommonPurchaseManager: isCommonPurchaseManager ?? self.isCommonPurchaseManager,
-            producerParity: producerParity,
-            ecoCommitmentMode: ecoCommitmentMode,
-            ecoCommitmentParity: ecoCommitmentParity
-        )
-    }
 }

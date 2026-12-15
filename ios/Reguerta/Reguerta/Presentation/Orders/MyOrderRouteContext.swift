@@ -50,6 +50,25 @@ struct MyOrderRouteContext {
         )
     }
 
+    func isOrderWindowOpen(at checkoutMillis: Int64) -> Bool {
+        guard checkoutMillis.isoWeekKey == currentWeekKey else { return false }
+        if let override = deliveryCalendarOverrides.first(where: { $0.weekKey == currentWeekKey }) {
+            return checkoutMillis >= override.ordersOpenAtMillis && checkoutMillis <= override.ordersCloseAtMillis
+        }
+        let calendar = BusinessCalendar.make()
+        guard let weekStart = BusinessCalendar.isoWeekStart(for: currentWeekKey, calendar: calendar) else {
+            return false
+        }
+        let delivery = resolveOrderDeliveryDate(
+            weekStart: weekStart,
+            defaultDeliveryDayOfWeek: defaultDeliveryDayOfWeek,
+            deliveryCalendarOverrides: [],
+            calendar: calendar
+        )
+        guard let opening = calendar.date(byAdding: .day, value: 2, to: delivery) else { return false }
+        return Date(timeIntervalSince1970: TimeInterval(checkoutMillis) / 1_000) >= opening
+    }
+
     var cartStorageKey: String {
         myOrderLocalStateStorageKey(
             memberId: currentMember?.id,

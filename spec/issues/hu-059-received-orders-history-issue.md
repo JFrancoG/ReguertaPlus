@@ -20,6 +20,8 @@ Convert the side drawer producer route into a read-only weekly history of receiv
 - Picker lists continuous ISO weeks as `dd MMM - dd MMM · aaaa Sem xx`.
 - Bounds are calculated from first/last real received-order week for the producer.
 - Missing intermediate weeks show an empty state.
+- Retry reloads the list of weeks after a failed list read and keeps the selected week when it belongs to the recovered range. After a failed order read, retry reads the selected week again. Both actions keep the active tab and use read-only queries.
+- The producer history retains every paid basket in the product totals and shows **No recoge la ecocesta** below the applicable line by member.
 - History is read-only: opening it does not mark orders read and status controls are not editable.
 - The home preparation view keeps its current behavior and status actions.
 

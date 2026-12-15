@@ -45,7 +45,14 @@ data class ShiftPlanningRequestObservation(
     val completedSummary: ShiftPlanningCompletedSummary?,
     val failure: ShiftPlanningFailure?,
     val candidateReference: ShiftPlanningCandidateReference?,
-)
+) {
+    val isPreviewInProgress: Boolean
+        get() = mode == ShiftPlanningMode.PREVIEW &&
+            (status == ShiftPlanningRequestStatus.REQUESTED || status == ShiftPlanningRequestStatus.PROCESSING)
+
+    val isCompletedActivation: Boolean
+        get() = mode == ShiftPlanningMode.ACTIVATE && status == ShiftPlanningRequestStatus.COMPLETED
+}
 
 data class ShiftPlanningCandidatePosition(
     val id: String,

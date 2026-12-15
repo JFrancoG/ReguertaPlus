@@ -207,6 +207,7 @@ struct NewsNotificationsImageUploadReviewTests {
         await pipeline.fail(0)
         await stale.value
         #expect(viewModel.feedbackCenter.messageKey == nil)
+        #expect(viewModel.newsImageUploadFailureDialog == nil)
         #expect(viewModel.isUploadingNewsImage)
 
         await pipeline.complete(1, downloadURL: "https://cdn.test/current.jpg")
@@ -230,5 +231,89 @@ struct NewsNotificationsImageUploadReviewTests {
         await pipeline.complete(0, downloadURL: "https://cdn.test/current.jpg")
         await upload.value
         #expect(viewModel.isUploadingNewsImage == false)
+    }
+}
+
+extension NewsNotificationsImageUploadReviewTests {
+    @Test(arguments: [false, true])
+    func uploadFailurePreservesDraftAndLetsTheEditorRetry(fromEditor: Bool) async throws {
+        let pipeline = ReviewControlledImagePipelineManager()
+        let viewModel = makeSafetyViewModel(member: safetyMember(roles: [.admin]), imagePipelineManager: pipeline)
+        let article = safetyNewsArticle(id: "article")
+        viewModel.newsFeed = [article]
+        if fromEditor {
+            try #require(viewModel.startEditingNews(newsId: article.id))
+        } else {
+            try #require(viewModel.startCreatingNews())
+        }
+        let draft = NewsDraft(title: "Unsaved title", body: "Unsaved body", urlImage: "https://cdn.test/old.jpg")
+        viewModel.updateNewsDraft { $0 = draft }
+
+        let failed = Task { await viewModel.uploadNewsImage(Data([1])) }
+        await pipeline.waitForRequestCount(1)
+        await pipeline.fail(0)
+        await failed.value
+
+        let failure = try #require(viewModel.pendingNewsImageUploadFailure)
+        let dialog = NewsFeedbackDialog.imageUploadFailure(failure.operationId)
+        #expect(viewModel.newsImageUploadFailureDialog == dialog)
+        #expect(viewModel.newsDraft == draft && viewModel.feedbackCenter.messageKey == nil)
+        viewModel.dismissNewsImageUploadFailure(id: failure.operationId &+ 1)
+        #expect(viewModel.newsImageUploadFailureDialog == dialog)
+        viewModel.dismissNewsImageUploadFailure(id: failure.operationId)
+        #expect(viewModel.newsImageUploadFailureDialog == nil && viewModel.newsDraft == draft)
+
+        let retry = Task { await viewModel.uploadNewsImage(Data([2])) }
+        await pipeline.waitForRequestCount(2)
+        await pipeline.complete(1, downloadURL: "https://cdn.test/retry.jpg")
+        await retry.value
+        let expected = NewsDraft(title: draft.title, body: draft.body, urlImage: "https://cdn.test/retry.jpg")
+        #expect(viewModel.newsDraft == expected && viewModel.newsImageUploadFailureDialog == nil)
+    }
+
+    @Test(arguments: [false, true])
+    func interruptedUploadDoesNotPublishAFailure(cancelsTask: Bool) async {
+        let pipeline = ReviewControlledImagePipelineManager()
+        let viewModel = makeSafetyViewModel(member: safetyMember(roles: [.admin]), imagePipelineManager: pipeline)
+        #expect(viewModel.startCreatingNews())
+        let upload = Task { await viewModel.uploadNewsImage(Data([1])) }
+        await pipeline.waitForRequestCount(1)
+        if cancelsTask {
+            upload.cancel()
+        } else {
+            viewModel.leaveNewsSaveFailureRoute()
+        }
+        await pipeline.fail(0)
+        await upload.value
+
+        #expect(viewModel.newsImageUploadFailureDialog == nil && viewModel.feedbackCenter.messageKey == nil)
+        #expect(!viewModel.isUploadingNewsImage)
+    }
+
+    @Test func selectionDecodingFailureKeepsItsOwnFeedback() {
+        let viewModel = makeSafetyViewModel(member: safetyMember(roles: [.admin]))
+        viewModel.reportImageSelectionFailed()
+        #expect(viewModel.feedbackCenter.messageKey == AccessL10nKey.feedbackUnableSaveChanges)
+        #expect(viewModel.newsImageUploadFailureDialog == nil)
+    }
+
+    @Test(arguments: [false, true])
+    func uploadCannotInterruptAnotherEditorConfirmation(isDeletion: Bool) async throws {
+        let viewModel = makeSafetyViewModel(member: safetyMember(roles: [.admin]))
+        let article = safetyNewsArticle(id: "article")
+        viewModel.newsFeed = [article]
+        try #require(viewModel.startEditingNews(newsId: article.id))
+        if isDeletion {
+            viewModel.requestNewsDeletion(newsId: article.id, fromEditor: true)
+            try #require(viewModel.pendingNewsDeletion != nil)
+        } else {
+            viewModel.requestNewsPublicationChange()
+            try #require(viewModel.newsPublicationConfirmation != nil)
+        }
+
+        await viewModel.uploadNewsImage(Data([1]))
+
+        #expect(viewModel.newsImageUploadFailureDialog == nil && viewModel.feedbackCenter.messageKey == nil)
+        #expect(isDeletion ? viewModel.pendingNewsDeletion != nil : viewModel.newsPublicationConfirmation != nil)
     }
 }

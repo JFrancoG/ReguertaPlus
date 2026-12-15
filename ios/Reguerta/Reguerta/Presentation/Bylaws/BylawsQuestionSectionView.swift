@@ -1,44 +1,34 @@
 import SwiftUI
 
 struct BylawsQuestionSectionView: View {
-    @AccessibilityFocusState private var isConsultationMessageFocused: Bool
+    @FocusState private var isQuestionFocused: Bool
 
     let tokens: ReguertaDesignTokens
     @Binding var query: String
     let canAskQuestions: Bool
     let isLoading: Bool
     let isSendEnabled: Bool
-    let consultationMessageKey: String?
     let onSend: () -> Void
     let onOpenPdf: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: tokens.spacing.md) {
+        VStack(alignment: .leading, spacing: tokens.spacing.lg) {
             Text(LocalizedStringKey(AccessL10nKey.bylawsSubtitle))
                 .font(tokens.typography.bodySecondary)
                 .foregroundStyle(tokens.colors.textSecondary)
 
+            reguertaButton(
+                LocalizedStringKey(AccessL10nKey.bylawsOpenPdfAction),
+                fullWidth: false,
+                horizontalContentPadding: tokens.spacing.lg
+            ) {
+                isQuestionFocused = false
+                onOpenPdf()
+            }
+            .frame(maxWidth: .infinity)
+
             if canAskQuestions {
-                Text(LocalizedStringKey(AccessL10nKey.bylawsInputLabel))
-                    .font(tokens.typography.label)
-                    .foregroundStyle(tokens.colors.textSecondary)
-
-                BylawsQuestionComposerView(
-                    tokens: tokens,
-                    query: $query,
-                    isLoading: isLoading,
-                    isSendEnabled: isSendEnabled
-                ) {
-                    onSend()
-                }
-
-                if let consultationMessageKey {
-                    BylawsConsultationMessageView(
-                        tokens: tokens,
-                        messageKey: consultationMessageKey
-                    )
-                    .accessibilityFocused($isConsultationMessageFocused)
-                }
+                questionForm
             } else {
                 Text(LocalizedStringKey(AccessL10nKey.bylawsPdfOnlyMessage))
                     .font(tokens.typography.bodySecondary)
@@ -49,21 +39,28 @@ struct BylawsQuestionSectionView: View {
                     .compositingGroup()
                     .clipShape(RoundedRectangle(cornerRadius: tokens.radius.md))
             }
-
-            Button {
-                onOpenPdf()
-            } label: {
-                Text(LocalizedStringKey(AccessL10nKey.bylawsOpenPdfAction))
-                    .font(tokens.typography.labelRegular)
-                    .foregroundStyle(tokens.colors.actionPrimary)
-                    .padding(.vertical, tokens.spacing.sm)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
         }
-        .onChange(of: consultationMessageKey) { _, messageKey in
-            isConsultationMessageFocused = messageKey != nil
+    }
+
+    private var questionForm: some View {
+        VStack(alignment: .leading, spacing: tokens.spacing.md) {
+            Text(LocalizedStringKey(AccessL10nKey.bylawsQuestionHeading))
+                .font(tokens.typography.titleCard)
+                .foregroundStyle(tokens.colors.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+
+            Text(LocalizedStringKey(AccessL10nKey.bylawsQuestionLanguageNote))
+                .font(tokens.typography.bodySecondary)
+                .foregroundStyle(tokens.colors.textSecondary)
+
+            BylawsQuestionComposerView(
+                tokens: tokens,
+                query: $query,
+                isQuestionFocused: $isQuestionFocused,
+                isLoading: isLoading,
+                isSendEnabled: isSendEnabled,
+                onSend: onSend
+            )
         }
     }
 }
@@ -76,8 +73,7 @@ struct BylawsQuestionSectionView: View {
         query: $query,
         canAskQuestions: true,
         isLoading: false,
-        isSendEnabled: true,
-        consultationMessageKey: nil
+        isSendEnabled: true
     ) {
     } onOpenPdf: {
     }

@@ -170,6 +170,46 @@ struct ReguertaShiftsPresentationViewModelTests {
         #expect(!todayViewModel.shiftBoardWindow(for: .delivery).highlights(tomorrowDelivery))
     }
 
+    @Test(arguments: [ShiftType.market, .delivery])
+    func shiftBoardDisallowsOpeningSwapAtEffectiveStart(_ type: ShiftType) {
+        let member = shiftMember(id: "member_1", displayName: "Ana")
+        let shiftDay = testMillis(year: 2027, month: 9, day: 8)
+        let startingShift = shift(id: "starts", type: type, dateMillis: shiftDay, assignedUserIds: [member.id])
+        let futureShift = shift(
+            id: "future",
+            type: type,
+            dateMillis: testMillis(year: 2027, month: 9, day: 15),
+            assignedUserIds: [member.id]
+        )
+        let effectiveStart = type == .delivery ? shiftDay + 3_600_000 : shiftDay
+        let clock = DevelopmentTimeMachine.transient(initialOverrideNowMillis: effectiveStart - 1)
+        let model = makeShiftsViewModel(currentMember: member, members: [member], nowMillisProvider: clock.nowMillis)
+        model.shiftsFeed = [startingShift, futureShift]
+        model.selectedShiftSegment = type == .delivery ? .delivery : .market
+        if type == .delivery {
+            model.deliveryCalendarOverrides = [DeliveryCalendarOverride(
+                weekKey: startingShift.weekKey,
+                deliveryDateMillis: effectiveStart,
+                ordersBlockedDateMillis: effectiveStart,
+                ordersOpenAtMillis: effectiveStart,
+                ordersCloseAtMillis: effectiveStart,
+                updatedBy: "test",
+                updatedAtMillis: 0
+            )]
+        }
+
+        #expect(model.canRequestSwapForShift(startingShift, currentMemberId: member.id))
+        #expect(model.prepareShiftSwapForm(for: startingShift.id) == .create)
+        model.clearShiftSwapDraft()
+
+        clock.setOverrideNowMillis(effectiveStart)
+        #expect(!model.canRequestSwapForShift(startingShift, currentMemberId: member.id))
+        #expect(model.prepareShiftSwapForm(for: startingShift.id) == nil)
+        #expect(model.visibleShifts.map(\.id) == [startingShift.id, futureShift.id])
+        #expect(model.canRequestSwapForShift(futureShift, currentMemberId: member.id))
+        #expect(model.prepareShiftSwapForm(for: futureShift.id) == .create)
+    }
+
     @Test func shiftsViewModelShowsSwapActivityAcrossDeliveryAndMarket() async {
         let currentMember = shiftMember(id: "member_1", displayName: "Carmen")
         let otherMember = shiftMember(id: "member_2", displayName: "Javier")
@@ -218,5 +258,50 @@ struct ReguertaShiftsPresentationViewModelTests {
         #expect(viewModel.visibleShiftSwapActivity.incoming.map { $0.0.id } == ["incoming_delivery"])
         #expect(viewModel.visibleShiftSwapActivity.outgoing.map(\.id) == ["outgoing_market"])
         #expect(viewModel.visibleShiftSwapActivity.history.isEmpty)
+    }
+
+    @Test func outgoingSwapStatusWaitsForTheExactCandidateAndShift() async throws {
+        let member = shiftMember(id: "requester", displayName: "Carmen")
+        let candidate = ShiftSwapCandidate(userId: "candidate", shiftId: "delivery_first")
+        let alternateShift = ShiftSwapCandidate(userId: "candidate", shiftId: "delivery_second")
+        let decline = ShiftSwapResponse(
+            userId: "candidate", shiftId: "delivery_first", status: .unavailable, respondedAtMillis: 10
+        )
+        let unrelatedDecline = ShiftSwapResponse(
+            userId: "different_member", shiftId: "delivery_second", status: .unavailable, respondedAtMillis: 20
+        )
+        let requests = [
+            shiftSwapRequest(
+                id: "declined", requestedShiftId: "delivery_1", requesterUserId: member.id,
+                candidates: [candidate], responses: [decline]
+            ),
+            shiftSwapRequest(
+                id: "waiting", requestedShiftId: "delivery_2", requesterUserId: member.id,
+                candidates: [candidate, alternateShift], responses: [decline, unrelatedDecline]
+            ),
+            shiftSwapRequest(id: "empty", requestedShiftId: "delivery_3", requesterUserId: member.id, candidates: [])
+        ]
+        let repository = InMemoryShiftSwapRequestRepository()
+        for request in requests {
+            _ = await repository.upsert(request: request, environment: .develop)
+        }
+        let model = makeShiftsViewModel(
+            currentMember: member,
+            members: [member],
+            shiftSwapRequestRepository: repository
+        )
+        await model.refreshShifts()
+
+        let copy = ShiftSwapCopy.localized
+        let outgoing = Dictionary(uniqueKeysWithValues: model.visibleShiftSwapActivity.outgoing.map { ($0.id, $0) })
+        let declined = try #require(outgoing["declined"])
+        let waiting = try #require(outgoing["waiting"])
+        let empty = try #require(outgoing["empty"])
+        let declinedStatus = copy.outgoingStatus(declined, model.awaitsEligibleShiftSwapResponse(for: declined))
+        let waitingStatus = copy.outgoingStatus(waiting, model.awaitsEligibleShiftSwapResponse(for: waiting))
+        #expect(["No hay socios disponibles", "No members are available"].contains(declinedStatus))
+        #expect(["Enviada a 1 socio. Esperando respuesta.", "Sent to 1 member. Waiting for a response."]
+            .contains(waitingStatus))
+        #expect(copy.outgoingStatus(empty, model.awaitsEligibleShiftSwapResponse(for: empty)) == declinedStatus)
     }
 }

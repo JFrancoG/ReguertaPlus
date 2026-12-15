@@ -72,7 +72,7 @@ struct ReguertaSessionFeatureViewModelTests {
         #expect(viewModel.answerResult == nil)
     }
 
-    @Test func bylawsPdfUnavailablePublishesFeedback() {
+    @Test func bylawsPdfUnavailableShowsDismissibleDialogAndKeepsDraft() async {
         let feedbackCenter = GlobalFeedbackCenter()
         let viewModel = BylawsFeatureViewModel(
             feedbackCenter: feedbackCenter,
@@ -81,9 +81,23 @@ struct ReguertaSessionFeatureViewModelTests {
         )
 
         #expect(viewModel.pdfPresentation == nil)
+        #expect(!viewModel.canAskQuestions)
         viewModel.openPdf()
+        #expect(viewModel.showsPdfOpenFailure)
+        #expect(viewModel.pdfPresentation == nil)
+        viewModel.dismissPdfOpenFailure()
+        #expect(!viewModel.showsPdfOpenFailure)
 
-        #expect(feedbackCenter.messageKey == AccessL10nKey.bylawsPdfViewerUnavailable)
+        await viewModel.prepare(responseLanguage: .spanish)
+        viewModel.queryInput = "¿Qué ocurre si dimite la coordinación general?"
+        viewModel.openPdf()
+        #expect(viewModel.showsPdfOpenFailure)
+        #expect(feedbackCenter.messageKey == nil)
+        viewModel.dismissPdfOpenFailure()
+
+        #expect(!viewModel.showsPdfOpenFailure)
+        #expect(viewModel.queryInput == "¿Qué ocurre si dimite la coordinación general?")
+        #expect(viewModel.canSendQuestion)
     }
 
     @Test func previewBylawsDependenciesAnswerWithoutLiveServices() async {

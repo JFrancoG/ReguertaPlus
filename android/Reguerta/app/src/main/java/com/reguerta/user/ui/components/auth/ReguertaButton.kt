@@ -1,5 +1,6 @@
 package com.reguerta.user.ui.components.auth
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -8,8 +9,10 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -18,6 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -32,6 +36,14 @@ enum class ReguertaButtonVariant {
 }
 
 @Composable
+internal fun archiveActionButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
+    containerColor = MaterialTheme.colorScheme.onSurface,
+    contentColor = MaterialTheme.colorScheme.surface,
+    disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+    disabledContentColor = MaterialTheme.colorScheme.onSurface,
+)
+
+@Composable
 fun ReguertaButton(
     label: String,
     onClick: () -> Unit,
@@ -43,13 +55,18 @@ fun ReguertaButton(
     enabled: Boolean = true,
     fullWidth: Boolean = true,
     loading: Boolean = false,
+    verticalPadding: Dp? = null,
+    disabledContainerColor: Color? = null,
 ) {
     val buttonModifier = if (fullWidth) modifier.fillMaxWidth() else modifier
     val isEnabled = enabled && !loading
     val spacing = ReguertaThemeTokens.spacing
     val buttonTokens = ReguertaThemeTokens.button
-    val resolvedHorizontalPadding = horizontalPadding ?: buttonTokens.horizontalPadding
-    val disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val contentPadding = PaddingValues(
+        horizontal = horizontalPadding ?: buttonTokens.horizontalPadding,
+        vertical = verticalPadding ?: buttonTokens.verticalPadding,
+    )
+    val inactiveContainerColor = disabledContainerColor ?: MaterialTheme.colorScheme.surfaceContainerHigh
     val disabledContentColor = MaterialTheme.colorScheme.onSurface
     val contentColor = if (variant == ReguertaButtonVariant.PRIMARY) {
         MaterialTheme.colorScheme.onPrimary
@@ -68,7 +85,7 @@ fun ReguertaButton(
                 CircularProgressIndicator(
                     modifier = Modifier.size(buttonTokens.progressSize),
                     strokeWidth = buttonTokens.progressSize / 8,
-                    color = contentColor,
+                    color = LocalContentColor.current,
                 )
             }
             Text(
@@ -93,13 +110,10 @@ fun ReguertaButton(
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
-                disabledContainerColor = disabledContainerColor,
+                disabledContainerColor = inactiveContainerColor,
                 disabledContentColor = disabledContentColor,
             ),
-            contentPadding = PaddingValues(
-                horizontal = resolvedHorizontalPadding,
-                vertical = buttonTokens.verticalPadding,
-            ),
+            contentPadding = contentPadding,
             content = content,
         )
 
@@ -108,16 +122,17 @@ fun ReguertaButton(
             modifier = buttonModifier.defaultMinSize(minHeight = buttonTokens.minHeight),
             enabled = isEnabled,
             shape = shape,
+            border = BorderStroke(
+                width = ButtonDefaults.outlinedButtonBorder(isEnabled).width,
+                color = MaterialTheme.colorScheme.outline.copy(alpha = if (isEnabled) 1f else 0.1f),
+            ),
             colors = ButtonDefaults.outlinedButtonColors(
                 containerColor = MaterialTheme.colorScheme.surface,
                 contentColor = contentColor,
-                disabledContainerColor = disabledContainerColor,
+                disabledContainerColor = inactiveContainerColor,
                 disabledContentColor = disabledContentColor,
             ),
-            contentPadding = PaddingValues(
-                horizontal = resolvedHorizontalPadding,
-                vertical = buttonTokens.verticalPadding,
-            ),
+            contentPadding = contentPadding,
             content = content,
         )
 
@@ -129,13 +144,10 @@ fun ReguertaButton(
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.error,
                 contentColor = MaterialTheme.colorScheme.onError,
-                disabledContainerColor = disabledContainerColor,
+                disabledContainerColor = inactiveContainerColor,
                 disabledContentColor = disabledContentColor,
             ),
-            contentPadding = PaddingValues(
-                horizontal = resolvedHorizontalPadding,
-                vertical = buttonTokens.verticalPadding,
-            ),
+            contentPadding = contentPadding,
             content = content,
         )
 

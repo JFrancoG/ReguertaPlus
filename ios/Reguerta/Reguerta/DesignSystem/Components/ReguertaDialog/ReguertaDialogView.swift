@@ -13,54 +13,17 @@ struct ReguertaDialogView: View {
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
 
-            ScrollView {
-                VStack(spacing: tokens.spacing.md) {
-                    ReguertaDialogIconView(configuration: configuration)
-                        .accessibilityHidden(true)
-
-                    Text(configuration.title)
-                        .font(tokens.typography.titleDialog)
-                        .foregroundStyle(tokens.colors.textPrimary)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityAddTraits(.isHeader)
-                        .accessibilityFocused($isTitleFocused)
-
-                    Text(configuration.message)
-                        .font(tokens.typography.bodyDialog)
-                        .foregroundStyle(tokens.colors.textSecondary)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    ReguertaDialogActionsView(configuration: configuration)
-                        .padding(.top, tokens.spacing.sm)
-                }
-                .padding(tokens.spacing.lg)
-                .frame(maxWidth: 360)
-                .background(tokens.colors.surfacePrimary)
-                .overlay(
-                    RoundedRectangle(cornerRadius: tokens.radius.lg)
-                        .stroke(tokens.colors.borderSubtle, lineWidth: 1)
-                )
-                .clipShape(RoundedRectangle(cornerRadius: tokens.radius.lg))
-                .background {
-                    GeometryReader { proxy in
-                        Color.clear.preference(
-                            key: ReguertaDialogCardFramePreferenceKey.self,
-                            value: proxy.frame(in: .named(ReguertaDialogCoordinateSpace.name))
-                        )
-                    }
-                }
-                .padding(tokens.spacing.lg)
+            if configuration.keepsContentInsideSafeArea {
+                cardScrollView
+                    .clipped()
+                    .padding(.vertical, tokens.spacing.sm)
+            } else {
+                cardScrollView
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .defaultScrollAnchor(.center, for: .alignment)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(Rectangle())
         .coordinateSpace(name: ReguertaDialogCoordinateSpace.name)
-        .onPreferenceChange(ReguertaDialogCardFramePreferenceKey.self) {
-            cardFrame = $0
-        }
         .simultaneousGesture(
             SpatialTapGesture(coordinateSpace: .named(ReguertaDialogCoordinateSpace.name))
                 .onEnded { event in
@@ -78,6 +41,50 @@ struct ReguertaDialogView: View {
         }
     }
 
+    private var cardScrollView: some View {
+        ScrollView {
+            VStack(spacing: tokens.spacing.md) {
+                ReguertaDialogIconView(configuration: configuration)
+                    .accessibilityHidden(true)
+
+                Text(configuration.title)
+                    .font(tokens.typography.titleDialog)
+                    .foregroundStyle(tokens.colors.textPrimary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($isTitleFocused)
+
+                if !configuration.message.isEmpty {
+                    Text(configuration.message)
+                        .font(tokens.typography.bodyDialog)
+                        .foregroundStyle(tokens.colors.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                ReguertaDialogActionsView(configuration: configuration)
+                    .padding(.top, tokens.spacing.sm)
+            }
+            .padding(tokens.spacing.lg)
+            .frame(maxWidth: 360)
+            .background(tokens.colors.surfacePrimary)
+            .overlay(
+                RoundedRectangle(cornerRadius: tokens.radius.lg)
+                    .stroke(tokens.colors.borderSubtle, lineWidth: 1)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: tokens.radius.lg))
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: .named(ReguertaDialogCoordinateSpace.name))
+            } action: { frame in
+                cardFrame = frame
+            }
+            .padding(tokens.spacing.lg)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .defaultScrollAnchor(.center, for: .alignment)
+    }
+
     private func dismissIfAllowed() {
         guard configuration.dismissible else { return }
         configuration.onDismiss?()
@@ -86,17 +93,6 @@ struct ReguertaDialogView: View {
 
 private enum ReguertaDialogCoordinateSpace {
     static let name = "reguerta-dialog-overlay"
-}
-
-private struct ReguertaDialogCardFramePreferenceKey: PreferenceKey {
-    static let defaultValue = CGRect.infinite
-
-    static func reduce(
-        value: inout CGRect,
-        nextValue: () -> CGRect
-    ) {
-        value = nextValue()
-    }
 }
 
 private struct ReguertaDialogIconView: View {
@@ -136,50 +132,59 @@ private struct ReguertaDialogActionsView: View {
 
     var body: some View {
         if let secondaryAction = configuration.secondaryAction {
-            if dynamicTypeSize.isAccessibilitySize {
+            if configuration.keepsSecondaryActionFirst {
+                secondaryFirstActions(secondaryAction)
+            } else if dynamicTypeSize.isAccessibilitySize {
                 VStack(spacing: tokens.spacing.sm) {
                     dialogActionButton(configuration.primaryAction, variant: configuration.primaryButtonVariant)
                     dialogActionButton(secondaryAction, variant: .secondary)
                 }
             } else {
                 HStack(spacing: tokens.spacing.sm) {
-                    reguertaButton(
-                        LocalizedStringKey(secondaryAction.title),
+                    dialogActionButton(
+                        secondaryAction,
                         variant: .secondary,
-                        fullWidth: false,
                         fixedWidth: tokens.button.dialogTwoButtonsWidth
-                    ) {
-                        secondaryAction.action()
-                    }
+                    )
 
-                    reguertaButton(
-                        LocalizedStringKey(configuration.primaryAction.title),
+                    dialogActionButton(
+                        configuration.primaryAction,
                         variant: configuration.primaryButtonVariant,
-                        fullWidth: false,
                         fixedWidth: tokens.button.dialogTwoButtonsWidth
-                    ) {
-                        configuration.primaryAction.action()
-                    }
+                    )
                 }
             }
         } else {
-            reguertaButton(
-                LocalizedStringKey(configuration.primaryAction.title),
-                variant: configuration.primaryButtonVariant,
-                fullWidth: true,
-                fixedWidth: nil
-            ) {
-                configuration.primaryAction.action()
-            }
+            dialogActionButton(configuration.primaryAction, variant: configuration.primaryButtonVariant)
         }
     }
 
-    private func dialogActionButton(_ action: ReguertaDialogAction, variant: ReguertaButtonVariant) -> some View {
+    private func secondaryFirstActions(_ secondaryAction: ReguertaDialogAction) -> some View {
+        let stacksActions = dynamicTypeSize.isAccessibilitySize
+        let layout = stacksActions
+            ? AnyLayout(VStackLayout(spacing: tokens.spacing.sm))
+            : AnyLayout(HStackLayout(spacing: tokens.spacing.sm))
+        let pairedWidth = tokens.button.dialogTwoButtonsWidth * 2 + tokens.spacing.sm
+        return layout {
+            dialogActionButton(secondaryAction, variant: .secondary)
+            dialogActionButton(configuration.primaryAction, variant: configuration.primaryButtonVariant)
+        }
+        .multilineTextAlignment(.center)
+        .frame(maxWidth: stacksActions ? .infinity : pairedWidth)
+    }
+
+    private func dialogActionButton(
+        _ action: ReguertaDialogAction,
+        variant: ReguertaButtonVariant,
+        fixedWidth: CGFloat? = nil
+    ) -> some View {
         reguertaButton(
             LocalizedStringKey(action.title),
             variant: variant,
-            fullWidth: true,
-            fixedWidth: nil
+            isEnabled: action.isEnabled,
+            fullWidth: fixedWidth == nil,
+            fixedWidth: fixedWidth,
+            accessibilityIdentifier: action.accessibilityIdentifier
         ) {
             action.action()
         }

@@ -22,6 +22,9 @@ struct FirebaseAuthorizedMemberResolver: AuthorizedMemberResolving {
         requestedEnvironment: SessionEnvironment
     ) async throws -> AuthorizedMemberResolution {
         do {
+            #if DEBUG
+            DevelopAccessDiagnostic.live?.record(.resolvingMember)
+            #endif
             let response = try await storedClient.post(
                 function: .resolveAuthorizedMember,
                 body: ResolveAuthorizedMemberRequest(env: requestedEnvironment),

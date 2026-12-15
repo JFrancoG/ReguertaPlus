@@ -31,6 +31,8 @@ As a member I want to view my previous week order outside active window so that 
 ## Acceptance criteria
 
 - Between Monday and delivery day, previous order is shown grouped by producer.
+- A successful lookup with no order shows an informational card. A failed lookup shows a distinct message in the same card style with a centered primary retry button.
+- Retry reads the same previous week and updates the result without creating or changing an order.
 
 ## Dependencies
 

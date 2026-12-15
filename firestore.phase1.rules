@@ -42,6 +42,25 @@ service cloud.firestore {
         "shiftPlanningOperations",
         "shiftPlanningPublicEventLedgers",
         "deliveryCalendarMutationReceipts",
+        "shiftCoverageCreditPlans",
+        "shiftCoverageCreditUnits",
+        "shiftCoverageCases",
+        "shiftCoverageEffects",
+        "shiftCoverageProjectionState",
+        "shiftCoverageReserves",
+        "shiftMembershipState",
+        "shiftMembershipOperations",
+        "shiftDeliverySpacingExceptions",
+        "shiftDeliverySpacingOperations",
+        "shiftCoverageBeaconRounds",
+        "shiftCoverageOperations",
+        "shiftCoverageMigrations",
+        "shiftCoveragePublicWrites",
+        "shiftSheetsOrdinaryOperations",
+        "shiftCoverageSlots",
+        "shiftCoverageMemberClaims",
+        "shiftCoverageCredits",
+        "shiftCoverageLedgerState",
       ];
     }
 
@@ -77,8 +96,8 @@ service cloud.firestore {
         (role == "admin" && actor.isAdmin == true);
     }
 
-    function producerStatusActorId() {
-      let actorId = request.resource.data.producerStatusUpdatedBy;
+    function producerStatusActorId(field) {
+      let actorId = request.resource.data.get(field, "");
       return actorId is string ? actorId : "";
     }
 
@@ -88,43 +107,63 @@ service cloud.firestore {
         "producerStatus",
         "producerStatusesByVendor",
         "producerStatusUpdatedBy",
+        "producerStatusDeliveryUpdatedBy",
+        "producerStatusLegacyGlobalActor",
       ]);
     }
 
     function hasValidInitialProducerStatusPayload() {
-      let hasProducerStatus = request.resource.data.keys().hasAny(["producerStatus"]);
-      let hasByVendor = request.resource.data.keys().hasAny(["producerStatusesByVendor"]);
-      return (!hasProducerStatus && !hasByVendor) ||
-        (
-          request.resource.data.producerStatus is string &&
-          request.resource.data.producerStatus == "unread"
-        );
+      let data = request.resource.data;
+      let keys = data.keys();
+      return !keys.hasAny(["producerStatusDeliveryUpdatedBy", "producerStatusLegacyGlobalActor"]) && (
+        !keys.hasAny(["producerStatus", "producerStatusesByVendor"]) ||
+        data.get("producerStatus", "") == "unread"
+      );
     }
 
     function isAllowedProducerTransition(previousStatus, nextStatus) {
-      return (previousStatus == "unread" && nextStatus in ["read", "prepared", "delivered"]) ||
-        (previousStatus == "read" && nextStatus in ["read", "prepared", "delivered"]) ||
+      return (previousStatus in ["unread", "read"] && nextStatus in ["read", "prepared"]) ||
         (previousStatus == "prepared" && nextStatus in ["read", "prepared", "delivered"]) ||
         (previousStatus == "delivered" && nextStatus == "delivered");
     }
 
+    function previousProducerStatus(data, statusesByVendor, producerId) {
+      let scopedStatus = statusesByVendor.get(producerId, null);
+      let legacyActor = data.get("producerStatusUpdatedBy", null);
+      let legacyGlobalActor = data.get("producerStatusLegacyGlobalActor", null);
+      let isOtherVendorMirror = legacyActor is string && legacyActor != producerId &&
+        legacyActor != legacyGlobalActor &&
+        statusesByVendor.get(legacyActor, null) is string;
+      return scopedStatus is string ? scopedStatus :
+        (isOtherVendorMirror ? "unread" : data.get("producerStatus", "unread"));
+    }
+
+    function hasExpectedLegacyGlobalActor(beforeByVendor, actorId, affected) {
+      let legacyActor = resource.data.get("producerStatusUpdatedBy", null);
+      let needsLegacyGlobalActor = legacyActor == actorId && !(beforeByVendor.get(actorId, null) is string);
+      return needsLegacyGlobalActor
+        ? request.resource.data.get("producerStatusLegacyGlobalActor", null) == actorId
+        : !affected.hasAny(["producerStatusLegacyGlobalActor"]);
+    }
+
     function producerCanUpdateOwnStatus(env, dataset, actorId) {
       let affected = request.resource.data.diff(resource.data).affectedKeys();
-      let beforeByVendor = resource.data.producerStatusesByVendor is map ? resource.data.producerStatusesByVendor : {};
-      let afterByVendor = request.resource.data.producerStatusesByVendor is map ? request.resource.data.producerStatusesByVendor : {};
+      let rawBeforeByVendor = resource.data.get("producerStatusesByVendor", {});
+      let rawAfterByVendor = request.resource.data.get("producerStatusesByVendor", {});
+      let beforeByVendor = rawBeforeByVendor is map ? rawBeforeByVendor : {};
+      let afterByVendor = rawAfterByVendor is map ? rawAfterByVendor : {};
       let vendorDiff = afterByVendor.diff(beforeByVendor).affectedKeys();
-      let previousStatus = beforeByVendor[actorId] is string ?
-        beforeByVendor[actorId] :
-        (resource.data.producerStatus is string ? resource.data.producerStatus : "unread");
-      let nextStatus = afterByVendor[actorId];
+      let previousStatus = previousProducerStatus(resource.data, beforeByVendor, actorId);
+      let nextStatus = afterByVendor.get(actorId, null);
 
       return affected.hasOnly([
         "producerStatus",
         "producerStatusesByVendor",
         "producerStatusUpdatedBy",
+        "producerStatusDeliveryUpdatedBy",
+        "producerStatusLegacyGlobalActor",
         "updatedAt",
       ]) &&
-        request.resource.data.producerStatusUpdatedBy == actorId &&
         vendorDiff.hasOnly([actorId]) &&
         actorMatchesUid(env, dataset, actorId) &&
         actorIsActive(env, dataset, actorId) &&
@@ -133,8 +172,14 @@ service cloud.firestore {
         resource.data.totalsByVendor[actorId] is number &&
         nextStatus is string &&
         isValidProducerStatus(nextStatus) &&
-        request.resource.data.producerStatus is string &&
-        request.resource.data.producerStatus == nextStatus &&
+        (nextStatus == "delivered"
+          ? request.resource.data.get("producerStatusDeliveryUpdatedBy", "") == actorId &&
+            !affected.hasAny(["producerStatus", "producerStatusUpdatedBy"]) &&
+            hasExpectedLegacyGlobalActor(beforeByVendor, actorId, affected) &&
+            (previousStatus == "prepared" || beforeByVendor.get(actorId, null) == "delivered")
+          : request.resource.data.get("producerStatusUpdatedBy", "") == actorId &&
+            !affected.hasAny(["producerStatusDeliveryUpdatedBy", "producerStatusLegacyGlobalActor"]) &&
+            request.resource.data.get("producerStatus", "") == nextStatus) &&
         isAllowedProducerTransition(previousStatus, nextStatus);
     }
 
@@ -156,18 +201,47 @@ service cloud.firestore {
     }
 
     function canUpdateProducerStatus(env, dataset) {
-      let actorId = producerStatusActorId();
-      return actorId.size() > 0 &&
-        (
-          producerCanUpdateOwnStatus(env, dataset, actorId) ||
-          adminCanApplyStatusCorrection(env, dataset, actorId)
-        );
+      let deliveryActorId = producerStatusActorId("producerStatusDeliveryUpdatedBy");
+      let legacyActorId = producerStatusActorId("producerStatusUpdatedBy");
+      return (deliveryActorId.size() > 0 && producerCanUpdateOwnStatus(env, dataset, deliveryActorId)) ||
+        (legacyActorId.size() > 0 && (
+          (legacyActorId != deliveryActorId && producerCanUpdateOwnStatus(env, dataset, legacyActorId)) ||
+          adminCanApplyStatusCorrection(env, dataset, legacyActorId)
+        ));
     }
 
     match /{env}/collections/{collectionId}/{document=**} {
       allow read, write: if isSignedIn() &&
         isSupportedEnv(env) &&
         isLegacyCollection(collectionId);
+    }
+
+    // Develop coverage uses the reciprocal server-owned link and current member.
+    function developActorId() {
+      return get(/databases/$(database)/documents/develop/plus-collections/authLinks/$(request.auth.uid)).data.memberId;
+    }
+
+    function isActiveDevelopOwner(memberId) {
+      let member = get(/databases/$(database)/documents/develop/plus-collections/users/$(memberId)).data;
+      let roles = member.get("roles", []);
+      return isSignedIn() && developActorId() == memberId &&
+        member.get("authUid", "") == request.auth.uid && member.get("isActive", false) == true &&
+        roles is list && roles.hasAny(["member"]);
+    }
+
+    function canReadDevelopConfig(configId) {
+      let memberId = developActorId();
+      return isActiveDevelopOwner(memberId) && (configId == "member" ||
+        (configId == "global" &&
+          get(/databases/$(database)/documents/develop/plus-collections/users/$(memberId)).data.roles.hasAny(["admin"])));
+    }
+
+    match /{env}/plus-collections/authLinks/{uid} {
+      allow get: if isSupportedEnv(env) && isSignedIn() && request.auth.uid == uid;
+    }
+
+    match /develop/plus-collections/config/{configId} {
+      allow get: if isSignedIn() && canReadDevelopConfig(configId);
     }
 
     // Startup version gating runs before authentication and contains no member data.
@@ -218,15 +292,80 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
-    match /{env}/{dataset}/{collectionId}/{document=**} {
-      allow read, write: if isSignedIn() &&
+    // The administrative upsert records eligibility transitions at commit time.
+    function protectedMemberFields(env) {
+      return env == "develop" ?
+        ["isActive", "roles", "isCommonPurchaseManager", "authUid", "isAdmin", "isProducer",
+          "normalizedEmail", "emailNormalized", "email"] :
+        ["isActive", "roles", "isCommonPurchaseManager", "authUid"];
+    }
+
+    match /{env}/plus-collections/users/{userId} {
+      allow read: if isSignedIn() && isSupportedEnv(env);
+      allow create: if isSignedIn() && isSupportedEnv(env) &&
+        !request.resource.data.keys().hasAny(protectedMemberFields(env));
+      allow update: if isSignedIn() && isSupportedEnv(env) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(protectedMemberFields(env));
+      allow delete: if isSignedIn() && isSupportedEnv(env) &&
+        !resource.data.keys().hasAny(protectedMemberFields(env));
+      match /notificationInbox/{eventId} {
+        allow read: if env == "develop" && isActiveDevelopOwner(userId);
+      }
+      match /devices/{deviceId} {
+        allow read, write: if env == "develop" && isActiveDevelopOwner(userId);
+      }
+      match /notificationReads/{eventId} {
+        allow read, write: if env == "develop" && isActiveDevelopOwner(userId);
+      }
+      match /{subcollection}/{document=**} {
+        allow read, write: if isSignedIn() && isSupportedEnv(env) &&
+          (env != "develop" || !(subcollection in ["notificationInbox", "notificationReads", "devices"]));
+      }
+    }
+
+    match /{env}/plus-collections/ecocestaPricing/schedule {
+      allow get: if isSupportedEnv(env) && isSignedIn();
+    }
+
+    function orderWindowDefaults(config) {
+      let nested = config.get("otherConfig", {});
+      let legacy = nested is map ? nested : {};
+      return [config.get("deliveryDayOfWeek", null), config.get("deliveryDateOfWeek", null),
+        legacy.get("deliveryDayOfWeek", null), legacy.get("deliveryDateOfWeek", null)];
+    }
+
+    // Keep the cutoff used by price scheduling under backend control.
+    match /production/plus-collections/config/{configId} {
+      allow create: if isSignedIn() && (configId != "global" ||
+        orderWindowDefaults(request.resource.data) == orderWindowDefaults({}));
+      allow update: if isSignedIn() && (configId != "global" ||
+        orderWindowDefaults(request.resource.data) == orderWindowDefaults(resource.data));
+      allow delete: if isSignedIn() && (configId != "global" ||
+        orderWindowDefaults(resource.data) == orderWindowDefaults({}));
+
+      match /{subcollection}/{document=**} {
+        allow write: if isSignedIn();
+      }
+    }
+
+    function hasCompatibilityAccess(env, dataset, collectionId) {
+      return isSignedIn() &&
         isSupportedEnv(env) &&
         isSupportedDataset(dataset) &&
+        !(collectionId in ["authLinks", "ecocestaPricing"]) &&
+        (env != "develop" || !(collectionId in ["config", "notificationEvents"])) &&
+        collectionId != "users" &&
         collectionId != "orders" &&
         collectionId != "deliveryCalendar" &&
         collectionId != "shifts" &&
         collectionId != "shiftSwapRequests" &&
         !isPrivateShiftPlanningCollection(collectionId);
+    }
+
+    match /{env}/{dataset}/{collectionId}/{document=**} {
+      allow read: if hasCompatibilityAccess(env, dataset, collectionId);
+      allow write: if hasCompatibilityAccess(env, dataset, collectionId) &&
+        collectionId != "config";
     }
   }
 }

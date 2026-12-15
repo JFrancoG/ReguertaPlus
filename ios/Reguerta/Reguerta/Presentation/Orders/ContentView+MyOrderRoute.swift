@@ -23,7 +23,9 @@ enum MyOrderCheckoutAlert: Identifiable {
     case exceededCommitments([String])
     case incompatibleCommitments([String])
     case ecoBasketPriceMismatch
+    case ecocestaPriceChanged
     case submitFailed
+    case orderWindowClosed
     case readyToSubmit(total: Double, noPickupEcoBaskets: Int)
 
     var id: String {
@@ -36,8 +38,12 @@ enum MyOrderCheckoutAlert: Identifiable {
             return "incompatible:\(names.joined(separator: ","))"
         case .ecoBasketPriceMismatch:
             return "ecoBasketPriceMismatch"
+        case .ecocestaPriceChanged:
+            return "ecocestaPriceChanged"
         case .submitFailed:
             return "submitFailed"
+        case .orderWindowClosed:
+            return "orderWindowClosed"
         case .readyToSubmit(let total, let noPickupEcoBaskets):
             return "ready:\(total):\(noPickupEcoBaskets)"
         }
@@ -64,7 +70,6 @@ struct MyOrderRouteView: View {
     let context: MyOrderRouteContext
     let cartOpenRequests: Int
     let onCartUnitsChange: (Int) -> Void
-    let onReadOnlyModeChange: (Bool) -> Void
     let onCheckoutSuccessAcknowledge: () -> Void
 
     @Environment(\.locale) var locale
@@ -87,13 +92,9 @@ struct MyOrderRouteView: View {
         .task(id: context.identity) {
             await viewModel.appear(context: context)
             onCartUnitsChange(viewModel.selectedUnits)
-            onReadOnlyModeChange(viewModel.isReadOnlyMode)
         }
         .onChange(of: viewModel.selectedUnits) { _, units in
             onCartUnitsChange(units)
-        }
-        .onChange(of: viewModel.isReadOnlyMode) { _, isReadOnly in
-            onReadOnlyModeChange(isReadOnly)
         }
         .onChange(of: cartOpenRequests) { _, newValue in
             withAnimation(myOrderCartOverlayAnimation) {

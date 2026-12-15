@@ -13,11 +13,25 @@ final class SharedProfileFeatureViewModel {
     var profiles: [SharedProfile] = []
     var draft = SharedProfileDraft()
     var isLoading = false
+    private(set) var hasSuccessfulProfileRead = false
     var isSaving = false
     var isUploadingImage = false
     var isDeleting = false
     var currentSession: AuthorizedSession?
     var currentMember: Member?
+    var profileDestination: SharedProfileDestination = .list {
+        didSet {
+            guard oldValue != profileDestination else { return }
+            profileRouteRevision &+= 1
+            pendingProfileDeletion = nil
+            profileFeedbackDialog = nil
+            profileImageSourceRequest = nil
+        }
+    }
+    var profileRouteRevision: UInt64 = 0
+    var pendingProfileDeletion: SharedProfileDeletionRequest?
+    var profileFeedbackDialog: SharedProfileFeedbackDialog?
+    var profileImageSourceRequest: SharedProfileImageSourceRequest?
     var editorRevision: UInt64 = 0
     var profilesRevision: UInt64 = 0
     var sessionIdentityEpoch: UInt64 = 0
@@ -30,6 +44,10 @@ final class SharedProfileFeatureViewModel {
 
     var currentMemberId: String? {
         currentMember?.id
+    }
+
+    var authorizedProfileMemberID: String? {
+        authorizedSessionContext?.session.member.id
     }
 
     init(
@@ -48,6 +66,8 @@ final class SharedProfileFeatureViewModel {
 }
 
 extension SharedProfileFeatureViewModel {
+    var showsEmptyProfileList: Bool { !isLoading && hasSuccessfulProfileRead && profiles.isEmpty }
+
     func handleSessionModeChange(_ mode: SessionMode) {
         switch mode {
         case .authorized(let session):
@@ -72,14 +92,44 @@ extension SharedProfileFeatureViewModel {
             resetProfileState()
             return
         }
-        let refreshOperationId = beginRefreshOperation()
+        await loadProfiles(
+            operationId: beginRefreshOperation(),
+            context: context,
+            recoversInitialFailure: recoversInitialFailure,
+            from: nil
+        )
+    }
+
+    @discardableResult
+    func requestProfileListRefresh() -> Task<Void, Never>? {
+        guard let context = authorizedSessionContext, let ownership = profileListOwnership else { return nil }
+        let operationId = beginRefreshOperation()
+        return Task {
+            await loadProfiles(
+                operationId: operationId,
+                context: context,
+                recoversInitialFailure: false,
+                from: ownership
+            )
+        }
+    }
+
+    private func loadProfiles(
+        operationId: UInt64,
+        context: SessionContext,
+        recoversInitialFailure: Bool,
+        from ownership: SharedProfileRouteOwnership?
+    ) async {
+        defer { finishRefreshOperation(operationId) }
+        guard isCurrentRefresh(operationId, context: context),
+              ownership == nil || ownership == profileListOwnership else { return }
         let refreshEditorRevision = editorRevision
         let refreshProfilesRevision = profilesRevision
 
         do {
             let fetchedProfiles = try await performInitialLoadWithRecovery(
                 enabled: recoversInitialFailure,
-                shouldRetry: { self.isCurrentRefresh(refreshOperationId, context: context) },
+                shouldRetry: { self.isCurrentRefresh(operationId, context: context) },
                 operation: {
                     try await sharedProfileRepository.allSharedProfiles(
                         environment: context.session.environment
@@ -87,10 +137,8 @@ extension SharedProfileFeatureViewModel {
                 }
             )
             try Task.checkCancellation()
-            guard isCurrentRefresh(refreshOperationId, context: context) else {
-                finishRefreshOperation(refreshOperationId)
-                return
-            }
+            guard isCurrentRefresh(operationId, context: context) else { return }
+            hasSuccessfulProfileRead = true
             if profilesRevision == refreshProfilesRevision {
                 applyProfiles(
                     fetchedProfiles,
@@ -99,14 +147,13 @@ extension SharedProfileFeatureViewModel {
                 )
             }
         } catch is CancellationError {
-            finishRefreshOperation(refreshOperationId)
             return
         } catch {
-            if isCurrentRefresh(refreshOperationId, context: context) {
-                feedbackCenter.show(AccessL10nKey.feedbackUnableLoadData)
+            if !Task.isCancelled, isCurrentRefresh(operationId, context: context) {
+                hasSuccessfulProfileRead = false
+                reportProfileFailure(.loadFailed, fallbackKey: AccessL10nKey.feedbackUnableLoadData, from: ownership)
             }
         }
-        finishRefreshOperation(refreshOperationId)
     }
 
     func updateDraft(_ draft: SharedProfileDraft) {
@@ -114,7 +161,7 @@ extension SharedProfileFeatureViewModel {
         editorRevision += 1
     }
 
-    func saveProfile() async -> Bool {
+    func saveProfile(from ownership: SharedProfileRouteOwnership? = nil) async -> Bool {
         guard let context = authorizedSessionContext else { return false }
         guard activeMutationOperationId == nil,
               activeUploadOperationId == nil,
@@ -151,7 +198,11 @@ extension SharedProfileFeatureViewModel {
             return false
         } catch {
             if isCurrentEditor(context, revision: saveEditorRevision) {
-                feedbackCenter.show(AccessL10nKey.feedbackUnableSaveChanges)
+                reportProfileFailure(
+                    .saveFailed(editorRevision: saveEditorRevision),
+                    fallbackKey: AccessL10nKey.feedbackUnableSaveChanges,
+                    from: ownership
+                )
             }
             return false
         }
@@ -164,7 +215,7 @@ extension SharedProfileFeatureViewModel {
         return true
     }
 
-    func deleteProfile() async -> Bool {
+    func deleteProfile(from ownership: SharedProfileRouteOwnership? = nil) async -> Bool {
         guard let context = authorizedSessionContext else { return false }
         guard activeMutationOperationId == nil,
               activeUploadOperationId == nil,
@@ -189,13 +240,21 @@ extension SharedProfileFeatureViewModel {
             return false
         } catch {
             if isCurrentSession(context) {
-                feedbackCenter.show(AccessL10nKey.feedbackSharedProfileDeleteFailed)
+                reportProfileFailure(
+                    .deletionFailed,
+                    fallbackKey: AccessL10nKey.feedbackSharedProfileDeleteFailed,
+                    from: ownership
+                )
             }
             return false
         }
         guard deleted, isCurrentSession(context) else {
             if isCurrentSession(context) {
-                feedbackCenter.show(AccessL10nKey.feedbackSharedProfileDeleteFailed)
+                reportProfileFailure(
+                    .deletionFailed,
+                    fallbackKey: AccessL10nKey.feedbackSharedProfileDeleteFailed,
+                    from: ownership
+                )
             }
             return false
         }
@@ -206,21 +265,21 @@ extension SharedProfileFeatureViewModel {
             draft = SharedProfileDraft()
             editorRevision += 1
         }
-        feedbackCenter.show(AccessL10nKey.feedbackSharedProfileDeleted)
+        if ownership == nil {
+            feedbackCenter.show(AccessL10nKey.feedbackSharedProfileDeleted)
+        }
         return true
     }
 
-    func uploadImage(_ imageData: Data) async {
-        guard let context = authorizedSessionContext else { return }
-        guard activeUploadOperationId == nil,
-              activeMutationOperationId == nil,
-              !isUploadingImage,
-              !isSaving,
-              !isDeleting else {
+    func uploadImage(_ imageData: Data, from ownership: SharedProfileRouteOwnership? = nil) async {
+        guard let context = authorizedSessionContext, !Task.isCancelled, visibleProfileFeedbackDialog == nil else {
             return
         }
-        guard !Task.isCancelled else { return }
+        guard ownership == nil || ownership == profileEditorOwnership else { return }
+        guard activeUploadOperationId == nil, activeMutationOperationId == nil,
+              !isUploadingImage, !isSaving, !isDeleting else { return }
 
+        let uploadOwnership = ownership ?? profileEditorOwnership
         let uploadEditorRevision = editorRevision
         let uploadOperationId = beginUploadOperation()
         defer { finishUploadOperation(uploadOperationId) }
@@ -246,9 +305,12 @@ extension SharedProfileFeatureViewModel {
         } catch is CancellationError {
             return
         } catch {
-            if isCurrentEditor(context, revision: uploadEditorRevision) {
-                feedbackCenter.show(AccessL10nKey.feedbackUnableSaveChanges)
-            }
+            guard isCurrentUpload(uploadOperationId, context: context, revision: uploadEditorRevision) else { return }
+            reportProfileFailure(
+                .uploadFailed(editorRevision: uploadEditorRevision),
+                fallbackKey: AccessL10nKey.profileSharedPhotoUploadFailedMessage,
+                from: uploadOwnership
+            )
         }
     }
 
@@ -289,9 +351,11 @@ private extension SharedProfileFeatureViewModel {
     }
 
     private func resetProfileState() {
+        leaveProfileRoute()
         profiles = []
         draft = SharedProfileDraft()
         isLoading = false
+        hasSuccessfulProfileRead = false
         isSaving = false
         isUploadingImage = false
         isDeleting = false
@@ -324,6 +388,9 @@ private extension SharedProfileFeatureViewModel {
     }
 
     private func beginRefreshOperation() -> UInt64 {
+        if profileFeedbackDialog?.outcome == .loadFailed {
+            profileFeedbackDialog = nil
+        }
         nextRefreshOperationId += 1
         activeRefreshOperationId = nextRefreshOperationId
         isLoading = true
