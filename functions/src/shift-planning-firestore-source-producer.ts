@@ -59,6 +59,7 @@ export const SHIFT_PLANNING_SOURCE_POLICY_DOCUMENT_ID =
 export const SHIFT_PLANNING_SOURCE_MAX_USERS = 250 as const;
 export const SHIFT_PLANNING_SOURCE_MAX_DEVICES_PER_USER =
   SHIFT_PLANNING_MAX_DEVICES_PER_USER;
+const DEVELOP_PREVIEW_MAX_DEVICES_PER_USER = 64;
 export const SHIFT_PLANNING_SOURCE_MAX_CALENDAR_OVERRIDES = 400 as const;
 
 type UnknownRecord = Record<string, unknown>;
@@ -594,7 +595,8 @@ const buildSourceInTransaction = async (input: {
   transaction: Transaction;
   environment: ShiftPlanningEnvironment;
   creditPlanning?: ShiftCreditPlanningContext;
-}): Promise<ShiftPlanningLiveSourceDocument> => {
+}, devicePolicy: "standard" | "developPreview" = "standard"
+): Promise<ShiftPlanningLiveSourceDocument> => {
   const {firestore, transaction, environment} = input;
   const root = planningRoot(environment);
   const [
@@ -640,6 +642,11 @@ const buildSourceInTransaction = async (input: {
     "planning users",
   );
   const roster = users.map(parseRosterMember);
+  // The gated Develop preview binds the complete destination history. Release
+  // and dispatch still enforce the standard device limit.
+  const deviceLimit = environment === "develop" &&
+    devicePolicy === "developPreview" ? DEVELOP_PREVIEW_MAX_DEVICES_PER_USER :
+    SHIFT_PLANNING_SOURCE_MAX_DEVICES_PER_USER;
   for (let index = 0; index < roster.length; index += 1) {
     const member = roster[index];
     if (!isEligibleForShiftRotation(member)) continue;
@@ -647,7 +654,7 @@ const buildSourceInTransaction = async (input: {
       transaction,
       firestore.collection(`${root}/users/${member.userId}/devices`)
         .orderBy(FieldPath.documentId()),
-      SHIFT_PLANNING_SOURCE_MAX_DEVICES_PER_USER,
+      deviceLimit,
       `devices for ${member.userId}`,
     );
     roster[index] = withDestinationRevision(member, devices);
@@ -762,12 +769,14 @@ const isSharedCreditSource = (source: ShiftPlanningLiveSourceDocument) => {
 const resolvePlanningSource = (
   input: PlanningSourceScope,
   mode: "read" | "preview" | "refresh",
+  allowDevelopPreviewDeviceHistory = false,
 ): Promise<ShiftPlanningLiveSourceProductionResult> => {
   const environment = requireEnvironment(input.environment);
   return input.firestore.runTransaction(async (transaction) => {
     const source = await buildSourceInTransaction({
       ...input, transaction, environment,
-    });
+    }, mode === "preview" && allowDevelopPreviewDeviceHistory ?
+      "developPreview" : "standard");
     const reference = input.firestore.doc(
       `${planningRoot(environment)}/shiftPlanningState/` +
         SHIFT_PLANNING_LIVE_SOURCE_DOCUMENT_ID,
@@ -802,10 +811,12 @@ const resolvePlanningSource = (
  * @return {Promise<ShiftPlanningLiveSourceDocument>} Current governed source.
  */
 export const loadCurrentShiftPlanningLiveSource = async (
-  input: PlanningSourceScope & {refreshForPreview?: boolean},
+  input: PlanningSourceScope & {refreshForPreview?: boolean;
+    allowDevelopPreviewDeviceHistory?: boolean},
 ): Promise<ShiftPlanningLiveSourceDocument> =>
   (await resolvePlanningSource(input,
-    input.refreshForPreview ? "preview" : "read")).source;
+    input.refreshForPreview ? "preview" : "read",
+    input.allowDevelopPreviewDeviceHistory)).source;
 
 /**
  * Creates a forward resolver that must rebuild every governed source inside

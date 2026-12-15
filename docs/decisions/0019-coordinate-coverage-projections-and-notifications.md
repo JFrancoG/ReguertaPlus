@@ -84,3 +84,7 @@ The authenticated administration API lists completion delivery incidents and che
 - [HU-084 plan](../../spec/shifts/hu-084-stable-shift-coverage-and-credits/plan.md)
 - [Firestore commit-time isolation](https://firebase.google.com/docs/firestore/transaction-data-contention#serializable_isolation_by_commit_time)
 - [Firestore WriteResult](https://firebase.google.com/docs/firestore/reference/rest/v1/WriteResult)
+
+## Applied acceptance in Develop
+
+[ADR-0031](0031-reconcile-an-applied-develop-coverage-acceptance.md) defines the workbook-scoped recovery prepared for an already applied acceptance in Develop.

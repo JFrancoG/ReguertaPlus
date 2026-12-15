@@ -52,6 +52,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- 2026-12-15 | 🐛 fix(shifts): integrate Develop safeguards
+
 - 2026-12-15 | 🐛 fix(orders): clarify disabled catalog add
 
 - 2026-12-15 | 🐛 fix(orders): compact Android catalog cards

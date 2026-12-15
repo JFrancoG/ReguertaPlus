@@ -6,6 +6,10 @@ import {ShiftPlanningPublicShiftDocument} from
 import {ShiftSheetsProjectionRow} from "./shift-sheets.js";
 import {ShiftCoverageCase} from "./shift-coverage.js";
 
+export const shiftCoverageNotificationEventId = (
+  operationId: string, memberId: string,
+) => "coverage-" + digest([operationId, memberId]).split(":").at(-1);
+
 export const coverageSheetRow = (
   id: string, value: ShiftPlanningPublicShiftDocument,
 ): ShiftSheetsProjectionRow => ({
@@ -66,8 +70,7 @@ export const buildShiftCoverageEffects = (input: {
     recipients.add(previous.offer.userId);
   }
   const notifications = [...recipients].sort().map((userId) => {
-    const eventId = "coverage-" +
-      digest([operationId, userId]).split(":").at(-1);
+    const eventId = shiftCoverageNotificationEventId(operationId, userId);
     return {userId, caseId: next.id, caseRevision: next.revision,
       push: genericShiftPlanningPush(eventId)};
   });

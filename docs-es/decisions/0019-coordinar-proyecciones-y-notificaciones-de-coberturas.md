@@ -90,3 +90,7 @@ La API autenticada muestra las incidencias de entrega y vuelve a verificar la cu
 - [Plan HU-084](../../spec/shifts/hu-084-stable-shift-coverage-and-credits/plan.md)
 - [Aislamiento Firestore por commit](https://firebase.google.com/docs/firestore/transaction-data-contention#serializable_isolation_by_commit_time)
 - [Firestore WriteResult](https://firebase.google.com/docs/firestore/reference/rest/v1/WriteResult)
+
+## Aceptación aplicada en Develop
+
+El [ADR-0031](0031-conciliar-una-aceptacion-ya-aplicada-en-develop.md) define la recuperación limitada al libro para una aceptación ya aplicada en Develop.

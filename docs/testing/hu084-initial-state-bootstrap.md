@@ -4,6 +4,22 @@ The maintainer confirms zero initial outstanding credits and no known prior
 active reserves on 2026-10-27. The preparation uses each environment's existing
 Firestore data. It does not copy develop members into production.
 
+## Develop initialization on 24 November 2026
+
+**Verified.** At 10:55:23 UTC package `92967a75` committed all 52 creates in a single Develop Firestore transaction. Independent inspection verified the v2 receipt, marker and all 176 documents, including the unchanged 124 originals. The workbook remained at revision 313, with zero Sheets writes and zero notifications. By 10:57:15 UTC the Firebase session had closed, Google had confirmed revocation (200), and Drive and Sheets had rejected the revoked credential (401). The two normal-app journeys remain pending. [Verified initialization](../../spec/shifts/hu-084-stable-shift-coverage-and-credits/review.md#verified-develop-initialization-on-24-november-2026).
+
+The owner verified Drive file version 313 and the complete final workbook image. A single authorized Firestore commit corrected the Develop policy document under closed maintenance. It set the market and delivery workbook versions from 307 to 313 and the transaction write limit to 500. The committed document was read back.
+
+Two subsequent read-only transactions inspected 124 current documents. The 48 members, 72 shifts, two rotations and two planning-state records produced a plan with zero data blockers. The proposed transaction creates 48 membership observations, two zero-balance ledger records, one operation receipt and one current marker. [Decision and scope](../decisions/0030-limit-develop-historical-risk-to-coverage-initialization.md).
+
+The IAM API was enabled in the shared project. The operator verified access at 08:01:19 UTC on 24 November and obtained the owner’s temporary workbook read. The local prompt timed out before the email and password entry for Firebase sign-in was complete. The attempt ended before the maintenance controls with zero submissions and zero creates. Google accepted revocation with HTTP 200. Drive and Sheets each rejected the same credential with HTTP 401. An independent read at 08:12:44 UTC verified the 124 original documents and their versions.
+
+The continuation verified Firebase sign-in, IAM, the workbook and Firestore sources. It recorded two maintenance agreements and a third activity observation. The operator sealed evidence with 9.554 seconds of validity left. The next read-back ended after expiry and the operator stopped before submission. The Firebase session closed and revocation of the workbook reader was verified. At 08:37:56.130 UTC independent inspection found the original 124 documents intact. The private operator now obtains a fresh technical read after the third confirmation and before sealing. A local replay of the recorded delay completed one 52-create transaction. [Timing and correction criteria](../../spec/shifts/hu-084-stable-shift-coverage-and-credits/review.md#develop-initialization-continuation-on-24-november-2026) · [Maintenance controls](hu084-selective-develop-pause.md#coverage-initialization-after-workbook-revision-313).
+
+The corrected initializer stopped after the two maintenance agreements, before its first technical sample. It submitted zero writes. The temporary grant was withdrawn and the 09:15:54 UTC inspection verified the 124 original documents. A separate Cloud and census diagnostic completed successfully. The exact cause of the earlier stop remains unknown. [Attempt and inspection](../../spec/shifts/hu-084-stable-shift-coverage-and-credits/review.md#early-stop-during-the-first-control-sample-on-24-november-2026).
+
+Package `11e83b6c` binds the diagnostic change and the three previous inspections. Its authorized run stopped while reading Cloud Functions. Independent inspection verified the 124 original documents and zero creates. [Fourth attempt](../../spec/shifts/hu-084-stable-shift-coverage-and-credits/review.md#cloud-functions-read-interruption-during-develop-initialization). [Package verification](../../spec/shifts/hu-084-stable-shift-coverage-and-credits/review.md#sealed-develop-initializer-with-failure-diagnostics).
+
 ## What is initialized
 
 `users` supplies canonical member IDs, activity, roles and common-purchase

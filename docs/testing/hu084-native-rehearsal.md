@@ -118,7 +118,10 @@ The rehearsal reservation is not a production distributed lock across all writer
 
 ## Open an authenticated notification
 
-Both native routes list generic notices from the signed-in member's local inbox.
+Both native routes list notices from the signed-in member's local inbox. The
+authenticated overview adds `offerExpiresAtMillis` to the notice for the member's
+current pending offer. Both routes show **View offer** while the deadline is in
+the future and use **View updated coverage** for other notices or older payloads.
 Opening a notice sends only its opaque event ID. The backend checks the recipient,
 completed effect and bound command receipt, then returns the current minimal case
 projection. An affected delivery helper or market companion can inspect that case

@@ -8,6 +8,8 @@ import {
 } from "./shift-planning-digest.js";
 import {
   parseShiftPlanningIntakeBarrierEvidenceEnvelope,
+  parseDevelopCoverageBootstrapHistoricalBarrierEvidence,
+  verifyDevelopCoverageBootstrapHistoricalBarrierEvidence,
   parseShiftPlanningOwnerAgreementIntakeBarrierEvidenceEnvelope,
   parseShiftPlanningAdministratorAgreementIntakeBarrierEvidence,
   parseShiftPlanningMaintenanceBarrierEvidenceEnvelope,
@@ -425,22 +427,26 @@ const sameCanonicalValue = (left: unknown, right: unknown): boolean =>
  * return while every manifested fence remains held.
  * @param {object} input Exact scope, hold revision, and verified evidence.
  * @param {number} version Explicit policy version.
+ * @param {boolean} bootstrapHistorical Selects the single ADR-0030 initializer.
  * @return {ShiftPlanningTrustedIntakeBarrierCheckpoint} Detached checkpoint.
  */
 const createCheckpoint = (input: {
   scope: ShiftPlanningClosedBarrierScope;
   holdRevision: string;
   evidence: unknown;
-}, version: PolicyVersion = 1): ShiftPlanningTrustedIntakeBarrierCheckpoint => {
+}, version: PolicyVersion = 1, bootstrapHistorical = false):
+ShiftPlanningTrustedIntakeBarrierCheckpoint => {
   const scope = parseScope(input.scope, version);
-  const evidence = version === 3 ?
-    parseShiftPlanningAdministratorAgreementIntakeBarrierEvidence(
-      input.evidence) :
-    version === 2 ?
-      parseShiftPlanningOwnerAgreementIntakeBarrierEvidenceEnvelope(
-        input.evidence,
-      ) :
-      parseShiftPlanningIntakeBarrierEvidenceEnvelope(input.evidence);
+  const evidence = bootstrapHistorical ?
+    parseDevelopCoverageBootstrapHistoricalBarrierEvidence(input.evidence) :
+    version === 3 ?
+      parseShiftPlanningAdministratorAgreementIntakeBarrierEvidence(
+        input.evidence) :
+      version === 2 ?
+        parseShiftPlanningOwnerAgreementIntakeBarrierEvidenceEnvelope(
+          input.evidence,
+        ) :
+        parseShiftPlanningIntakeBarrierEvidenceEnvelope(input.evidence);
   const payload = {
     schemaVersion: version,
     scope,
@@ -459,11 +465,13 @@ const createCheckpoint = (input: {
  * Revalidates one untrusted durable checkpoint from the control plane.
  * @param {unknown} value Untrusted control-plane checkpoint.
  * @param {number} version Explicit policy version.
+ * @param {boolean} bootstrapHistorical Selects the single ADR-0030 initializer.
  * @return {ShiftPlanningTrustedIntakeBarrierCheckpoint} Exact checkpoint.
  */
 const parseCheckpoint = (
   value: unknown,
   version: PolicyVersion = 1,
+  bootstrapHistorical = false,
 ): ShiftPlanningTrustedIntakeBarrierCheckpoint => {
   const checkpoint = requireRecord(
     detachedCanonicalValue(value, "trusted barrier checkpoint"),
@@ -482,7 +490,7 @@ const parseCheckpoint = (
       "hold revision",
     ),
     evidence: checkpoint.evidence,
-  }, version);
+  }, version, bootstrapHistorical);
   if (
     requireDigest(checkpoint.scopeDigest, "scope digest") !==
       expected.scopeDigest ||
@@ -500,8 +508,9 @@ const requireCheckpointForScope = (
   value: unknown,
   scope: ShiftPlanningClosedBarrierScope,
   version: PolicyVersion = 1,
+  bootstrapHistorical = false,
 ): ShiftPlanningTrustedIntakeBarrierCheckpoint => {
-  const checkpoint = parseCheckpoint(value, version);
+  const checkpoint = parseCheckpoint(value, version, bootstrapHistorical);
   const expectedScopeDigest = createShiftPlanningDigest(scope);
   if (
     checkpoint.scopeDigest !== expectedScopeDigest ||
@@ -684,11 +693,12 @@ const retainFailureClosure = async (
   version: PolicyVersion = 1,
   ownerIncident?: ShiftPlanningOwnerMaintenanceIncident,
   administratorIncident?: ShiftPlanningAdministratorMaintenanceIncident,
+  bootstrapHistorical = false,
 ): Promise<void> => {
   try {
     const checkpoint = requireCheckpointForScope(
       await dependencies.controlPlane.readBackClosed(scope),
-      scope, version,
+      scope, version, bootstrapHistorical,
     );
     if (
       previousCheckpoint !== null &&
@@ -725,6 +735,7 @@ const retainFailureClosure = async (
  * invokes reopen behavior.
  * @param {object} dependencies Trusted control plane and failure journal.
  * @param {number} version Explicit policy version.
+ * @param {boolean} bootstrapHistorical Selects the single ADR-0030 initializer.
  * @return {ShiftPlanningIntakeBarrierAdapter} No-reopen barrier adapter.
  */
 const createBarrierAdapter = (
@@ -735,6 +746,7 @@ const createBarrierAdapter = (
     onFirestoreError?: BarrierFailureObserver;
   },
   version: PolicyVersion = 1,
+  bootstrapHistorical = false,
 ): ShiftPlanningIntakeBarrierAdapter => ({
   async assertReadOnlyReplayAllowed(scopeValue): Promise<void> {
     const scope = parseScope(scopeValue, version);
@@ -805,10 +817,10 @@ const createBarrierAdapter = (
         throw error;
       }
       const now = dependencies.readClockMillis();
-      const payload =
-        parseShiftPlanningMaintenanceBarrierEvidenceEnvelope(
-          value.evidence,
-        ).payload;
+      const parse = bootstrapHistorical ?
+        parseDevelopCoverageBootstrapHistoricalBarrierEvidence :
+        parseShiftPlanningMaintenanceBarrierEvidenceEnvelope;
+      const {payload} = parse(value.evidence);
       if (payload.schemaVersion === 1) {
         return failAdapter("Owner evidence missing.");
       }
@@ -864,9 +876,10 @@ const createBarrierAdapter = (
         administratorReason = "readback_unavailable";
         observationDigest = null; throw error;
       }
-      const payload =
-        parseShiftPlanningAdministratorAgreementIntakeBarrierEvidence(
-          value.evidence).payload;
+      const parse = bootstrapHistorical ?
+        parseDevelopCoverageBootstrapHistoricalBarrierEvidence :
+        parseShiftPlanningAdministratorAgreementIntakeBarrierEvidence;
+      const {payload} = parse(value.evidence);
       if (payload.schemaVersion !== 3) {
         return failAdapter("Administrator facts missing.");
       }
@@ -882,8 +895,10 @@ const createBarrierAdapter = (
       const command = {...scope};
       Reflect.deleteProperty(command, "writerInventoryRevision");
       Reflect.deleteProperty(command, "writerInventoryDigest");
-      verifyShiftPlanningAdministratorAgreementIntakeBarrierEvidence(
-        value.evidence, command, now);
+      const verify = bootstrapHistorical ?
+        verifyDevelopCoverageBootstrapHistoricalBarrierEvidence :
+        verifyShiftPlanningAdministratorAgreementIntakeBarrierEvidence;
+      verify(value.evidence, command, now);
       const identity = assertShiftPlanningAdministratorMaintenanceObservation({
         agreement: payload.administratorAgreement, observation,
         environment: scope.environment,
@@ -917,7 +932,7 @@ const createBarrierAdapter = (
           !dependencies.controlPlane.readBackCooperativeObservation) {
         return {checkpoint: requireCheckpointForScope(
           await dependencies.controlPlane.readBackClosed(scope),
-          scope, version),
+          scope, version, bootstrapHistorical),
         owner: undefined, administrator: undefined};
       }
       if (!dependencies.readClockMillis) {
@@ -942,7 +957,7 @@ const createBarrierAdapter = (
         lastJointObservationAt.set(field, observedAt);
       }
       return {checkpoint: requireCheckpointForScope(
-        bundle.checkpoint, scope, version),
+        bundle.checkpoint, scope, version, bootstrapHistorical),
       owner: {observation: bundle.ownerObservation},
       administrator: {observation: bundle.administratorObservation}};
     };
@@ -950,7 +965,7 @@ const createBarrierAdapter = (
     try {
       checkpoint = requireCheckpointForScope(
         await dependencies.controlPlane.closeAndCollect(scope),
-        scope, version,
+        scope, version, bootstrapHistorical,
       );
       phase = "initialReadBack";
       const initialPhase = await readFreshPhase({phase: "initial"});
@@ -998,7 +1013,7 @@ const createBarrierAdapter = (
           incidentKind === "administrator" ? {
             agreementDigest: scope.expectedAdministratorAgreementDigest,
             reason: administratorReason, observationDigest,
-          } : undefined,
+          } : undefined, bootstrapHistorical,
       );
       throw error;
     }
@@ -1099,3 +1114,30 @@ export const createTrustedShiftPlanningAdministratorBarrierAdapter = (
     onFirestoreError?: BarrierFailureObserver;
   },
 ): ShiftPlanningIntakeBarrierAdapter => createBarrierAdapter(dependencies, 3);
+
+/**
+ * Builds the held checkpoint for the ADR-0030 initializer.
+ * @param {object} input Exact scope, hold and evidence.
+ * @return {object} Immutable, operation-bound checkpoint.
+ */
+export const createDevelopCoverageBootstrapHistoricalBarrierCheckpoint = (
+  input: Parameters<
+    typeof createShiftPlanningAdministratorBarrierCheckpoint>[0],
+): ShiftPlanningTrustedIntakeBarrierCheckpoint =>
+  createCheckpoint(input, 3, true);
+
+/**
+ * Requires fresh joint reads around this create-only operation.
+ * @param {object} dependencies Current control plane, incident store and clock.
+ * @return {object} Held barrier dedicated to this initializer.
+ */
+export const createTrustedDevelopCoverageBootstrapHistoricalBarrierAdapter = (
+  dependencies: Parameters<
+    typeof createTrustedShiftPlanningAdministratorBarrierAdapter>[0],
+): ShiftPlanningIntakeBarrierAdapter => {
+  if (typeof dependencies.controlPlane.readBackCooperativeObservation !==
+      "function") {
+    return failAdapter("Coverage initialization requires joint observations.");
+  }
+  return createBarrierAdapter(dependencies, 3, true);
+};

@@ -47,6 +47,20 @@ export type ShiftCoverageBootstrapPlan = {
   creates: {path: string; value: ShiftPlanningEncodedFirestoreValue}[];
   planDigest: string;
 };
+/**
+ * Bind both cooperative agreements to the same source, decision and creates.
+ * @param {object} plan Independently reviewed bootstrap plan or receipt.
+ * @return {string} Authoritative digest for this initialization.
+ */
+export const developCoverageBootstrapAuthorityDigest = (plan: Pick<
+  ShiftCoverageBootstrapPlan, "environment" | "operationId" | "sourceDigest" |
+  "decisionDigest" | "planDigest">): string => digest({
+  kind: "develop-coverage-bootstrap-initialization-v1",
+  environment: plan.environment, operationId: plan.operationId,
+  sourceDigest: plan.sourceDigest, decisionDigest: plan.decisionDigest,
+  planDigest: plan.planDigest,
+});
+
 type Data = Record<string, unknown>;
 const types = ["delivery", "market"] as const;
 const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;

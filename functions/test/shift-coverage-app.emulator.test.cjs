@@ -306,17 +306,25 @@ run("admin absence choices retain inactive assigned owners before any case exist
   assert.deepEqual(await capture(), before);
 });
 
-run("notification reference resolves only for its recipient and returns current case state", async () => {
+const deliverCoverageNotice = async (operationId) => {
   const {createProvisionalCoverageEffectsWorker} = require("../lib/shift-coverage-effects-worker.js");
   const {createShiftSheetsConfig} = require("../lib/shift-sheets-config.js");
-  await open(); const offered = await offer();
   const worker = createProvisionalCoverageEffectsWorker({
     config: createShiftSheetsConfig({environment: "develop", workbooks: {develop: "coverage-rehearsal-book"}}),
     sheets: {}, tabs: [], readWorkbookVersion: async () => "1", nowMillis: () => now});
-  try { await worker.drain(offered.value.data.operationId); } finally { await worker.close(); }
+  try { await worker.drain(operationId); } finally { await worker.close(); }
+};
+
+run("notification reference resolves only for its recipient and returns current case state", async () => {
+  await open(); const offered = await offer();
+  await deliverCoverageNotice(offered.value.data.operationId);
   const response = await call("d", overview);
   assert.equal(response.value.data.notifications.length, 1);
   const {eventId} = response.value.data.notifications[0];
+  assert.deepEqual(response.value.data.notifications[0],
+    {eventId, sentAtMillis: now, offerExpiresAtMillis: now + 10_000});
+  assert.deepEqual((await call("e", overview)).value.data.notifications, []);
+  assert.deepEqual((await call("admin", overview)).value.data.notifications, []);
   const query = {...overview, action: "notification", eventId};
   assert.equal((await call("e", query)).value.code, "coverage_notification_unavailable");
   assert.equal((await call("admin", query)).value.code, "coverage_notification_unavailable", "admin is not the recipient");
@@ -331,8 +339,38 @@ run("notification reference resolves only for its recipient and returns current 
   const current = await call("d", query);
   assert.equal(current.value.data.cases[0].status, "accepted", "old offer opens current state");
   assert.equal(current.value.data.cases[0].revision, 3);
+  assert.deepEqual((await call("d", overview)).value.data.notifications[0],
+    {eventId, sentAtMillis: now}, "accepted offer no longer has the pending hint");
   await ref("users", "d").update({isActive: false});
   assert.equal((await call("d", query)).status, 403);
+});
+
+run("only the delivered current offer has the pending hint when notices survive expiry and reoffer", async () => {
+  await open();
+  const first = await offer();
+  await deliverCoverageNotice(first.value.data.operationId);
+  const {eventId: firstEvent, offerExpiresAtMillis: deadline} = (await call("d", overview)).value.data.notifications[0];
+  assert.equal(deadline, now + 10_000);
+  now = deadline;
+  const expired = (await call("d", overview)).value.data;
+  assert.equal(expired.cases[0].status, "offered", "the expiry worker has not run yet");
+  assert.equal(expired.notifications[0].offerExpiresAtMillis, undefined);
+  await execute("admin", "expire");
+  const second = await offer();
+  const newOperation = second.value.data.operationId;
+  await deliverCoverageNotice(newOperation);
+  const inbox = ref("users", "d").collection("notificationInbox");
+  await inbox.doc("wrong-event").set({
+    coverageOperationId: newOperation, notificationEventId: "wrong-event", sentAt: new Date(now),
+  });
+
+  const notices = (await call("d", overview)).value.data.notifications;
+  assert.equal(notices.length, 3);
+  assert.equal(notices.find((notice) => notice.eventId === firstEvent).offerExpiresAtMillis, undefined);
+  assert.equal(notices.find((notice) => notice.eventId === "wrong-event").offerExpiresAtMillis, undefined);
+  const {value: effect} = await read("shiftCoverageEffects", newOperation);
+  assert.equal(notices.find((notice) => notice.eventId === effect.notifications[0].push.data.eventId)
+    .offerExpiresAtMillis, now + 10_000);
 });
 
 run("missing, pending and forged notification references cannot reveal a case", async () => {

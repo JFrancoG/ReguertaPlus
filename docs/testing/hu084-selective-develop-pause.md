@@ -223,3 +223,26 @@ The subsequent [prior-operation reconciliation](hu084-develop-legacy-reconciliat
 classifies the observed set with exact probe receipts and bounded provider evidence.
 Historical uncertainty remains separate from current executable work; the completed
 investigation does not admit maintenance or migration.
+
+## Coverage initialization after workbook revision 313
+
+The Develop bootstrap has a dedicated admission path for the one 52-create
+operation reviewed in ADR-0030. Its trusted backend must verify the Firebase ID
+token with revocation checking. It rechecks the reciprocal account link and
+active administrator role in each transaction. The IAM administrator's acceptance
+binds the Firebase operator UID, the plan, the canonical source versions, the
+decision and the technical controls.
+
+The receipt and current marker use schema 2 for this operation. A post-commit
+read compares all 52 documents with their common creation time and recomputes
+the original source and plan using the other documents and their update times.
+The closed maintenance state and held writer controls remain required. The
+registration of the coverage services and their operational activation have
+separate scopes.
+
+The shared run requires fresh provider observations from a collector for this
+bootstrap, including the initial and final held technical controls, both human
+observations and the new risk acceptance. The collector for the initial shifts
+migration binds that migration's own plans and operations. Local emulator
+evidence does not supply assertions about the current shared services.
+[ADR-0030](../decisions/0030-limit-develop-historical-risk-to-coverage-initialization.md)

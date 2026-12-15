@@ -123,6 +123,7 @@ test("phase 1 preserves profile writes and keeps eligibility history with the ad
     await assertSucceeds(member.collection("devices").doc("local").set({lastSeen: date}));
     await assertFails(member.update({isActive: false}));
     await assertFails(member.update({roles: ["member", "producer"]}));
+    await assertFails(member.update({authUid: "different-account"}));
     await assertFails(member.update({isCommonPurchaseManager: true}));
     await assertFails(member.set({displayName: "Dropped eligibility"}));
     await assertFails(source.get());

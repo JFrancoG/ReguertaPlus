@@ -2,7 +2,8 @@ import type {AppEnvironment} from "./backend-security.js";
 import {Firestore, Transaction, Timestamp} from "@google-cloud/firestore";
 import {rejectCoverage} from "./shift-coverage.js";
 import {createShiftPlanningDigest as digest} from "./shift-planning-digest.js";
-import {ShiftCoverageEffects} from "./shift-coverage-effects.js";
+import {ShiftCoverageEffects, shiftCoverageNotificationEventId} from
+  "./shift-coverage-effects.js";
 
 const unavailable = () => rejectCoverage("coverage_notification_unavailable");
 
@@ -58,7 +59,8 @@ export const readCoverageNotificationReference = async (
 
 export const readCoverageNotificationInbox = async (
   db: Firestore, tx: Transaction, memberId: string,
-  environment: AppEnvironment = "develop",
+  environment: AppEnvironment,
+  offerExpirations: ReadonlyMap<string, number>,
 ) => {
   const root = `${environment}/plus-collections`;
   const records = await tx.get(db.collection(
@@ -66,9 +68,17 @@ export const readCoverageNotificationInbox = async (
     .where("coverageOperationId", "!=", null).limit(251));
   if (records.size > 250) return rejectCoverage("coverage_read_limit");
   return records.docs.map((doc) => {
-    const sentAt = doc.data().sentAt;
+    const {sentAt, coverageOperationId, notificationEventId} = doc.data();
     if (!(sentAt instanceof Timestamp)) return unavailable();
-    return {eventId: doc.id, sentAtMillis: sentAt.toMillis()};
+    const eventId = doc.id;
+    const notice = {eventId, sentAtMillis: sentAt.toMillis()};
+    if (typeof coverageOperationId !== "string" ||
+        notificationEventId !== eventId) return notice;
+    const offerExpiresAtMillis = offerExpirations.get(coverageOperationId);
+    return offerExpiresAtMillis !== undefined &&
+      eventId === shiftCoverageNotificationEventId(
+        coverageOperationId, memberId) ?
+      {...notice, offerExpiresAtMillis} : notice;
   }).sort((a, b) => b.sentAtMillis - a.sentAtMillis ||
     a.eventId.localeCompare(b.eventId));
 };

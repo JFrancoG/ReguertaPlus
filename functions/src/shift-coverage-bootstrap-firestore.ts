@@ -7,28 +7,44 @@ import {coverageId, SHIFT_COVERAGE_POLICY_REVISION} from "./shift-coverage.js";
 import {SHIFT_COVERAGE_BOOTSTRAP_COLLECTIONS,
   ShiftCoverageBootstrapDecision, ShiftCoverageBootstrapPlan,
   ShiftCoverageBootstrapSnapshot, parseShiftCoverageBootstrapDecision,
-  planShiftCoverageBootstrap} from "./shift-coverage-bootstrap.js";
+  developCoverageBootstrapAuthorityDigest, planShiftCoverageBootstrap} from
+  "./shift-coverage-bootstrap.js";
 import {createShiftPlanningDigest as digest} from "./shift-planning-digest.js";
 import {prepareShiftPlanningFirestoreTransaction} from
   "./shift-planning-firestore-transaction-manifest.js";
 import {ShiftPlanningClosedBarrierScope,
+  verifyDevelopCoverageBootstrapHistoricalBarrierEvidence as verifyHistorical,
   verifyShiftPlanningIntakeBarrierEvidence} from
   "./shift-planning-intake-barrier.js";
 import {decodeShiftPlanningFirestoreDocument,
   encodeShiftPlanningFirestoreValue} from
   "./shift-planning-publication-contract.js";
+import {DEVELOP_COVERAGE_BOOTSTRAP_RISK_TARGET} from
+  "./shift-coverage-bootstrap-historical-risk.js";
 import {parseShiftPlanningMaintenanceState} from "./shift-planning-wire.js";
 import {parseShiftPlanningWorkbookPartition} from
   "./shift-planning-firestore-sync-command-repository.js";
 import {parseShiftSheetsWorkbookSubmission} from
   "./shift-planning-sheets-submission.js";
-import {createTrustedShiftPlanningIntakeBarrierAdapter,
+import {createTrustedDevelopCoverageBootstrapHistoricalBarrierAdapter,
+  createTrustedShiftPlanningIntakeBarrierAdapter,
   ShiftPlanningIntakeBarrierFailureClosurePersistence,
   ShiftPlanningTrustedIntakeBarrierControlPlane} from
   "./shift-planning-trusted-intake-barrier-adapter.js";
 
-export type ShiftCoverageBootstrapReceipt = {
-  schemaVersion: 1;
+type HistoricalAuthorization = {
+  mode: "develop-coverage-initialization";
+  riskDigest: string;
+  operatorPrincipalId: string;
+  firebaseActorUidDigest: string;
+  evidenceDigest: string;
+  authorityDigest: string;
+};
+export type ShiftCoverageBootstrapReceipt = ({
+  schemaVersion: 1; barrierAuthorization?: never;
+} | {
+  schemaVersion: 2; barrierAuthorization: HistoricalAuthorization;
+}) & {
   environment: AppEnvironment;
   policyRevision: typeof SHIFT_COVERAGE_POLICY_REVISION;
   operationId: string;
@@ -60,7 +76,7 @@ const receiptCore = (value: ShiftCoverageBootstrapReceipt) =>
   Object.fromEntries(Object.entries(value).filter(([key]) =>
     key !== "receiptDigest"));
 const markerFor = (receipt: ShiftCoverageBootstrapReceipt) => ({
-  schemaVersion: 1, environment: receipt.environment,
+  schemaVersion: receipt.schemaVersion, environment: receipt.environment,
   policyRevision: receipt.policyRevision, operationId: receipt.operationId,
   receiptDigest: receipt.receiptDigest,
 });
@@ -69,10 +85,12 @@ const parseReceipt = (
   value: unknown, environment: AppEnvironment,
 ): ShiftCoverageBootstrapReceipt | null => {
   const receipt = value as ShiftCoverageBootstrapReceipt;
-  if (!exact(receipt, ["schemaVersion", "environment", "policyRevision",
-    "operationId", "state", "sourceDigest", "decisionDigest", "planDigest",
-    "createsDigest", "decision", "actor", "completedAtMillis",
-    "receiptDigest"]) || receipt.schemaVersion !== 1 ||
+  if (!receipt || !exact(receipt, ["schemaVersion", "environment",
+    "policyRevision", "operationId", "state", "sourceDigest", "decisionDigest",
+    "planDigest", "createsDigest", "decision", "actor", "completedAtMillis",
+    "receiptDigest", ...(receipt.schemaVersion === 2 ?
+      ["barrierAuthorization"] : [])]) ||
+      (receipt.schemaVersion !== 1 && receipt.schemaVersion !== 2) ||
       receipt.environment !== environment ||
       receipt.policyRevision !== SHIFT_COVERAGE_POLICY_REVISION ||
       receipt.state !== "completed" || receipt.operationId === "current" ||
@@ -87,6 +105,19 @@ const parseReceipt = (
     if (typeof receipt.actor.uid !== "string" || !receipt.actor.uid ||
         receipt.actor.uid.length > 128 || receipt.actor.uid.includes("/")) {
       return null;
+    }
+    if (receipt.schemaVersion === 2) {
+      const auth = receipt.barrierAuthorization;
+      if (environment !== "develop" ||
+          !matchesReviewedInitialization(receipt) ||
+          !exact(auth, ["mode", "riskDigest", "evidenceDigest",
+            "authorityDigest", "operatorPrincipalId", "firebaseActorUidDigest",
+          ]) || !/^user:[^\s@]+@[^\s@]+$/.test(auth.operatorPrincipalId) ||
+          auth.firebaseActorUidDigest !== digest(receipt.actor.uid) ||
+          auth.mode !== "develop-coverage-initialization" ||
+          !isDigest(auth.riskDigest) || !isDigest(auth.evidenceDigest) ||
+          auth.authorityDigest !== developCoverageBootstrapAuthorityDigest(
+            receipt)) return null;
     }
     const decision = parseShiftCoverageBootstrapDecision(receipt.decision);
     if (decision.environment !== environment ||
@@ -122,7 +153,8 @@ export const readVerifiedShiftCoverageBootstrap = async (
   const marker = await tx.get(db.doc(`${root}/current`));
   const value = marker.data();
   if (!exact(value, ["schemaVersion", "environment", "policyRevision",
-    "operationId", "receiptDigest"]) || value?.schemaVersion !== 1 ||
+    "operationId", "receiptDigest"]) ||
+      (value?.schemaVersion !== 1 && value?.schemaVersion !== 2) ||
       value.environment !== environment ||
       value.policyRevision !== SHIFT_COVERAGE_POLICY_REVISION ||
       value.operationId === "current" ||
@@ -138,6 +170,52 @@ export const readVerifiedShiftCoverageBootstrap = async (
   return receipt;
 };
 
+type CooperativePorts = Parameters<
+  typeof createTrustedDevelopCoverageBootstrapHistoricalBarrierAdapter
+>[0]["controlPlane"];
+type BootstrapBarrierConfiguration = {
+  barrierMode?: never;
+  controlPlane: ShiftPlanningTrustedIntakeBarrierControlPlane;
+  environment: AppEnvironment;
+} | {
+  barrierMode: "develop-coverage-initialization";
+  controlPlane: CooperativePorts;
+  /** Verify the in-memory Firebase ID token and check revocation each time. */
+  verifyFirebaseOperatorIdentity(): Promise<VerifiedIdentity>;
+  environment: "develop";
+};
+type BoundPlan = Pick<ShiftCoverageBootstrapPlan, "environment" |
+  "operationId" | "sourceDigest" | "decisionDigest" | "planDigest">;
+export {developCoverageBootstrapAuthorityDigest};
+
+const matchesReviewedInitialization = (plan: BoundPlan): boolean => {
+  const target = DEVELOP_COVERAGE_BOOTSTRAP_RISK_TARGET;
+  return plan.environment === "develop" &&
+    plan.operationId === target.operationId &&
+    plan.sourceDigest === target.sourceDigest &&
+    plan.decisionDigest === target.decisionDigest &&
+    plan.planDigest === target.planDigest;
+};
+
+const requireReviewedCreates = (plan: ShiftCoverageBootstrapPlan): void => {
+  const prefix = "develop/plus-collections/";
+  const paths = plan.creates.map((entry) => entry.path);
+  const membership = paths.filter((path) =>
+    /^develop\/plus-collections\/shiftMembershipState\/[^/]+$/.test(path));
+  if (!matchesReviewedInitialization(plan) || paths.length !== 50 ||
+      new Set(paths).size !== 50 || membership.length !== 48 ||
+      !paths.includes(prefix + "shiftCoverageLedgerState/delivery") ||
+      !paths.includes(prefix + "shiftCoverageLedgerState/market")) {
+    return fail("coverage_bootstrap_reviewed_creates_changed");
+  }
+};
+
+type BootstrapInput = BootstrapBarrierConfiguration & {
+  firestore: Firestore;
+  nowMillis(): number;
+  failurePersistence: ShiftPlanningIntakeBarrierFailureClosurePersistence;
+};
+
 /**
  * Capture a bounded, complete initial source and apply only a reviewed create
  * plan behind the existing held intake barrier. No policy is enabled, no
@@ -145,20 +223,39 @@ export const readVerifiedShiftCoverageBootstrap = async (
  * @param {object} input Scoped SDK, trusted clock and existing barrier ports.
  * @return {object} Read-only inspection/preview and governed atomic apply.
  */
-export const createFirestoreShiftCoverageBootstrap = (input: {
-  firestore: Firestore;
-  environment: AppEnvironment;
-  nowMillis(): number;
-  controlPlane: ShiftPlanningTrustedIntakeBarrierControlPlane;
-  failurePersistence: ShiftPlanningIntakeBarrierFailureClosurePersistence;
-}) => {
+export const createFirestoreShiftCoverageBootstrap = <T extends BootstrapInput>(
+  input: T,
+) => {
   if (!["develop", "production"].includes(input.environment)) {
     return fail("coverage_bootstrap_environment_invalid");
   }
   const {firestore: db, environment} = input;
   const root = `${environment}/plus-collections`;
   const reference = (path: string) => db.doc(`${root}/${path}`);
-  const barrier = createTrustedShiftPlanningIntakeBarrierAdapter(input);
+  const cooperative = input.barrierMode === "develop-coverage-initialization";
+  if (input.barrierMode !== undefined && !cooperative) {
+    return fail("coverage_bootstrap_barrier_mode_invalid");
+  }
+  if (cooperative) {
+    // A configured SDK client is required, just as in the existing operator.
+    // projectId is an SDK runtime getter omitted from its public .d.ts.
+    const projectId: unknown = Reflect.get(db, "projectId");
+    const loopback = projectId === "demo-reguerta-hu084-coverage" &&
+      process.env.GCLOUD_PROJECT === projectId &&
+      process.env.FIRESTORE_EMULATOR_HOST === "127.0.0.1:8798";
+    if (environment !== "develop" || db.databaseId !== "(default)" ||
+        typeof input.verifyFirebaseOperatorIdentity !== "function" ||
+        (projectId !== "reguerta-9f27f" && !loopback) ||
+        typeof input.controlPlane.readBackOwnerObservation !== "function" ||
+        typeof input.controlPlane.readBackAdministratorObservation !==
+          "function" ||
+        typeof input.controlPlane.readBackCooperativeObservation !==
+          "function") return fail("coverage_bootstrap_barrier_mode_invalid");
+  }
+  const barrier = cooperative ?
+    createTrustedDevelopCoverageBootstrapHistoricalBarrierAdapter({
+      ...input, readClockMillis: input.nowMillis,
+    }) : createTrustedShiftPlanningIntakeBarrierAdapter(input);
   const clock = () => {
     const now = input.nowMillis();
     if (!Number.isSafeInteger(now) || now < 0) {
@@ -222,13 +319,13 @@ export const createFirestoreShiftCoverageBootstrap = (input: {
     return value ? decodeShiftPlanningFirestoreDocument(value) : null;
   };
   const requireScope = (snapshot: ShiftCoverageBootstrapSnapshot,
-    scope: ShiftPlanningClosedBarrierScope, operationId: string,
-    sourceDigest: string) => {
+    scope: ShiftPlanningClosedBarrierScope, plan: BoundPlan) => {
     const state = parseShiftPlanningMaintenanceState(documentValue(snapshot,
       "shiftPlanningState/current"));
     if (scope.environment !== environment ||
-        scope.transitionId !== operationId ||
-        scope.expectedAuthoritativeDigest !== sourceDigest ||
+        scope.transitionId !== plan.operationId ||
+        scope.expectedAuthoritativeDigest !== (cooperative ?
+          developCoverageBootstrapAuthorityDigest(plan) : plan.sourceDigest) ||
         state.maintenanceStatus !== "closed" ||
         state.stateRevision !== scope.expectedStateRevision ||
         state.writeEpoch !== scope.expectedWriteEpoch ||
@@ -237,7 +334,14 @@ export const createFirestoreShiftCoverageBootstrap = (input: {
       return fail("coverage_bootstrap_scope_changed");
     }
     const policy = documentValue(snapshot, "shiftPlanningState/sourcePolicy");
-    if (policy?.environment !== environment) {
+    if (policy?.environment !== environment || (cooperative &&
+        (!matchesReviewedInitialization(plan) ||
+        scope.expectedWorkbookRevision !== "313" ||
+        scope.expectedWorkbookFileId !==
+          DEVELOP_COVERAGE_BOOTSTRAP_RISK_TARGET.workbookFileId ||
+        scope.expectedWorkbookDigest !==
+          DEVELOP_COVERAGE_BOOTSTRAP_RISK_TARGET.workbookDigest ||
+        asRecord(policy.coverage).enabled === true))) {
       return fail("coverage_bootstrap_scope_changed");
     }
     const partitionValues = asRecord(asRecord(policy?.sync).partitions);
@@ -264,7 +368,12 @@ export const createFirestoreShiftCoverageBootstrap = (input: {
       return fail("coverage_bootstrap_workbook_changed");
     }
   };
-  const currentActor = async (tx: Transaction, identity: VerifiedIdentity) => {
+  const currentActor = async (tx: Transaction, supplied?: VerifiedIdentity) => {
+    const identity = cooperative ?
+      await input.verifyFirebaseOperatorIdentity() : supplied;
+    if (!identity || typeof identity.uid !== "string") {
+      throw new HttpRequestError(401, "unauthenticated", "Invalid identity");
+    }
     const actor = await readShiftCoverageActor(db, tx, identity, environment);
     if (!actor.admin) {
       throw new HttpRequestError(403, "coverage_actor_forbidden", "Denied");
@@ -273,8 +382,14 @@ export const createFirestoreShiftCoverageBootstrap = (input: {
   };
   const requireReplay = (receipt: ShiftCoverageBootstrapReceipt,
     decision: ShiftCoverageBootstrapDecision, expectedPlanDigest: string,
-    actor: {uid: string; memberId: string}) => {
-    if (receipt.operationId !== decision.operationId ||
+    actor: {uid: string; memberId: string},
+    scope: ShiftPlanningClosedBarrierScope) => {
+    if ((cooperative && (scope.schemaVersion !== 3 ||
+        receipt.schemaVersion !== 2 ||
+        receipt.barrierAuthorization.riskDigest !==
+          scope.expectedHistoricalRiskDigest)) ||
+        (!cooperative && receipt.schemaVersion !== 1) ||
+        receipt.operationId !== decision.operationId ||
         receipt.planDigest !== expectedPlanDigest ||
         receipt.decisionDigest !== digest(decision) ||
         digest(receipt.actor) !== digest(actor)) {
@@ -283,6 +398,47 @@ export const createFirestoreShiftCoverageBootstrap = (input: {
     return {state: "completed" as const, operationId: receipt.operationId,
       planDigest: receipt.planDigest, receiptDigest: receipt.receiptDigest,
       replayed: true};
+  };
+  // Reconstruct the reviewed preimage while the hold still applies. Only the
+  // exact 52 creates may differ, all at the receipt's immutable commit time.
+  const checkHistoricalCommit = async (tx: Transaction,
+    receipt: ShiftCoverageBootstrapReceipt) => {
+    const snapshot = await capture(tx);
+    const belongsToInitialization = (path: string) =>
+      path.startsWith(root + "/shiftMembershipState/") ||
+      path === root + "/shiftCoverageLedgerState/delivery" ||
+      path === root + "/shiftCoverageLedgerState/market" ||
+      path === root + "/shiftCoverageMigrations/current" ||
+      path === root + "/shiftCoverageMigrations/" + receipt.operationId;
+    const initialized = snapshot.documents.filter((row) =>
+      belongsToInitialization(row.path));
+    if (initialized.length !== 52 || initialized.some((row) => !row.value)) {
+      return fail("coverage_bootstrap_afterimage_changed");
+    }
+    const previous: ShiftCoverageBootstrapSnapshot = {...snapshot,
+      documents: snapshot.documents.filter((row) =>
+        !belongsToInitialization(row.path)).concat([
+        "shiftCoverageLedgerState/delivery", "shiftCoverageLedgerState/market",
+        "shiftCoverageMigrations/current",
+      ].map((path) => ({path: root + "/" + path, value: null,
+        updateTime: null})))};
+    const reviewed = planShiftCoverageBootstrap({snapshot: previous,
+      decision: receipt.decision});
+    requireReviewedCreates(reviewed);
+    const actual = await tx.getAll(...initialized.map((row) =>
+      db.doc(row.path)));
+    const commit = actual.find((doc) => doc.ref.path ===
+      root + "/shiftCoverageMigrations/" + receipt.operationId)?.createTime;
+    const effectImages = initialized.filter((row) => !row.path.startsWith(
+      root + "/shiftCoverageMigrations/")).map(({path, value}) =>
+      ({path, value}));
+    if (!commit || actual.some((doc) => !immutableCommit(doc) ||
+        !doc.createTime?.isEqual(commit)) ||
+        digest(reviewed.creates) !== receipt.createsDigest ||
+        digest(effectImages) !== receipt.createsDigest) {
+      return fail("coverage_bootstrap_afterimage_changed");
+    }
+    return snapshot;
   };
   return {
     inspect: () => db.runTransaction(capture),
@@ -294,18 +450,33 @@ export const createFirestoreShiftCoverageBootstrap = (input: {
     async apply(request: {
       decision: unknown;
       expectedPlanDigest: string;
-      identity: VerifiedIdentity;
       scope: ShiftPlanningClosedBarrierScope;
-    }) {
+    } & (T extends {barrierMode: "develop-coverage-initialization"} ?
+      {identity?: never} : {identity: VerifiedIdentity})) {
       const decision = parseShiftCoverageBootstrapDecision(request.decision);
       const {expectedPlanDigest} = request;
-      const identity = {...request.identity};
+      if (cooperative && "identity" in request) {
+        return fail("coverage_bootstrap_identity_must_be_authenticated");
+      }
+      const identity = request.identity ? {...request.identity} : undefined;
       const scope = {...request.scope};
       if (decision.environment !== environment ||
           decision.operationId === "current" ||
           !isDigest(expectedPlanDigest) ||
           decision.effectiveAtMillis > clock()) {
         return fail("coverage_bootstrap_intent_invalid");
+      }
+      if ((cooperative && (scope.environment !== "develop" ||
+          scope.schemaVersion !== 3 ||
+          scope.maintenanceMode !== "develop-administrator-agreement" ||
+          !isDigest(scope.expectedHistoricalRiskDigest) ||
+          decision.operationId !== DEVELOP_COVERAGE_BOOTSTRAP_RISK_TARGET
+            .operationId || expectedPlanDigest !==
+            DEVELOP_COVERAGE_BOOTSTRAP_RISK_TARGET.planDigest ||
+          digest(decision) !==
+            DEVELOP_COVERAGE_BOOTSTRAP_RISK_TARGET.decisionDigest)) ||
+          (!cooperative && scope.schemaVersion !== undefined)) {
+        return fail("coverage_bootstrap_barrier_mode_invalid");
       }
       const initial = await db.runTransaction(async (tx) => {
         const actor = await currentActor(tx, identity);
@@ -316,27 +487,53 @@ export const createFirestoreShiftCoverageBootstrap = (input: {
         const plan = receipt ? null :
           planShiftCoverageBootstrap({snapshot, decision});
         if (receipt) {
-          requireReplay(receipt, decision, expectedPlanDigest, actor);
+          requireReplay(receipt, decision, expectedPlanDigest, actor, scope);
         }
         if (plan && (plan.blockers.length ||
             plan.planDigest !== expectedPlanDigest)) {
           return fail("coverage_bootstrap_plan_changed");
         }
-        requireScope(snapshot, scope, decision.operationId,
-          receipt?.sourceDigest ?? (plan as ShiftCoverageBootstrapPlan)
-            .sourceDigest);
+        if (cooperative && plan) requireReviewedCreates(plan);
+        requireScope(snapshot, scope,
+          receipt ?? (plan as ShiftCoverageBootstrapPlan));
         return {actor, receipt};
       });
       return barrier.withClosedIntakeBarrier(scope, async (evidence) => {
         const bound = {...scope};
         Reflect.deleteProperty(bound, "writerInventoryRevision");
         Reflect.deleteProperty(bound, "writerInventoryDigest");
-        const verify = () => verifyShiftPlanningIntakeBarrierEvidence(
-          evidence, bound, clock(),
-        );
+        const verify = (receipt?: ShiftCoverageBootstrapReceipt):
+          HistoricalAuthorization | undefined => {
+          if (!cooperative) {
+            verifyShiftPlanningIntakeBarrierEvidence(evidence, bound, clock());
+            return undefined;
+          }
+          const verified = verifyHistorical(
+            evidence, bound, clock(),
+          );
+          const {payload} = verified.evidence;
+          const risk = payload.causalDrain.bootstrapHistoricalRisk;
+          if (payload.schemaVersion !== 3 || bound.schemaVersion !== 3 ||
+              !risk || !isDigest(bound.expectedHistoricalRiskDigest) ||
+              risk.firebaseActorUidDigest !== digest(initial.actor.uid)) {
+            return fail("coverage_bootstrap_authorization_invalid");
+          }
+          const authorization: HistoricalAuthorization = {
+            mode: "develop-coverage-initialization",
+            riskDigest: bound.expectedHistoricalRiskDigest,
+            firebaseActorUidDigest: risk.firebaseActorUidDigest,
+            operatorPrincipalId: risk.operatorPrincipalId,
+            evidenceDigest: verified.evidence.digest,
+            authorityDigest: bound.expectedAuthoritativeDigest};
+          if (receipt && (receipt.schemaVersion !== 2 ||
+              digest(receipt.barrierAuthorization) !== digest(authorization))) {
+            return fail("coverage_bootstrap_authorization_changed");
+          }
+          return authorization;
+        };
         verify();
         try {
-          return await db.runTransaction(async (tx) => {
+          const result = await db.runTransaction(async (tx) => {
             const actor = await currentActor(tx, identity);
             if (digest(actor) !== digest(initial.actor)) {
               return fail("coverage_session_changed");
@@ -345,11 +542,10 @@ export const createFirestoreShiftCoverageBootstrap = (input: {
               db, tx, environment,
             );
             if (receipt) {
-              requireScope(await capture(tx), scope, decision.operationId,
-                receipt.sourceDigest);
-              verify();
+              requireScope(await capture(tx), scope, receipt);
+              verify(receipt);
               return requireReplay(receipt, decision, expectedPlanDigest,
-                actor);
+                actor, scope);
             }
             const snapshot = await capture(tx);
             const plan = planShiftCoverageBootstrap({snapshot, decision});
@@ -357,20 +553,22 @@ export const createFirestoreShiftCoverageBootstrap = (input: {
               plan.planDigest !== expectedPlanDigest) {
               return fail("coverage_bootstrap_plan_changed");
             }
-            requireScope(snapshot, scope, decision.operationId,
-              plan.sourceDigest);
-            verify();
+            if (cooperative) requireReviewedCreates(plan);
+            requireScope(snapshot, scope, plan);
+            const authorization = verify();
             const completedAtMillis = clock();
             if (completedAtMillis < decision.effectiveAtMillis) {
               return fail("invalid_coverage_clock");
             }
-            const core = {schemaVersion: 1 as const, environment,
-              policyRevision: SHIFT_COVERAGE_POLICY_REVISION,
-              operationId: decision.operationId, state: "completed" as const,
-              sourceDigest: plan.sourceDigest,
-              decisionDigest: plan.decisionDigest, planDigest: plan.planDigest,
-              createsDigest: digest(plan.creates), decision, actor,
-              completedAtMillis};
+            const core = {...(authorization ? {schemaVersion: 2 as const,
+              barrierAuthorization: authorization} :
+              {schemaVersion: 1 as const}), environment,
+            policyRevision: SHIFT_COVERAGE_POLICY_REVISION,
+            operationId: decision.operationId, state: "completed" as const,
+            sourceDigest: plan.sourceDigest,
+            decisionDigest: plan.decisionDigest, planDigest: plan.planDigest,
+            createsDigest: digest(plan.creates), decision, actor,
+            completedAtMillis};
             const record: ShiftCoverageBootstrapReceipt = {...core,
               receiptDigest: digest(core)};
             const migrationRoot = `${root}/shiftCoverageMigrations`;
@@ -415,6 +613,22 @@ export const createFirestoreShiftCoverageBootstrap = (input: {
               receiptDigest: record.receiptDigest,
               replayed: false};
           });
+          if (cooperative) {
+            await db.runTransaction(async (tx) => {
+              const actor = await currentActor(tx, identity);
+              const receipt = await readVerifiedShiftCoverageBootstrap(
+                db, tx, environment);
+              if (!receipt || receipt.receiptDigest !== result.receiptDigest) {
+                return fail("coverage_bootstrap_afterimage_changed");
+              }
+              requireReplay(receipt, decision, expectedPlanDigest, actor,
+                scope);
+              requireScope(await checkHistoricalCommit(tx, receipt), scope,
+                receipt);
+              verify(receipt);
+            });
+          }
+          return result;
         } catch (error) {
           // A lost transaction acknowledgement is resolved only by its exact
           // atomic receipt; absence never authorizes a second business commit.
@@ -424,10 +638,12 @@ export const createFirestoreShiftCoverageBootstrap = (input: {
               db, tx, environment,
             );
             if (!receipt) throw error;
-            requireScope(await capture(tx), scope, decision.operationId,
-              receipt.sourceDigest);
-            verify();
-            return requireReplay(receipt, decision, expectedPlanDigest, actor);
+            const snapshot = cooperative ?
+              await checkHistoricalCommit(tx, receipt) : await capture(tx);
+            requireScope(snapshot, scope, receipt);
+            verify(receipt);
+            return requireReplay(receipt, decision, expectedPlanDigest,
+              actor, scope);
           });
         }
       });

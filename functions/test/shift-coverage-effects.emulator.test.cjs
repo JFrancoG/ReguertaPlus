@@ -37,7 +37,7 @@ const accept = async (type = "delivery") => {
 };
 const sheet = (title) => sheets.state.sheets.find((s) => s.properties.title === title);
 const currentRows = async () => (await db.collection(`${root}/shifts`).get()).docs.map((d) => coverageSheetRow(d.id, d.data()));
-const sharedFixture = async (environment) => {
+const sharedFixture = async (environment, publishedAt = initialTime - 1_000_000) => {
   const namespace = `${environment}/plus-collections`;
   await db.recursiveDelete(db.doc(namespace));
   const scoped = (collection, id) => db.doc(`${namespace}/${collection}/${id}`);
@@ -54,7 +54,7 @@ const sharedFixture = async (environment) => {
     ["shift_delivery_20270825", "2027-08-25", ["b"], "a"],
     ["shift_delivery_20270901", "2027-09-01", ["a"], "c"],
     ["shift_delivery_20270908", "2027-09-08", ["c"], "e"],
-  ]) await scoped("shifts", id).set(materialize(id, "delivery", date, assigned, helper, 1, environment));
+  ]) await scoped("shifts", id).set(materialize(id, "delivery", date, assigned, helper, 1, environment, publishedAt));
   for (const [weekKey, date] of [["2027-W34", "2027-08-25"], ["2027-W35", "2027-09-01"], ["2027-W36", "2027-09-08"]]) {
     await scoped("deliveryCalendar", weekKey).set({deliveryDate: Timestamp.fromDate(new Date(`${date}T00:00:00Z`))});
   }
@@ -93,6 +93,10 @@ const sharedFixture = async (environment) => {
     leaseDurationMillis: 60_000});
   return {scoped, api, accepted, sharedWorker, context, config: scopedConfig, tabs: scopedTabs};
 };
+require("./shift-coverage-acceptance-reconciliation-cases.cjs")({
+  run, sharedFixture, database: () => db, nowMillis: () => now, advance: (millis) => { now += millis; },
+});
+
 run("completion delivered out of order verifies one Sheets batch and admin recovers one rejected member push", async () => {
   const {createFirestoreShiftCoverageDelivery, createShiftCoverageDeliveryEventHandler} =
     require("../lib/shift-coverage-delivery.js");

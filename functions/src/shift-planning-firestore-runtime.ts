@@ -127,11 +127,13 @@ const requireRequestIdentity = (input: {
  * CAS, so terminal replays never depend on an out-of-transaction preflight.
  * @param {Firestore} firestore Pinned Firestore authority.
  * @param {ShiftCreditPlanningContext} creditPlanning Trusted coverage scope.
+ * @param {object} options Server-owned settings for the Develop preview.
  * @return {ShiftPlanningFirestoreRuntime} Request and recovery runtime ports.
  */
 export const createFirestoreShiftPlanningRuntime = (
   firestore: Firestore,
   creditPlanning?: ShiftCreditPlanningContext,
+  options: {allowDevelopPreviewDeviceHistory?: boolean} = {},
 ): ShiftPlanningFirestoreRuntime => {
   const persistence = createFirestoreShiftPlanningRepository(firestore);
   const statePersistence = createFirestoreShiftPlanningStateRepository(
@@ -265,6 +267,8 @@ export const createFirestoreShiftPlanningRuntime = (
             firestore,
             environment: claimedRequest.environment,
             refreshForPreview: claimedRequest.mode === "preview",
+            allowDevelopPreviewDeviceHistory:
+              options.allowDevelopPreviewDeviceHistory,
           });
           return planShiftPlanningBundle({
             request: serializeShiftPlanningRequestV2(claimedRequest),

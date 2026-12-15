@@ -122,7 +122,10 @@ producción distribuido entre todos los escritores.
 
 ## Abrir un aviso autenticado
 
-Ambas apps muestran avisos genéricos de la bandeja local del socio identificado.
+Ambas apps muestran los avisos de la bandeja local del socio identificado. La
+consulta autenticada añade `offerExpiresAtMillis` al aviso de la oferta pendiente
+vigente del socio. Ambas apps muestran **Ver oferta** mientras el plazo siga
+abierto y **Consultar cobertura actualizada** para los demás avisos o respuestas antiguas.
 Abrir uno envía únicamente su identificador opaco. El backend comprueba destinatario,
 efecto completado y recibo vinculado, y devuelve la proyección mínima actual del caso.
 Un ayudante de reparto o compañero de mercado afectado puede consultarla sin obtener

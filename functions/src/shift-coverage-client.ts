@@ -212,8 +212,17 @@ export const createShiftCoverageClientReader = (
         [item.absentUserId, item.acceptedUserId, item.offer?.userId]
           .filter((id): id is string => Boolean(id)))},
       now, Boolean(authority), environment);
+    // Each offer ID is the command operation that created its inbox entry.
+    const currentOfferExpirations = new Map<string, number>();
+    for (const {item} of visible) {
+      const offer = item.offer;
+      if (item.status === "offered" && offer?.userId === actor.memberId &&
+          offer.expiresAtMillis > now) {
+        currentOfferExpirations.set(offer.id, offer.expiresAtMillis);
+      }
+    }
     const notifications = await readCoverageNotificationInbox(
-      db, transaction, actor.memberId, environment);
+      db, transaction, actor.memberId, environment, currentOfferExpirations);
     return {...choices, notifications, notification, schemaVersion: 1,
       environment,
       memberId: actor.memberId,

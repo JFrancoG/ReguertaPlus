@@ -1,4 +1,10 @@
 import {
+  DevelopCoverageBootstrapHistoricalRisk,
+  parseDevelopCoverageBootstrapHistoricalRisk,
+  assertDevelopCoverageBootstrapHistoricalRiskBinding,
+  developCoverageBootstrapHistoricalRiskDigest,
+} from "./shift-coverage-bootstrap-historical-risk.js";
+import {
   DevelopHistoricalRisk, parseDevelopHistoricalRisk,
   assertDevelopHistoricalRiskBinding, developHistoricalRiskDigest,
 } from "./shift-planning-historical-risk.js";
@@ -167,6 +173,7 @@ export type ShiftPlanningWriterControlEvidence = {
 export type ShiftPlanningCausalDrainEvidence = {
   containedDelivery?: ContainedDeliveryEvidence;
   historicalRisk?: DevelopHistoricalRisk;
+  bootstrapHistoricalRisk?: DevelopCoverageBootstrapHistoricalRisk;
   acceptedSetRevision: string;
   acceptedSetDigest: ShiftPlanningDigest;
   capturedAtMillis: number;
@@ -798,7 +805,7 @@ const parseRules = (value: unknown): ShiftPlanningRulesBarrierEvidence => {
 const parseWriterControl = (
   value: unknown,
   version: PolicyVersion = 1,
-  risk?: DevelopHistoricalRisk,
+  risk?: Pick<DevelopHistoricalRisk, "predecessors">,
 ): ShiftPlanningWriterControlEvidence => {
   const control = requireRecord(value, "writer control evidence");
   requireExactKeys(control, [
@@ -914,7 +921,7 @@ const parseWriterControls = (
   value: unknown,
   rules: ShiftPlanningRulesBarrierEvidence,
   version: PolicyVersion = 1,
-  risk?: DevelopHistoricalRisk,
+  risk?: Pick<DevelopHistoricalRisk, "predecessors">,
 ): ShiftPlanningWriterControlEvidence[] => {
   const controls = requireArray(value, "writer controls")
     .map((control) => parseWriterControl(control, version, risk))
@@ -977,8 +984,10 @@ const parseCausalDrain = (
   value: unknown,
   controls: readonly ShiftPlanningWriterControlEvidence[],
   historicalRisk?: DevelopHistoricalRisk,
+  bootstrapHistoricalRisk?: DevelopCoverageBootstrapHistoricalRisk,
 ): ShiftPlanningCausalDrainEvidence => {
   const drain = requireRecord(value, "causal drain evidence");
+  const acceptedRisk = historicalRisk ?? bootstrapHistoricalRisk;
   requireExactKeys(drain, [
     "acceptedSetRevision",
     "acceptedSetDigest",
@@ -996,6 +1005,7 @@ const parseCausalDrain = (
     "finalQueueReadBackAtMillis",
     ...(drain.containedDelivery !== undefined ? ["containedDelivery"] : []),
     ...(historicalRisk ? ["historicalRisk"] : []),
+    ...(bootstrapHistoricalRisk ? ["bootstrapHistoricalRisk"] : []),
   ], "causal drain evidence");
   const containedControls = controls.filter((control) =>
     control.deliveryPolicy);
@@ -1014,14 +1024,15 @@ const parseCausalDrain = (
     containedDelivery && value === null ? null :
       requireNonNegativeInteger(value, name);
   const workCount = (value: unknown, name: string): number | null =>
-    historicalRisk && value === null ? null :
+    acceptedRisk && value === null ? null :
       requireNonNegativeInteger(value, name);
-  if (historicalRisk &&
+  if (acceptedRisk &&
       (drain.drainedAtMillis !== null || !containedDelivery)) {
     return failBarrier("Historical risk cannot assert a completed drain.");
   }
   const parsed = {
     ...(historicalRisk ? {historicalRisk} : {}),
+    ...(bootstrapHistoricalRisk ? {bootstrapHistoricalRisk} : {}),
     ...(containedDelivery ? {containedDelivery} : {}),
     acceptedSetRevision: requireIdentifier(
       drain.acceptedSetRevision,
@@ -1035,7 +1046,7 @@ const parseCausalDrain = (
       drain.capturedAtMillis,
       "causal capture instant",
     ),
-    drainedAtMillis: historicalRisk ? null : requireNonNegativeInteger(
+    drainedAtMillis: acceptedRisk ? null : requireNonNegativeInteger(
       drain.drainedAtMillis,
       "causal drain instant",
     ),
@@ -1209,7 +1220,11 @@ const validateCommandBinding = (
 ): void => {
   const transition = payload.transition;
   const risk = payload.causalDrain.historicalRisk;
-  if ((risk ? developHistoricalRiskDigest(risk) : undefined) !==
+  const bootstrapRisk = payload.causalDrain.bootstrapHistoricalRisk;
+  const authorizedRiskDigest = bootstrapRisk ?
+    developCoverageBootstrapHistoricalRiskDigest(bootstrapRisk) :
+    risk ? developHistoricalRiskDigest(risk) : undefined;
+  if (authorizedRiskDigest !==
       (command.schemaVersion === 3 ?
         command.expectedHistoricalRiskDigest : undefined)) {
     failBarrier("Historical risk differs from the authorized command.");
@@ -1297,13 +1312,14 @@ const validateChronology = (
   requireFreshness: boolean,
 ): void => {
   const {causalDrain, quietHorizon, rules, workbook} = payload;
-  const assessedOrDrainedAt = causalDrain.historicalRisk?.assessedAtMillis ??
+  const risk = causalDrain.historicalRisk ??
+    causalDrain.bootstrapHistoricalRisk;
+  const assessedOrDrainedAt = risk?.assessedAtMillis ??
     causalDrain.drainedAtMillis;
   if (assessedOrDrainedAt === null) {
     return failBarrier("Missing drain boundary.");
   }
-  if (requireFreshness && causalDrain.historicalRisk &&
-      nowMillis >= causalDrain.historicalRisk.expiresAtMillis) {
+  if (requireFreshness && risk && nowMillis >= risk.expiresAtMillis) {
     return failBarrier("Historical risk acceptance expired.");
   }
   const oldestFinalObservation = oldestBarrierObservationMillis(payload);
@@ -1348,7 +1364,7 @@ const validateChronology = (
     const closureHasExpectedOrder =
       writer.shutdownOrder === "before-causal-capture" ?
         control.initialReadBackAtMillis <= causalDrain.capturedAtMillis :
-        (causalDrain.historicalRisk ?
+        (risk ?
           control.closedAtMillis <= assessedOrDrainedAt :
           control.closedAtMillis >= assessedOrDrainedAt) &&
           control.initialReadBackAtMillis <=
@@ -1380,7 +1396,8 @@ const oldestBarrierObservationMillis = (
 const barrierEvidenceExpiresAtMillis = (
   payload: ShiftPlanningIntakeBarrierEvidencePayload,
 ): number => Math.min(
-  payload.causalDrain.historicalRisk?.expiresAtMillis ??
+  (payload.causalDrain.historicalRisk ??
+    payload.causalDrain.bootstrapHistoricalRisk)?.expiresAtMillis ??
     Number.MAX_SAFE_INTEGER,
   oldestBarrierObservationMillis(payload) +
     payload.policy.maximumEvidenceAgeMillis,
@@ -1395,6 +1412,7 @@ const barrierEvidenceExpiresAtMillis = (
 const parsePayload = (
   value: unknown,
   version: PolicyVersion = 1,
+  bootstrapHistorical = false,
 ): ShiftPlanningIntakeBarrierEvidencePayload => {
   const payload = requireRecord(value, "intake barrier payload");
   const cooperative = version !== 1;
@@ -1416,8 +1434,15 @@ const parsePayload = (
   if (risk && version !== 3) {
     return failBarrier("Historical risk requires develop administrator mode.");
   }
+  if (bootstrapHistorical && (version !== 3 || risk)) {
+    return failBarrier("Initializer requires its own historical acceptance.");
+  }
+  const bootstrapRisk = bootstrapHistorical ?
+    parseDevelopCoverageBootstrapHistoricalRisk(
+      rawDrain.bootstrapHistoricalRisk,
+    ) : undefined;
   const writerControls = parseWriterControls(payload.writerControls, rules,
-    version, risk);
+    version, risk ?? bootstrapRisk);
   const captures = writerControls.filter((control) => control.developCapture);
   if (captures.length && (payload.environment !== "develop" ||
       !exactStringSet(captures.map((control) => control.writerId).sort(),
@@ -1435,7 +1460,7 @@ const parsePayload = (
     }
   }
   const causalDrain = parseCausalDrain(
-    payload.causalDrain, writerControls, risk);
+    payload.causalDrain, writerControls, risk, bootstrapRisk);
   const result: ShiftPlanningIntakeBarrierEvidencePayload = {
     ...(cooperative ? {
       ...(version === 3 ? {schemaVersion: 3 as const,
@@ -1472,7 +1497,11 @@ const parsePayload = (
       "barrier verification instant",
     ),
   };
-  assertDevelopHistoricalRiskBinding(result);
+  if (bootstrapHistorical) {
+    assertDevelopCoverageBootstrapHistoricalRiskBinding(result);
+  } else {
+    assertDevelopHistoricalRiskBinding(result);
+  }
   return result;
 };
 
@@ -1484,11 +1513,13 @@ const parsePayload = (
  * terminal packets after their admission window has elapsed.
  * @param {unknown} value Untrusted evidence envelope.
  * @param {number} version Explicit policy version.
+ * @param {boolean} bootstrapHistorical Selects the single ADR-0030 target.
  * @return {ShiftPlanningIntakeBarrierEvidenceEnvelope} Normalized envelope.
  */
 const parseEvidenceEnvelope = (
   value: unknown,
   version: PolicyVersion = 1,
+  bootstrapHistorical = false,
 ): ShiftPlanningIntakeBarrierEvidenceEnvelope => {
   const canonicalEnvelope = detachedCanonicalValue(
     value,
@@ -1499,7 +1530,7 @@ const parseEvidenceEnvelope = (
     "intake barrier envelope",
   );
   requireExactKeys(envelope, ["payload", "digest"], "intake barrier envelope");
-  const payload = parsePayload(envelope.payload, version);
+  const payload = parsePayload(envelope.payload, version, bootstrapHistorical);
   const digest = requireDigest(
     envelope.digest,
     "intake barrier evidence digest",
@@ -1540,6 +1571,16 @@ export const parseShiftPlanningAdministratorAgreementIntakeBarrierEvidence = (
   parseEvidenceEnvelope(value, 3);
 
 /**
+ * Parses the initializer's evidence for immutable storage.
+ * @param {unknown} value Untrusted ADR-0030 evidence.
+ * @return {object} Complete normalized envelope.
+ */
+export const parseDevelopCoverageBootstrapHistoricalBarrierEvidence = (
+  value: unknown,
+): ShiftPlanningIntakeBarrierEvidenceEnvelope =>
+  parseEvidenceEnvelope(value, 3, true);
+
+/**
  * Reads immutable retained evidence of either explicit version.
  * @param {unknown} value Retained envelope, not an admission bypass.
  * @return {ShiftPlanningIntakeBarrierEvidenceEnvelope} Version-bound evidence.
@@ -1561,6 +1602,7 @@ export const parseShiftPlanningMaintenanceBarrierEvidenceEnvelope = (
  * @param {ShiftPlanningMaintenanceEntryRequest} command Exact maintenance CAS.
  * @param {number} nowMillis Trusted current clock in milliseconds.
  * @param {boolean} requireFreshness Whether this admits a new transition.
+ * @param {boolean} bootstrapHistorical Selects the single ADR-0030 target.
  * @return {VerifiedShiftPlanningIntakeBarrier} Normalized packet and CAS proof.
  */
 const verifyIntakeBarrierEvidence = (
@@ -1568,9 +1610,10 @@ const verifyIntakeBarrierEvidence = (
   command: ShiftPlanningMaintenanceEntryRequest,
   nowMillis: number,
   requireFreshness: boolean,
+  bootstrapHistorical = false,
 ): VerifiedShiftPlanningIntakeBarrier => {
   const {payload, digest} =
-    parseEvidenceEnvelope(value, versionOf(command));
+    parseEvidenceEnvelope(value, versionOf(command), bootstrapHistorical);
   const normalizedNow = requireNonNegativeInteger(
     nowMillis,
     "verification clock",
@@ -1627,6 +1670,24 @@ const verifyIntakeBarrierEvidence = (
     expiresAtMillis: barrierEvidenceExpiresAtMillis(payload),
     evidence: {payload, digest},
   };
+};
+
+/**
+ * Admits ADR-0030 evidence for its single bound initializer.
+ * @param {unknown} value Untrusted provider evidence.
+ * @param {object} command Exact current admission scope.
+ * @param {number} nowMillis Current trusted clock.
+ * @return {object} Verified, expiring evidence.
+ */
+export const verifyDevelopCoverageBootstrapHistoricalBarrierEvidence = (
+  value: unknown,
+  command: ShiftPlanningMaintenanceEntryRequest,
+  nowMillis: number,
+): VerifiedShiftPlanningIntakeBarrier => {
+  if (command.schemaVersion !== 3 || !command.expectedHistoricalRiskDigest) {
+    return failBarrier("Coverage initialization needs its bound acceptance.");
+  }
+  return verifyIntakeBarrierEvidence(value, command, nowMillis, true, true);
 };
 
 /**

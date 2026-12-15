@@ -243,3 +243,26 @@ La [conciliación posterior de operaciones anteriores](hu084-conciliacion-operac
 clasifica el conjunto observado con recibos exactos y evidencia acotada del
 proveedor. La incertidumbre histórica se separa del trabajo ejecutable actual;
 terminar la investigación no admite el mantenimiento ni la migración.
+
+## Inicialización de coberturas tras la revisión 313 del libro
+
+El inicializador de Develop tiene una modalidad específica para la operación de
+52 altas revisada en ADR-0030. El backend comprueba el token de Firebase y su
+revocación. Dentro de cada transacción vuelve a comprobar el vínculo recíproco
+de la cuenta y el rol de administrador activo. La aceptación del administrador
+de IAM identifica el UID del operador de Firebase, el plan, las versiones de
+las fuentes canónicas, la decisión y los controles técnicos.
+
+El recibo y el marcador actual de esta operación usan la versión 2. Una lectura
+posterior comprueba que los 52 documentos comparten la fecha de creación y
+recalcula el plan y la captura anterior a partir del resto de los documentos y
+sus marcas de actualización. El mantenimiento y el bloqueo de los escritores
+deben seguir vigentes. La instalación de los servicios de coberturas y su
+activación operativa tienen alcances separados.
+
+La ejecución compartida necesita lecturas recientes de los proveedores mediante
+un colector propio de esta inicialización. Debe verificar los controles técnicos
+antes y después, las dos observaciones humanas y la aceptación actual del riesgo.
+El colector de la migración inicial de turnos vincula los planes y operaciones
+de aquella migración. Las pruebas del emulador solo acreditan el recorrido local.
+[ADR-0030](../decisions/0030-acotar-el-riesgo-historico-a-la-inicializacion-de-coberturas-en-develop.md)

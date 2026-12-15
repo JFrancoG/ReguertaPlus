@@ -4,6 +4,22 @@ El mantenedor confirma el 2026-10-27 cero compensaciones iniciales pendientes y
 que no constan reservas previas activas. Cada entorno parte de sus propios datos
 Firestore; no se copian los socios de develop a producción.
 
+## Inicialización de Develop el 24 de noviembre de 2026
+
+**Verificada.** A las 10:55:23 UTC el paquete `92967a75` confirmó las 52 altas en una sola transacción de Firestore en Develop. La inspección independiente verificó el recibo v2, el marcador y los 176 documentos, incluidos los 124 originales intactos. El libro siguió en la versión 313, con cero escrituras en Sheets y cero avisos. Al cierre, a las 10:57:15 UTC, la sesión de Firebase estaba cerrada, Google confirmó la revocación (200) y Drive y Sheets rechazaron la credencial revocada (401). Quedan los recorridos de mercado y reparto con las apps normales. [Cierre verificado](../../spec/shifts/hu-084-stable-shift-coverage-and-credits/review.md#verified-develop-initialization-on-24-november-2026).
+
+La propietaria verificó la versión 313 de Drive y la imagen final completa del libro. Bajo mantenimiento cerrado se corrigió el documento de política de Develop en una transacción autorizada. Las referencias de mercado y reparto pasaron de 307 a 313 y el límite por transacción quedó en 500. La lectura posterior verificó el documento escrito.
+
+Dos transacciones de solo lectura inspeccionaron 124 documentos actuales. Los 48 socios, 72 turnos, dos rotaciones y dos documentos de estado de planificación dieron un plan sin discrepancias en los datos. La transacción propuesta crea 48 observaciones de socios, dos registros de saldo inicial a cero, un recibo y un marcador. [Decisión y alcance](../decisions/0030-acotar-el-riesgo-historico-a-la-inicializacion-de-coberturas-en-develop.md).
+
+La API de IAM se habilitó en el proyecto compartido. El operador comprobó los permisos a las 08:01:19 UTC del 24 de noviembre y obtuvo la lectura temporal del libro. Venció el plazo de entrada de correo y contraseña en el terminal antes de completar la sesión de Firebase. El intento terminó antes de recoger los controles de mantenimiento, con cero envíos y cero altas. Google respondió 200 a la revocación y Drive y Sheets devolvieron 401 al volver a usar la credencial. La inspección independiente de las 08:12:44 UTC verificó los 124 documentos originales y sus versiones.
+
+La continuación verificó la sesión de Firebase, IAM, el libro y las fuentes de Firestore. Registró dos acuerdos y una tercera observación de actividad. Al sellar quedaban 9,554 segundos de vigencia y la lectura siguiente terminó tras el vencimiento. El operador se detuvo antes de enviar. Se cerró la sesión y se comprobó la retirada del lector de Drive y Sheets. A las 08:37:56.130 UTC la inspección independiente verificó los 124 documentos originales. El operador corregido vuelve a leer los controles y las fuentes después de la tercera confirmación y antes de sellar. Con los tiempos del incidente, el ensayo local completó una única transacción de 52 altas. [Cronología y criterio de corrección](../../spec/shifts/hu-084-stable-shift-coverage-and-credits/review.md#develop-initialization-continuation-on-24-november-2026) · [Controles de mantenimiento](hu084-pausa-selectiva-develop.md#inicialización-de-coberturas-tras-la-revisión-313-del-libro).
+
+El operador corregido se detuvo después de los dos acuerdos de mantenimiento, antes de registrar la primera muestra técnica. Hubo cero envíos a Firestore. Se retiró el permiso temporal y la inspección de las 09:15:54 UTC verificó los 124 documentos originales. Las lecturas independientes de Cloud y del censo se completaron. Sigue sin conocerse la comprobación exacta que detuvo el intento. [Intento e inspección posterior](../../spec/shifts/hu-084-stable-shift-coverage-and-credits/review.md#early-stop-during-the-first-control-sample-on-24-november-2026).
+
+El paquete `11e83b6c` incorpora el diagnóstico y las tres inspecciones anteriores. Su ejecución autorizada se detuvo al leer Cloud Functions. La inspección verificó los 124 documentos originales y cero altas. [Resultado del cuarto intento](../../spec/shifts/hu-084-stable-shift-coverage-and-credits/review.md#cloud-functions-read-interruption-during-develop-initialization). [Paquete y verificación](../../spec/shifts/hu-084-stable-shift-coverage-and-credits/review.md#sealed-develop-initializer-with-failure-diagnostics).
+
 ## En qué consiste
 
 Los socios ya están en `users`. De ahí salen su identificador, actividad, roles y
