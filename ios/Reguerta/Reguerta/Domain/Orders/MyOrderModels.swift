@@ -25,6 +25,7 @@ struct MyOrderConfirmedLine: Identifiable, Equatable {
     let unitsSelected: Int
     let quantityAtOrder: Double
     let subtotal: Double
+    let skipsEcoBasketPickup: Bool
 
     var id: String { product.id }
 }
@@ -51,6 +52,7 @@ struct MyOrderPreviousOrderLine: Identifiable, Equatable {
     let packagingLine: String
     let quantityLabel: String
     let subtotal: Double
+    var skipsEcoBasketPickup = false
 
     var id: String { "\(vendorId)_\(productName)" }
 }

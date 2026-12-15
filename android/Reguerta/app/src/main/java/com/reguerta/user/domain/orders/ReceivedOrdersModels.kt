@@ -48,6 +48,7 @@ internal data class ReceivedOrderLineRecord(
     val isWeightPricing: Boolean,
     val subtotal: Double,
     val bulkWeightUnit: ReceivedOrderBulkWeightUnit?,
+    val skipsEcoBasketPickup: Boolean = false,
 ) {
     val dedupKey: String
         get() = "$orderId|$consumerId|$productId"
@@ -123,6 +124,7 @@ data class ReceivedOrdersMemberLine(
     val quantityUnitPlural: String,
     val subtotal: Double,
     val isBulkWeight: Boolean = false,
+    val skipsEcoBasketPickup: Boolean = false,
 ) {
     fun quantityUnitLabel(): String =
         if (receivedOrdersIsApproximatelyOne(quantity)) quantityUnitSingular else quantityUnitPlural
@@ -141,6 +143,7 @@ data class ReceivedOrdersSnapshot(
     val byProductRows: List<ReceivedOrdersProductRow>,
     val byMemberGroups: List<ReceivedOrdersMemberGroup>,
     val generalTotal: Double,
+    val preparationProductRows: List<ReceivedOrdersProductRow> = byProductRows,
 ) {
     fun withProducerStatus(
         orderId: String,

@@ -6168,6 +6168,23 @@
         }
       }
     },
+    "my_order.confirmed.no_pickup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You are not picking up the eco-basket"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No recoges la ecocesta"
+          }
+        }
+      }
+    },
     "my_order.confirmed.total_format" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -6198,6 +6215,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Quitar producto"
+          }
+        }
+      }
+    },
+    "my_order.eco_basket.no_pickup_toggle" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "I can’t pick up my eco-basket"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No puedo recoger mi ecocesta"
           }
         }
       }
@@ -9282,6 +9316,23 @@
         }
       }
     },
+    "received_orders.empty.products" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No products to prepare"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No hay productos para preparar"
+          }
+        }
+      }
+    },
     "received_orders.empty.title" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9380,6 +9431,23 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Pedidos recibidos"
+          }
+        }
+      }
+    },
+    "received_orders.member.no_pickup" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The member won’t pick up the eco-basket"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No recoge la ecocesta"
           }
         }
       }

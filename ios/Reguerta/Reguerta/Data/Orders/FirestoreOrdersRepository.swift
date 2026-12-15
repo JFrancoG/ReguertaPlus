@@ -78,6 +78,7 @@ actor FirestoreOrdersRepository: OrdersRepository {
         return try await fetchReceivedOrdersSnapshotForProducer(
             producerId: producerId,
             targetWeekKey: targetWeekKey,
+            purpose: .preparation,
             environment: environment
         )
     }
@@ -99,7 +100,7 @@ actor FirestoreOrdersRepository: OrdersRepository {
         return try await fetchReceivedOrdersSnapshotForProducer(
             producerId: producerId,
             targetWeekKey: weekKey,
-            synchronizesUnreadStatuses: false,
+            purpose: .history,
             environment: environment
         )
     }

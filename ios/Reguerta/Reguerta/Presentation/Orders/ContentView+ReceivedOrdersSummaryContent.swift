@@ -246,6 +246,12 @@ extension ReceivedOrdersSummaryContent {
                 .font(tokens.typography.labelRegular)
                 .foregroundStyle(tokens.colors.textSecondary)
                 .lineLimit(2)
+            if line.skipsEcoBasketPickup {
+                Text(LocalizedStringKey(AccessL10nKey.receivedOrdersMemberNoPickup))
+                    .font(tokens.typography.bodySecondary)
+                    .foregroundStyle(tokens.colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 

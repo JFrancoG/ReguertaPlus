@@ -217,7 +217,8 @@ func myOrderPreviousLine(from data: [String: Any]) -> MyOrderPreviousOrderLine {
             unitAbbreviation: (data["unitAbbreviation"] as? String)?
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         ),
-        subtotal: subtotal
+        subtotal: subtotal,
+        skipsEcoBasketPickup: orderLineSkipsEcoBasketPickup(from: data)
     )
 }
 

@@ -32,6 +32,7 @@ internal data class PersonalOrderSummaryLineUi(
     val packagingLine: String,
     val quantityLabel: String,
     val subtotal: Double,
+    val note: String? = null,
 )
 
 @Composable
@@ -81,7 +82,17 @@ internal fun PersonalOrderSummaryProducerCard(
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.30f))
 
             lines.forEach { line ->
-                PersonalOrderSummaryLineRow(line = line)
+                Column(verticalArrangement = Arrangement.spacedBy(ReguertaThemeTokens.spacing.xs)) {
+                    PersonalOrderSummaryLineRow(line = line)
+                    line.note?.let { note ->
+                        Text(
+                            text = note,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.30f))

@@ -84,7 +84,8 @@ import Testing
         "packContainerQty": 0.5,
         "unitQty": 1
     ])
-    let snapshot = buildReceivedOrdersSnapshot(from: [singleBox, partialBox], statusesByOrderId: [:])
+    let lines = [singleBox, partialBox]
+    let snapshot = buildReceivedOrdersSnapshot(from: lines, statusesByOrderId: [:], purpose: .preparation)
     #expect(singleBox.packagingLine == partialBox.packagingLine)
     #expect(snapshot.byProductRows.map(\.containerQuantity) == [0.5, 1])
     #expect(Set(snapshot.byProductRows.map(\.id)).count == 2)
@@ -110,7 +111,8 @@ import Testing
     #expect(unrecognizedUnit.bulkQuantityKg == nil)
     #expect(packagedWeight.bulkQuantityKg == nil)
 
-    let snapshot = buildReceivedOrdersSnapshot(from: [countedGrams, measuredGrams], statusesByOrderId: [:])
+    let lines = [countedGrams, measuredGrams]
+    let snapshot = buildReceivedOrdersSnapshot(from: lines, statusesByOrderId: [:], purpose: .preparation)
     #expect(snapshot.byProductRows.first?.bulkQuantityKg == 0.4)
     #expect(snapshot.byProductRows.first?.packagingLine == "A granel")
     #expect(snapshot.byMemberGroups.first?.lines.compactMap(\.bulkQuantityKg) == [0.2, 0.2])
@@ -152,7 +154,7 @@ private func mixedCarrotOrderSnapshot() throws -> ReceivedOrdersSnapshot {
         "subtotal": 7
     ])
     let lines = [firstBulk, secondBulk, packaged, pieces, largeBox, boxBundle]
-    return buildReceivedOrdersSnapshot(from: lines, statusesByOrderId: [:])
+    return buildReceivedOrdersSnapshot(from: lines, statusesByOrderId: [:], purpose: .preparation)
 }
 
 private func receivedBulkOrderLine(_ orderId: String, _ overrides: [String: Any]) throws -> ReceivedOrderLineRecord {

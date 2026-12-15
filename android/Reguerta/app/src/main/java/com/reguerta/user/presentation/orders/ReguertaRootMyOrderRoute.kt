@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -36,11 +37,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Remove
@@ -54,8 +55,9 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -76,8 +78,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -94,6 +95,7 @@ import com.reguerta.user.data.firestore.ReguertaFirestoreCollection
 import com.reguerta.user.data.firestore.ReguertaFirestoreEnvironment
 import com.reguerta.user.data.firestore.ReguertaFirestorePath
 import com.reguerta.user.data.orders.readUnscopedProducerStatus
+import com.reguerta.user.data.orders.skipsEcoBasketPickupAtOrder
 import com.reguerta.user.data.firestore.ReguertaRuntimeEnvironment
 import com.reguerta.user.domain.access.Member
 import com.reguerta.user.domain.access.isProducer
@@ -193,13 +195,21 @@ private sealed interface MyOrderCheckoutDialogState {
 internal data class MyOrderCartSnapshot(
     val selectedQuantities: Map<String, Int>,
     val selectedEcoBasketOptions: Map<String, String>,
-)
+) {
+    fun hasSameSelectionAs(other: MyOrderCartSnapshot): Boolean =
+        selectedQuantities == other.selectedQuantities && selectedQuantities.keys.all { productId ->
+            val option = selectedEcoBasketOptions[productId] ?: EcoBasketOptionPickup
+            val otherOption = other.selectedEcoBasketOptions[productId] ?: EcoBasketOptionPickup
+            option == otherOption
+        }
+}
 
 private data class MyOrderConfirmedLine(
     val product: Product,
     val unitsSelected: Int,
     val quantityAtOrder: Double,
     val subtotal: Double,
+    val skipsEcoBasketPickup: Boolean,
 )
 
 private data class MyOrderConfirmedGroup(
@@ -222,6 +232,7 @@ private data class MyOrderPreviousOrderLine(
     val packagingLine: String,
     val quantityLabel: String,
     val subtotal: Double,
+    val skipsEcoBasketPickup: Boolean,
 )
 
 private data class MyOrderPreviousOrderGroup(
@@ -332,12 +343,14 @@ internal fun MyOrderRoute(
     val confirmedOrderGroups = remember(
         selectedProducts,
         selectedQuantities,
+        confirmedEcoBasketOptions,
         confirmedProducerStatusesByVendor,
         confirmedLegacyProducerStatus,
     ) {
         buildMyOrderConfirmedGroups(
             selectedProducts = selectedProducts,
             selectedQuantities = selectedQuantities,
+            confirmedEcoBasketOptions = confirmedEcoBasketOptions,
             producerStatusesByVendor = confirmedProducerStatusesByVendor,
             fallbackStatus = confirmedLegacyProducerStatus,
         )
@@ -358,10 +371,8 @@ internal fun MyOrderRoute(
         confirmedQuantities,
         confirmedEcoBasketOptions,
     ) {
-        hasConfirmedOrder && (
-            selectedQuantities != confirmedQuantities ||
-                selectedEcoBasketOptions != confirmedEcoBasketOptions
-            )
+        hasConfirmedOrder && !MyOrderCartSnapshot(selectedQuantities, selectedEcoBasketOptions)
+            .hasSameSelectionAs(MyOrderCartSnapshot(confirmedQuantities, confirmedEcoBasketOptions))
     }
     val isReadOnlyConfirmedView = remember(
         hasConfirmedOrder,
@@ -425,9 +436,7 @@ internal fun MyOrderRoute(
         } else {
             confirmedSnapshot
         }
-        val isSelectionEqualToConfirmed =
-            initialSelectionSnapshot.selectedQuantities == confirmedSnapshot.selectedQuantities &&
-                initialSelectionSnapshot.selectedEcoBasketOptions == confirmedSnapshot.selectedEcoBasketOptions
+        val isSelectionEqualToConfirmed = initialSelectionSnapshot.hasSameSelectionAs(confirmedSnapshot)
         isViewingConfirmedOrder = confirmedSnapshot.selectedQuantities.isNotEmpty() && isSelectionEqualToConfirmed
         selectedQuantities = initialSelectionSnapshot.selectedQuantities
         selectedEcoBasketOptions = initialSelectionSnapshot.selectedEcoBasketOptions
@@ -482,8 +491,9 @@ internal fun MyOrderRoute(
         seasonalCommitmentLimitsByProductId,
         hasRestoredCartState,
         isViewingConfirmedOrder,
+        isSubmittingCheckout,
     ) {
-        if (!hasRestoredCartState || isViewingConfirmedOrder) return@LaunchedEffect
+        if (!hasRestoredCartState || isViewingConfirmedOrder || isSubmittingCheckout) return@LaunchedEffect
         val sanitizedSelection = sanitizeMyOrderSelection(
             products = products,
             selectedQuantities = selectedQuantities,
@@ -503,7 +513,7 @@ internal fun MyOrderRoute(
     }
 
     val decreaseProduct: (Product) -> Unit = { product ->
-        if (!isReadOnlyMode) {
+        if (!isReadOnlyMode && !isSubmittingCheckout) {
             val currentQty = selectedQuantities[product.id].orZero
             if (currentQty > 0) {
                 val updatedQuantities = if (currentQty <= product.minimumSelectionCount) {
@@ -523,7 +533,7 @@ internal fun MyOrderRoute(
     }
 
     val increaseProduct: (Product) -> Unit = { product ->
-        if (!isReadOnlyMode) {
+        if (!isReadOnlyMode && !isSubmittingCheckout) {
             val currentQty = selectedQuantities[product.id].orZero
             if (
                 canIncrease(
@@ -632,7 +642,7 @@ internal fun MyOrderRoute(
                                         product = product,
                                         quantity = selectedQuantities[product.id].orZero,
                                         commitmentLimit = seasonalCommitmentLimitsByProductId[product.id],
-                                        isEditable = !isReadOnlyMode,
+                                        isEditable = !isReadOnlyMode && !isSubmittingCheckout,
                                         onIncrease = { increaseProduct(product) },
                                         onDecrease = { decreaseProduct(product) },
                                     )
@@ -714,11 +724,11 @@ internal fun MyOrderRoute(
                                             quantity = selectedQuantities[product.id].orZero,
                                             commitmentLimit = seasonalCommitmentLimitsByProductId[product.id],
                                             ecoBasketOption = selectedEcoBasketOptions[product.id],
-                                            isEditable = !isReadOnlyConfirmedView,
+                                            isEditable = !isReadOnlyConfirmedView && !isSubmittingCheckout,
                                             onIncrease = { increaseProduct(product) },
                                             onDecrease = { decreaseProduct(product) },
                                             onEcoBasketOptionChange = { selectedOption ->
-                                                if (!isReadOnlyConfirmedView) {
+                                                if (!isReadOnlyConfirmedView && !isSubmittingCheckout) {
                                                     selectedEcoBasketOptions =
                                                         selectedEcoBasketOptions + (product.id to selectedOption)
                                                 }
@@ -773,14 +783,18 @@ internal fun MyOrderRoute(
                                     return@checkoutClick
                                 }
 
+                                if (isSubmittingCheckout) return@checkoutClick
+                                val submittedOrder = MyOrderCartSnapshot(selectedQuantities, selectedEcoBasketOptions)
+                                val submittedTotal = cartTotal
+                                val submittedNoPickupUnits = noPickupEcoBasketUnits
+                                isSubmittingCheckout = true
                                 coroutineScope.launch {
-                                    isSubmittingCheckout = true
                                     val didPersist = submitCheckoutOrderToFirestore(
                                         currentMember = currentMember,
                                         weekKey = currentWeekKey,
                                         products = products,
-                                        selectedQuantities = selectedQuantities,
-                                        selectedEcoBasketOptions = selectedEcoBasketOptions,
+                                        selectedQuantities = submittedOrder.selectedQuantities,
+                                        selectedEcoBasketOptions = submittedOrder.selectedEcoBasketOptions,
                                     )
                                     isSubmittingCheckout = false
                                     if (!didPersist) {
@@ -791,15 +805,15 @@ internal fun MyOrderRoute(
                                     persistMyOrderConfirmedSnapshot(
                                         context = context,
                                         storageKey = cartStorageKey,
-                                        selectedQuantities = selectedQuantities,
-                                        selectedEcoBasketOptions = selectedEcoBasketOptions,
+                                        selectedQuantities = submittedOrder.selectedQuantities,
+                                        selectedEcoBasketOptions = submittedOrder.selectedEcoBasketOptions,
                                     )
-                                    confirmedQuantities = selectedQuantities
-                                    confirmedEcoBasketOptions = selectedEcoBasketOptions
+                                    confirmedQuantities = submittedOrder.selectedQuantities
+                                    confirmedEcoBasketOptions = submittedOrder.selectedEcoBasketOptions
                                     isViewingConfirmedOrder = true
                                     checkoutDialogState = MyOrderCheckoutDialogState.ReadyToSubmit(
-                                        total = cartTotal,
-                                        noPickupEcoBaskets = noPickupEcoBasketUnits,
+                                        total = submittedTotal,
+                                        noPickupEcoBaskets = submittedNoPickupUnits,
                                     )
                                 }
                             },
@@ -992,6 +1006,7 @@ private fun MyOrderConfirmedSummary(
 
 @Composable
 private fun MyOrderConfirmedProducerCard(group: MyOrderConfirmedGroup) {
+    val noPickupNote = stringResource(R.string.my_order_no_eco_basket_pickup_note)
     PersonalOrderSummaryProducerCard(
         companyName = group.companyName,
         statusLabel = group.producerStatus.statusLabel(),
@@ -1001,6 +1016,7 @@ private fun MyOrderConfirmedProducerCard(group: MyOrderConfirmedGroup) {
                 packagingLine = line.product.packagingLine(),
                 quantityLabel = confirmedLineQuantityLabel(line = line),
                 subtotal = line.subtotal,
+                note = noPickupNote.takeIf { line.skipsEcoBasketPickup },
             )
         },
         subtotal = group.subtotal,
@@ -1180,6 +1196,7 @@ private fun MyOrderPreviousProducerCard(group: MyOrderPreviousOrderGroup) {
     val locale = LocalConfiguration.current.locales[0]
     val singleQuantityLabel = stringResource(R.string.my_order_quantity_single)
     val pluralQuantityFormat = stringResource(R.string.my_order_quantity_plural_format)
+    val noPickupNote = stringResource(R.string.my_order_no_eco_basket_pickup_note)
     PersonalOrderSummaryProducerCard(
         companyName = group.companyName,
         lines = group.lines.map { line ->
@@ -1193,6 +1210,7 @@ private fun MyOrderPreviousProducerCard(group: MyOrderPreviousOrderGroup) {
                     pluralFormat = pluralQuantityFormat,
                 ),
                 subtotal = line.subtotal,
+                note = noPickupNote.takeIf { line.skipsEcoBasketPickup },
             )
         },
         subtotal = group.subtotal,
@@ -1535,10 +1553,13 @@ private fun SelectedProductCard(
                 isEditable = isEditable,
                 modifier = Modifier.align(Alignment.End),
             )
-            if (product.isEcoBasket && quantity > 0 && isEditable) {
-                EcoBasketOptionSelector(
-                    selectedOption = ecoBasketOption ?: EcoBasketOptionPickup,
-                    onOptionSelected = onEcoBasketOptionChange,
+            if (product.isEcoBasket && quantity > 0) {
+                EcoBasketNoPickupSwitch(
+                    cannotPickUp = ecoBasketOption == EcoBasketOptionNoPickup,
+                    enabled = isEditable,
+                    onCannotPickUpChange = { cannotPickUp ->
+                        onEcoBasketOptionChange(if (cannotPickUp) EcoBasketOptionNoPickup else EcoBasketOptionPickup)
+                    },
                 )
             }
         }
@@ -1546,75 +1567,39 @@ private fun SelectedProductCard(
 }
 
 @Composable
-private fun EcoBasketOptionSelector(
-    selectedOption: String,
-    onOptionSelected: (String) -> Unit,
+private fun EcoBasketNoPickupSwitch(
+    cannotPickUp: Boolean,
+    enabled: Boolean,
+    onCannotPickUpChange: (Boolean) -> Unit,
 ) {
-    Column(
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .toggleable(
+                value = cannotPickUp,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCannotPickUpChange,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(ReguertaThemeTokens.spacing.md),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(R.string.my_order_eco_basket_option_label),
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
+            text = stringResource(R.string.my_order_eco_basket_cannot_pick_up),
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
         )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            EcoBasketOptionButton(
-                title = stringResource(R.string.my_order_eco_basket_option_pickup),
-                isSelected = selectedOption == EcoBasketOptionPickup,
-                onClick = { onOptionSelected(EcoBasketOptionPickup) },
-                modifier = Modifier.weight(1f),
-            )
-            EcoBasketOptionButton(
-                title = stringResource(R.string.my_order_eco_basket_option_no_pickup),
-                isSelected = selectedOption == EcoBasketOptionNoPickup,
-                onClick = { onOptionSelected(EcoBasketOptionNoPickup) },
-                modifier = Modifier.weight(1f),
-            )
-        }
-    }
-}
-
-@Composable
-private fun EcoBasketOptionButton(
-    title: String,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    OutlinedButton(
-        onClick = onClick,
-        modifier = modifier.semantics { selected = isSelected },
-        shape = RoundedCornerShape(9.dp),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = if (isSelected) {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-            } else {
-                Color.Transparent
-            },
-            contentColor = if (isSelected) {
-                MaterialTheme.colorScheme.primary
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-        ),
-    ) {
-        if (isSelected) {
-            Icon(
-                imageVector = Icons.Default.Check,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Switch(
+            checked = cannotPickUp,
+            onCheckedChange = null,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(
+                uncheckedThumbColor = colors.onSurfaceVariant,
+                uncheckedTrackColor = colors.surfaceVariant,
+                uncheckedBorderColor = colors.onSurfaceVariant,
+            ),
         )
     }
 }
@@ -1723,6 +1708,7 @@ private fun buildMyOrderProducerGroups(
 private fun buildMyOrderConfirmedGroups(
     selectedProducts: List<Product>,
     selectedQuantities: Map<String, Int>,
+    confirmedEcoBasketOptions: Map<String, String>,
     producerStatusesByVendor: Map<String, MyOrderProducerStatus>,
     fallbackStatus: MyOrderProducerStatus,
 ): List<MyOrderConfirmedGroup> {
@@ -1737,6 +1723,7 @@ private fun buildMyOrderConfirmedGroups(
                 unitsSelected = unitsSelected,
                 quantityAtOrder = quantityAtOrder,
                 subtotal = quantityAtOrder * product.price,
+                skipsEcoBasketPickup = product.isEcoBasket && confirmedEcoBasketOptions[product.id] == EcoBasketOptionNoPickup,
             )
         }
     }
@@ -2192,6 +2179,7 @@ private fun Map<String, Any>.toMyOrderPreviousLine(): MyOrderPreviousOrderLine {
             unitAbbreviation = (this["unitAbbreviation"] as? String)?.trim(),
         ),
         subtotal = subtotal,
+        skipsEcoBasketPickup = skipsEcoBasketPickupAtOrder(),
     )
 }
 
@@ -2499,8 +2487,7 @@ internal suspend fun submitCheckoutOrderToFirestore(
                     unitsSelected = selectedUnits,
                     quantityAtOrder = quantityAtOrder,
                     subtotal = subtotal,
-                    ecoBasketOption = selectedEcoBasketOptions[product.id]
-                        ?.takeIf { option -> option == EcoBasketOptionPickup || option == EcoBasketOptionNoPickup },
+                    ecoBasketOption = ecoBasketOptionAtCheckout(product.isEcoBasket, selectedEcoBasketOptions[product.id]),
                 )
             }
             .toList()

@@ -154,7 +154,8 @@ private struct OrderSummaryList: View {
                                 singleLabel: l10n(AccessL10nKey.orderHistoryQuantitySingle),
                                 pluralFormat: l10n(AccessL10nKey.orderHistoryQuantityPluralFormat)
                             ),
-                            subtotalText: line.subtotal.euroCurrencyText(locale: locale)
+                            subtotalText: line.subtotal.euroCurrencyText(locale: locale),
+                            skipsEcoBasketPickup: line.skipsEcoBasketPickup
                         )
                     },
                     totalText: l10n(

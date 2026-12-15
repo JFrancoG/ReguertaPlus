@@ -480,6 +480,8 @@
     <string name="my_order_eco_basket_option_label">Opción de ecocesta</string>
     <string name="my_order_eco_basket_option_pickup">Recoger</string>
     <string name="my_order_eco_basket_option_no_pickup">No recoger</string>
+    <string name="my_order_eco_basket_cannot_pick_up">No puedo recoger mi ecocesta</string>
+    <string name="my_order_no_eco_basket_pickup_note">No recoges la ecocesta</string>
     <string name="my_order_price_per_unit_format">%1$s / ud.</string>
     <string name="my_order_price_per_kg_format">%1$s / kg</string>
     <string name="my_order_stock_remaining_format">Quedan: %1$s uds.</string>
@@ -534,6 +536,8 @@
     <string name="received_orders_loading_title">Cargando pedidos recibidos…</string>
     <string name="received_orders_loading_body">Recopilando líneas de pedido del productor para esta semana.</string>
     <string name="received_orders_empty_title">Sin pedidos recibidos</string>
+    <string name="received_orders_preparation_products_empty">No hay productos para preparar</string>
+    <string name="received_orders_no_eco_basket_pickup_note">No recoge la ecocesta</string>
     <string name="received_orders_empty_body_format">No hay líneas de pedido para preparar en la semana %1$s.</string>
     <string name="received_orders_history_empty">No hay pedidos recibidos para esta semana.</string>
     <string name="received_orders_history_title_label">Pedidos recibidos</string>

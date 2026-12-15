@@ -145,7 +145,6 @@ extension MyOrderRouteView {
 
     @ViewBuilder func selectedProductCard(_ product: Product) -> some View {
         let quantity = viewModel.quantity(for: product)
-        let selectedOption = viewModel.selectedEcoBasketOption(for: product)
 
         reguertaListItemCard {
             VStack(alignment: .leading, spacing: 0) {
@@ -182,13 +181,8 @@ extension MyOrderRouteView {
 
                 if product.isEcoBasket, quantity > 0, !viewModel.isReadOnlyMode {
                     Spacer().frame(height: tokens.spacing.md)
-                    ecoBasketOptionSelector(
-                        selectedOption: selectedOption,
-                        onOptionSelected: { option in
-                            viewModel.selectEcoBasketOption(productId: product.id, option: option)
-                        }
-                    )
-                    .padding(.horizontal, tokens.spacing.md)
+                    ecoBasketNoPickupToggle(for: product)
+                        .padding(.horizontal, tokens.spacing.md)
                 }
                 Spacer().frame(height: tokens.spacing.lg)
             }
@@ -275,70 +269,27 @@ extension MyOrderRouteView {
         )
     }
 
-    @ViewBuilder
-    func ecoBasketOptionSelector(
-        selectedOption: String,
-        onOptionSelected: @escaping (String) -> Void
-    ) -> some View {
-        VStack(alignment: .leading, spacing: tokens.spacing.xs) {
-            Text(LocalizedStringKey(AccessL10nKey.myOrderEcoBasketOptionLabel))
-                .font(tokens.typography.label.weight(.semibold))
-                .foregroundStyle(tokens.colors.textPrimary)
-
-            HStack(spacing: tokens.spacing.sm) {
-                ecoBasketOptionButton(
-                    title: LocalizedStringKey(AccessL10nKey.myOrderEcoBasketOptionPickup),
-                    isSelected: selectedOption == ecoBasketOptionPickup,
-                    onTap: { onOptionSelected(ecoBasketOptionPickup) }
-                )
-                ecoBasketOptionButton(
-                    title: LocalizedStringKey(AccessL10nKey.myOrderEcoBasketOptionNoPickup),
-                    isSelected: selectedOption == ecoBasketOptionNoPickup,
-                    onTap: { onOptionSelected(ecoBasketOptionNoPickup) }
-                )
-            }
-        }
-    }
-
-    @ViewBuilder
-    func ecoBasketOptionButton(
-        title: LocalizedStringKey,
-        isSelected: Bool,
-        onTap: @escaping () -> Void
-    ) -> some View {
-        Button(action: onTap) {
-            HStack(spacing: tokens.spacing.xs) {
-                if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .accessibilityHidden(true)
+    private func ecoBasketNoPickupToggle(for product: Product) -> some View {
+        Toggle(
+            isOn: Binding(
+                get: { viewModel.selectedEcoBasketOption(for: product) == ecoBasketOptionNoPickup },
+                set: { cannotPickUp in
+                    viewModel.selectEcoBasketOption(
+                        productId: product.id,
+                        option: cannotPickUp ? ecoBasketOptionNoPickup : ecoBasketOptionPickup
+                    )
                 }
-                Text(title)
-            }
-                .font(tokens.typography.bodySecondary.weight(.semibold))
-                .foregroundStyle(isSelected ? tokens.colors.actionPrimary : tokens.colors.textSecondary)
-                .frame(maxWidth: .infinity)
-                .frame(minHeight: tokens.layout.minimumTouchTarget)
-                .padding(.vertical, tokens.spacing.xs)
-                .background(
-                    RoundedRectangle(cornerRadius: tokens.radius.sm)
-                        .fill(
-                            isSelected
-                                ? tokens.colors.actionPrimary.opacity(0.14)
-                                : tokens.colors.surfacePrimary
-                        )
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: tokens.radius.sm)
-                        .stroke(
-                            isSelected
-                                ? tokens.colors.actionPrimary
-                                : tokens.colors.borderSubtle,
-                            lineWidth: 1
-                        )
-                )
+            )
+        ) {
+            Text(LocalizedStringKey(AccessL10nKey.myOrderEcoBasketNoPickupToggle))
+                .font(tokens.typography.labelRegular)
+                .foregroundStyle(tokens.colors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .tint(tokens.colors.controlAccent)
+        .frame(minHeight: tokens.layout.minimumTouchTarget)
+        .disabled(viewModel.isSubmittingCheckout)
+        .accessibilityIdentifier("myOrder.ecoBasket.noPickup.\(product.id)")
     }
 
 }

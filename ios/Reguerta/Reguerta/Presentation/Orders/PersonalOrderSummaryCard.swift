@@ -6,6 +6,7 @@ struct PersonalOrderSummaryLineContent: Identifiable {
     let packagingLine: String
     let quantityText: String
     let subtotalText: String
+    var skipsEcoBasketPickup = false
 
     func displayedPackagingLine(singleUnitLabel: String) -> String {
         let legacySingleUnit = "1 \(ProductMeasureOption.unit.abbreviation)"
@@ -74,11 +75,20 @@ private struct PersonalOrderSummaryLineRow: View {
     @ScaledMetric(relativeTo: .body) private var productColumnIdealWidth: CGFloat = 160
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            wideSummaryRow
-            compactSummaryRow
+        VStack(alignment: .leading, spacing: tokens.spacing.xs) {
+            ViewThatFits(in: .horizontal) {
+                wideSummaryRow
+                compactSummaryRow
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if line.skipsEcoBasketPickup {
+                Text(LocalizedStringKey(AccessL10nKey.myOrderSummaryNoPickup))
+                    .font(tokens.typography.bodySecondary)
+                    .foregroundStyle(tokens.colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 

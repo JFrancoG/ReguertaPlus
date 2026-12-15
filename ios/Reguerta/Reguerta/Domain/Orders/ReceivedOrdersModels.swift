@@ -44,6 +44,7 @@ struct ReceivedOrderLineRecord: Identifiable, Equatable {
     let isWeightPricing: Bool
     let isBulkContainer: Bool
     let subtotal: Double
+    let skipsEcoBasketPickup: Bool
 
     var dedupKey: String {
         "\(orderId)|\(consumerId)|\(productId)"
@@ -157,6 +158,7 @@ struct ReceivedOrdersMemberLine: Identifiable, Equatable {
     let quantityUnitPlural: String
     let subtotal: Double
     var bulkQuantityKg: Double?
+    var skipsEcoBasketPickup = false
 
     func quantityUnitLabel() -> String {
         receivedOrdersIsApproximatelyOne(quantity) ? quantityUnitSingular : quantityUnitPlural

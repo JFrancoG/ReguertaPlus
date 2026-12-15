@@ -31,6 +31,7 @@ As a producer I want to review received orders by product and by member so that 
 ## Acceptance criteria
 
 - During enabled period, tabs by product and by member are visible.
+- **Por producto** counts baskets to pick up. **Por regüertense** keeps the basket with **No recoge la ecocesta**, its saved status and the paid amount.
 - The product card places the image near the leading edge and the quantity near the trailing edge. The amount can move below the description with accessibility text sizes.
 - The two producer tabs show the saved package count or bulk weight in kilograms. Product aggregates keep different packaging compositions separate from each other and from bulk kilograms. Existing line and order totals are preserved.
 - Outside enabled period, access appears disabled.

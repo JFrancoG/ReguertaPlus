@@ -380,7 +380,13 @@ private fun orderSummaryLine(payload: Map<String, Any>): OrderSummaryLine {
             unitAbbreviation = (payload["unitAbbreviation"] as? String)?.trim(),
         ),
         subtotal = subtotal,
+        skipsEcoBasketPickup = payload.skipsEcoBasketPickupAtOrder(),
     )
+}
+
+internal fun Map<String, Any?>.skipsEcoBasketPickupAtOrder(): Boolean {
+    val option = if (containsKey("ecoBasketOptionAtOrder")) this["ecoBasketOptionAtOrder"] else this["ecoBasketOption"]
+    return option == "no_pickup"
 }
 
 private fun orderPackagingLine(payload: Map<String, Any>): String {
@@ -428,6 +434,12 @@ internal fun buildReceivedOrdersSnapshot(
     statusesByOrderId: Map<String, ReceivedOrderProducerStatus>,
 ): ReceivedOrdersSnapshot {
     val byProductRows = lines.toReceivedOrdersProductRows()
+    val linesToPrepare = lines.filterNot(ReceivedOrderLineRecord::skipsEcoBasketPickup)
+    val preparationProductRows = if (linesToPrepare.size == lines.size) {
+        byProductRows
+    } else {
+        linesToPrepare.toReceivedOrdersProductRows()
+    }
 
     val byMemberGroups = lines.groupBy { line ->
         "${line.consumerId}|${line.consumerDisplayName}"
@@ -445,6 +457,7 @@ internal fun buildReceivedOrdersSnapshot(
                 quantityUnitPlural = bulkUnit ?: line.quantityUnitPlural,
                 subtotal = line.subtotal,
                 isBulkWeight = bulkQuantityKg != null,
+                skipsEcoBasketPickup = line.skipsEcoBasketPickup,
             )
         }.sortedBy { it.productName.lowercase(Locale.ROOT) }
         ReceivedOrdersMemberGroup(
@@ -461,6 +474,7 @@ internal fun buildReceivedOrdersSnapshot(
         byProductRows = byProductRows,
         byMemberGroups = byMemberGroups,
         generalTotal = lines.sumOf(ReceivedOrderLineRecord::subtotal),
+        preparationProductRows = preparationProductRows,
     )
 }
 
@@ -564,6 +578,7 @@ internal fun receivedOrderLineRecord(
         isWeightPricing = isWeightPricing,
         subtotal = subtotal,
         bulkWeightUnit = if (isWeightPricing) payload.receivedOrderBulkWeightUnit() else null,
+        skipsEcoBasketPickup = payload.skipsEcoBasketPickupAtOrder(),
     )
 }
 

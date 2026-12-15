@@ -74,6 +74,8 @@ extension AccessL10nKey {
     static let myOrderStockSoldOut = "my_order.stock.sold_out"
     static let myOrderFinalizeAction = "my_order.finalize_action"
     static let myOrderFinalizeUpdateAction = "my_order.finalize_update_action"
+    static let myOrderSummaryNoPickup = "my_order.confirmed.no_pickup"
+    static let myOrderEcoBasketNoPickupToggle = "my_order.eco_basket.no_pickup_toggle"
     static let myOrderEcoBasketOptionLabel = "my_order.eco_basket.option_label"
     static let myOrderEcoBasketOptionPickup = "my_order.eco_basket.option_pickup"
     static let myOrderEcoBasketOptionNoPickup = "my_order.eco_basket.option_no_pickup"

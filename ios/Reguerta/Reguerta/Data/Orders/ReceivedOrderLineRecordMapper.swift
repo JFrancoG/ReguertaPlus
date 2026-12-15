@@ -51,7 +51,8 @@ func receivedOrderLineRecord(from data: [String: Any], fallbackDocumentID: Strin
         measureUnitAbbreviation: measureUnitAbbreviation,
         isWeightPricing: pricingMode == ProductPricingMode.weight.rawValue,
         isBulkContainer: container.option == .bulk,
-        subtotal: subtotal
+        subtotal: subtotal,
+        skipsEcoBasketPickup: orderLineSkipsEcoBasketPickup(from: data)
     )
 }
 

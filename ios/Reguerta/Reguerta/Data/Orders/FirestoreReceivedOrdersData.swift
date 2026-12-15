@@ -2,11 +2,16 @@ import FirebaseFirestore
 import Foundation
 import Synchronization
 
+enum ReceivedOrdersSnapshotPurpose {
+    case preparation
+    case history
+}
+
 extension FirestoreOrdersRepository {
     func fetchReceivedOrdersSnapshotForProducer(
         producerId: String,
         targetWeekKey: String,
-        synchronizesUnreadStatuses: Bool = true,
+        purpose: ReceivedOrdersSnapshotPurpose,
         environment: ReguertaFirestoreEnvironment
     ) async throws -> ReceivedOrdersSnapshot? {
         let firestorePath = ReguertaFirestorePath(environment: environment)
@@ -22,7 +27,7 @@ extension FirestoreOrdersRepository {
             environment: environment
         )
         let synchronizedStatuses: [String: ProducerOrderStatus]
-        if synchronizesUnreadStatuses {
+        if purpose == .preparation {
             synchronizedStatuses = await synchronizeUnreadReceivedOrderStatuses(
                 statusesByOrderId: statusesByOrderId,
                 producerId: producerId,
@@ -32,7 +37,7 @@ extension FirestoreOrdersRepository {
             synchronizedStatuses = statusesByOrderId
         }
 
-        return buildReceivedOrdersSnapshot(from: lines, statusesByOrderId: synchronizedStatuses)
+        return buildReceivedOrdersSnapshot(from: lines, statusesByOrderId: synchronizedStatuses, purpose: purpose)
     }
 
     func fetchReceivedOrderHistoryWeekKeys(
@@ -294,12 +299,15 @@ extension FirestoreOrdersRepository {
     }
 }
 
+/// Preparation counts only items for pickup. Paid lines and totals stay available in both views.
 func buildReceivedOrdersSnapshot(
     from lines: [ReceivedOrderLineRecord],
-    statusesByOrderId: [String: ProducerOrderStatus]
+    statusesByOrderId: [String: ProducerOrderStatus],
+    purpose: ReceivedOrdersSnapshotPurpose
 ) -> ReceivedOrdersSnapshot {
-    ReceivedOrdersSnapshot(
-        byProductRows: buildReceivedOrdersProductRows(from: lines),
+    let productLines = purpose == .preparation ? lines.filter { !$0.skipsEcoBasketPickup } : lines
+    return ReceivedOrdersSnapshot(
+        byProductRows: buildReceivedOrdersProductRows(from: productLines),
         byMemberGroups: buildReceivedOrdersMemberGroups(from: lines, statusesByOrderId: statusesByOrderId),
         generalTotal: receivedOrdersGeneralTotal(from: lines)
     )
@@ -401,7 +409,8 @@ private func buildReceivedOrdersMemberLines(from lines: [ReceivedOrderLineRecord
             quantityUnitSingular: line.quantityUnitSingular,
             quantityUnitPlural: line.quantityUnitPlural,
             subtotal: line.subtotal,
-            bulkQuantityKg: bulkQuantityKg
+            bulkQuantityKg: bulkQuantityKg,
+            skipsEcoBasketPickup: line.skipsEcoBasketPickup
         )
     }.sorted { lhs, rhs in
         lhs.productName.localizedCaseInsensitiveCompare(rhs.productName) == .orderedAscending

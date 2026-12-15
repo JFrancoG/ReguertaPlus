@@ -1,5 +1,15 @@
 # HU-084 provisional review
 
+## Paid Ecocesta pickup choice
+
+The cart switch **No puedo recoger mi ecocesta** is off by default. Editing a saved order starts with the saved choice. After saving, the personal order summary and weekly history show **No recoges la ecocesta** below the line when pickup is off.
+
+**Pedidos a preparar → Por producto** counts only items for pickup. If every line is a basket without pickup, it shows **No hay productos para preparar**. **Por regüertense** keeps the paid line, its status and **No recoge la ecocesta**. The producer's read-only history keeps all paid quantities and shows the same notice by member. Two paid baskets at €13 each, one for pickup, produce a preparation count of one and a paid total of €26.
+
+The native checkout continues writing `ecoBasketOptionAtOrder` using the catalog's Ecocesta designation. Readers fall back to the migrated `ecoBasketOption` only if the current field is absent. This preserves existing order-line snapshots, including those without usable package metadata.
+
+Local validation. Android API 35 passed lint, 643 unit tests and 45 connected tests, with five optional skips. iPhone 17 with iOS 26.5 passed SwiftLint, 1,017 unit tests with one optional skip, and five UI tests. Focused native fixtures checked one basket in preparation, two in history, the notice below Marta’s Ecocesta and the €26 paid total. Android also checked the preparation card when the only paid basket will not be collected.
+
 ## Quantities and units in producer orders
 
 **Pedidos a preparar** and the producer history both show the count of packages or pieces for packaged products and the weight in kilograms for bulk products. The readers use the unit saved with the order line and convert recognized legacy gram snapshots using the existing weight-or-step interpretation. The aggregate for a product separates boxes, pieces and distinct package compositions from the kilogram total. The same stored line can be shown by product and by member with its existing price and subtotal. Historical lookups keep their read-only behavior.

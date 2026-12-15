@@ -116,9 +116,8 @@ func buildMyOrderCheckoutLineSnapshots(
         let quantityAtOrder = product.selectedQuantity(selectionCount: selectedUnits)
         let subtotal = quantityAtOrder * product.price
         let selectedOption = selectedEcoBasketOptions[product.id]
-        let ecoBasketOption = (selectedOption == ecoBasketOptionPickup || selectedOption == ecoBasketOptionNoPickup)
-            ? selectedOption
-            : nil
+        let isPickupChoice = selectedOption == ecoBasketOptionPickup || selectedOption == ecoBasketOptionNoPickup
+        let ecoBasketOption = product.isEcoBasket && isPickupChoice ? selectedOption : nil
         return MyOrderCheckoutLineSnapshot(
             product: product,
             quantityAtOrder: quantityAtOrder,

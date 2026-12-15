@@ -240,6 +240,7 @@ private fun OrderSummaryList(
 private fun OrderSummaryProducerCard(group: OrderSummaryGroup, locale: Locale) {
     val singleQuantityLabel = stringResource(R.string.my_order_quantity_single)
     val pluralQuantityFormat = stringResource(R.string.my_order_quantity_plural_format)
+    val noPickupNote = stringResource(R.string.my_order_no_eco_basket_pickup_note)
     PersonalOrderSummaryProducerCard(
         companyName = group.companyName,
         lines = group.lines.map { line ->
@@ -253,6 +254,7 @@ private fun OrderSummaryProducerCard(group: OrderSummaryGroup, locale: Locale) {
                     pluralFormat = pluralQuantityFormat,
                 ),
                 subtotal = line.subtotal,
+                note = noPickupNote.takeIf { line.skipsEcoBasketPickup },
             )
         },
         subtotal = group.subtotal,

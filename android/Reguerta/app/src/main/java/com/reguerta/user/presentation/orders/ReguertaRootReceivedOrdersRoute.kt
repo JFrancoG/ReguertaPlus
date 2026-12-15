@@ -426,8 +426,16 @@ private fun ReceivedOrdersSummaryList(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (selectedTab == ReceivedOrdersRouteTab.BY_PRODUCT) {
+            if (snapshot.preparationProductRows.isEmpty()) {
+                item {
+                    MyOrderNotice(
+                        message = stringResource(R.string.received_orders_preparation_products_empty),
+                        messageStyle = MaterialTheme.typography.titleMedium,
+                    )
+                }
+            }
             items(
-                items = snapshot.byProductRows,
+                items = snapshot.preparationProductRows,
                 key = ReceivedOrdersProductRow::id,
             ) { row ->
                 ReceivedOrdersProductCard(row = row)
@@ -778,6 +786,7 @@ private fun ReceivedOrdersMemberLineRow(line: ReceivedOrdersMemberLine) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            ReceivedOrdersPickupNotice(line)
         }
 
         ReceivedOrdersVerticalDivider(height = 50.dp)
@@ -821,6 +830,17 @@ private fun ReceivedOrdersInfoCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+    }
+}
+
+@Composable
+internal fun ReceivedOrdersPickupNotice(line: ReceivedOrdersMemberLine) {
+    if (line.skipsEcoBasketPickup) {
+        Text(
+            text = stringResource(R.string.received_orders_no_eco_basket_pickup_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

@@ -14,6 +14,7 @@ As a member with commitments I want the system to validate my obligations before
 - If required commitment items are missing, confirmation is blocked with a warning.
 - If commitments are met, order confirmation is allowed.
 - Eco-basket commitment accepts either `pickup` or `no_pickup` option, and both remain paid.
+- The cart defaults to pickup and restores the saved choice when editing. The saved order and personal history show **No recoges la ecocesta** below the paid line when pickup is off.
 - Eco-basket price is identical across `pickup`/`no_pickup` and parity producers.
 
 ## Scope

@@ -15,6 +15,10 @@ import kotlin.math.roundToInt
 
 internal const val EcoBasketOptionPickup = "pickup"
 internal const val EcoBasketOptionNoPickup = "no_pickup"
+
+internal fun ecoBasketOptionAtCheckout(isEcoBasket: Boolean, option: String?): String? =
+    option?.takeIf { isEcoBasket && (it == EcoBasketOptionPickup || it == EcoBasketOptionNoPickup) }
+
 private val CommitmentDiacriticMarksRegex = "\\p{Mn}+".toRegex()
 private val CommitmentTokenRegex = "[a-z0-9]+".toRegex()
 

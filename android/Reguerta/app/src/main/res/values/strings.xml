@@ -480,6 +480,8 @@
     <string name="my_order_eco_basket_option_label">Eco-basket option</string>
     <string name="my_order_eco_basket_option_pickup">Pickup</string>
     <string name="my_order_eco_basket_option_no_pickup">No pickup</string>
+    <string name="my_order_eco_basket_cannot_pick_up">I can’t pick up my eco-basket</string>
+    <string name="my_order_no_eco_basket_pickup_note">You are not picking up the eco-basket</string>
     <string name="my_order_price_per_unit_format">%1$s / unit</string>
     <string name="my_order_price_per_kg_format">%1$s / kg</string>
     <string name="my_order_stock_remaining_format">Remaining: %1$s units</string>
@@ -534,6 +536,8 @@
     <string name="received_orders_loading_title">Loading received orders…</string>
     <string name="received_orders_loading_body">Collecting producer order lines for this week.</string>
     <string name="received_orders_empty_title">No received orders</string>
+    <string name="received_orders_preparation_products_empty">No products to prepare</string>
+    <string name="received_orders_no_eco_basket_pickup_note">The member won’t pick up the eco-basket</string>
     <string name="received_orders_empty_body_format">There are no received order lines for week %1$s.</string>
     <string name="received_orders_history_empty">There are no received orders for this week.</string>
     <string name="received_orders_history_title_label">Received orders</string>

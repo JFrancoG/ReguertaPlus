@@ -176,7 +176,9 @@ extension MyOrderRouteViewModel {
                 product: product,
                 unitsSelected: unitsSelected,
                 quantityAtOrder: quantityAtOrder,
-                subtotal: quantityAtOrder * product.price
+                subtotal: quantityAtOrder * product.price,
+                skipsEcoBasketPickup: product.isEcoBasket
+                    && confirmedEcoBasketOptions[product.id] == ecoBasketOptionNoPickup
             )
         }
 

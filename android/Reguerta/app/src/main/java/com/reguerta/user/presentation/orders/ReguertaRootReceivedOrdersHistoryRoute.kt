@@ -367,6 +367,7 @@ private fun ReceivedOrdersHistoryMemberLineRow(line: ReceivedOrdersMemberLine) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            ReceivedOrdersPickupNotice(line)
         }
         Column(horizontalAlignment = Alignment.End) {
             ReceivedOrdersMemberQuantity(line)

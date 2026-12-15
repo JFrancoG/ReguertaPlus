@@ -115,7 +115,8 @@ extension MyOrderRouteView {
                     productName: line.product.name,
                     packagingLine: viewModel.packContainerLine(for: line.product),
                     quantityText: confirmedQuantityLabel(for: line),
-                    subtotalText: line.subtotal.euroCurrencyText(locale: presentationLocale)
+                    subtotalText: line.subtotal.euroCurrencyText(locale: presentationLocale),
+                    skipsEcoBasketPickup: line.skipsEcoBasketPickup
                 )
             },
             totalText: l10n(
@@ -140,7 +141,8 @@ extension MyOrderRouteView {
                         singleLabel: l10n(AccessL10nKey.myOrderQuantitySingle),
                         pluralFormat: l10n(AccessL10nKey.myOrderQuantityPluralFormat)
                     ),
-                    subtotalText: line.subtotal.euroCurrencyText(locale: presentationLocale)
+                    subtotalText: line.subtotal.euroCurrencyText(locale: presentationLocale),
+                    skipsEcoBasketPickup: line.skipsEcoBasketPickup
                 )
             },
             totalText: l10n(

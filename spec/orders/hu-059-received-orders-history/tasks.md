@@ -35,6 +35,7 @@
 - [x] Share the week picker and keep the selected range legible at enlarged text sizes. [Picker review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#shared-order-history-week-selector).
 - [x] Align the compact tabs, product image fallback, and card surfaces with the preparation route. [Producer card review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#producer-order-cards-and-tabs).
 - [x] Apply the same quantity and unit display to preparation and both historical tabs, including legacy gram snapshots. [Producer quantities review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#quantities-and-units-in-producer-orders).
+- [x] Verify the saved Ecocesta pickup choice and paid amounts. [Pickup review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#paid-ecocesta-pickup-choice).
 
 ## 6. Documentation
 - [x] Update issue mirror with implementation notes and validation evidence.

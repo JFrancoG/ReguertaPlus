@@ -83,7 +83,11 @@ struct ReceivedOrdersRouteView: View {
                     }
                 }
             case .loaded(let snapshot):
-                loadedContent(snapshot)
+                if viewModel.selectedTab == .byProduct, snapshot.byProductRows.isEmpty {
+                    infoCard(title: l10n(AccessL10nKey.receivedOrdersNoProductsToPrepare))
+                } else {
+                    loadedContent(snapshot)
+                }
             }
         }
     }
@@ -139,15 +143,17 @@ private extension ReceivedOrdersRouteView {
         .accessibilityIdentifier("receivedOrders.summaryContent")
     }
 
-    @ViewBuilder func infoCard(title: String, body: String) -> some View {
+    @ViewBuilder func infoCard(title: String, body: String? = nil) -> some View {
         reguertaCard {
             VStack(alignment: .leading, spacing: tokens.spacing.sm) {
                 Text(title)
                     .font(tokens.typography.titleCard.weight(.semibold))
                     .foregroundStyle(tokens.colors.textPrimary)
-                Text(body)
-                    .font(tokens.typography.bodySecondary)
-                    .foregroundStyle(tokens.colors.textSecondary)
+                if let body {
+                    Text(body)
+                        .font(tokens.typography.bodySecondary)
+                        .foregroundStyle(tokens.colors.textSecondary)
+                }
             }
         }
     }
