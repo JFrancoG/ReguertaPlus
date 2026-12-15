@@ -9503,23 +9503,6 @@
         }
       }
     },
-    "received_orders.empty.body_format" : {
-      "extractionState" : "manual",
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "There are no order lines to prepare for week %@."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "No hay líneas de pedido para preparar en la semana %@."
-          }
-        }
-      }
-    },
     "received_orders.empty.products" : {
       "extractionState" : "manual",
       "localizations" : {
@@ -9543,13 +9526,13 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No received orders"
+            "value" : "No orders to prepare"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Sin pedidos recibidos"
+            "value" : "No hay pedidos para preparar"
           }
         }
       }

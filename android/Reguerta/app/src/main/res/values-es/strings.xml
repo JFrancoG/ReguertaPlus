@@ -562,10 +562,9 @@
     <string name="received_orders_window_closed_body">Desde entonces y hasta el día de reparto, podrás revisar los pedidos y marcarlos como preparados.</string>
     <string name="received_orders_loading_title">Cargando pedidos recibidos…</string>
     <string name="received_orders_loading_body">Recopilando líneas de pedido del productor para esta semana.</string>
-    <string name="received_orders_empty_title">Sin pedidos recibidos</string>
+    <string name="received_orders_empty_title">No hay pedidos para preparar</string>
     <string name="received_orders_preparation_products_empty">No hay productos para preparar</string>
     <string name="received_orders_no_eco_basket_pickup_note">No recoge la ecocesta</string>
-    <string name="received_orders_empty_body_format">No hay líneas de pedido para preparar en la semana %1$s.</string>
     <string name="received_orders_history_empty">No hay pedidos recibidos para esta semana.</string>
     <string name="received_orders_history_title_label">Pedidos recibidos</string>
     <string name="received_orders_error_title">No se pudieron cargar los pedidos</string>

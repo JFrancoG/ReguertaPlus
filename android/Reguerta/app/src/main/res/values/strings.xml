@@ -562,10 +562,9 @@
     <string name="received_orders_window_closed_body">From then until delivery day, you can review orders and mark them as prepared.</string>
     <string name="received_orders_loading_title">Loading received orders…</string>
     <string name="received_orders_loading_body">Collecting producer order lines for this week.</string>
-    <string name="received_orders_empty_title">No received orders</string>
+    <string name="received_orders_empty_title">No orders to prepare</string>
     <string name="received_orders_preparation_products_empty">No products to prepare</string>
     <string name="received_orders_no_eco_basket_pickup_note">The member won’t pick up the eco-basket</string>
-    <string name="received_orders_empty_body_format">There are no received order lines for week %1$s.</string>
     <string name="received_orders_history_empty">There are no received orders for this week.</string>
     <string name="received_orders_history_title_label">Received orders</string>
     <string name="received_orders_error_title">Could not load received orders</string>

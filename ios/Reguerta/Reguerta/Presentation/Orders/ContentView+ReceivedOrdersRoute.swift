@@ -2,6 +2,7 @@ import SwiftUI
 
 struct ReceivedOrdersRouteView: View {
     @Environment(\.reguertaMotionPolicy) private var motionPolicy
+    @Environment(\.locale) private var locale
 
     let tokens: ReguertaDesignTokens
     let viewModel: ReceivedOrdersRouteViewModel
@@ -61,25 +62,19 @@ struct ReceivedOrdersRouteView: View {
             case .empty:
                 infoCard(
                     title: l10n(AccessL10nKey.receivedOrdersEmptyTitle),
-                    body: l10n(
-                        AccessL10nKey.receivedOrdersEmptyBodyFormat,
-                        viewModel.window.targetWeekKey
-                    )
+                    body: orderHistoryWeekOption(
+                        weekKey: viewModel.window.targetWeekKey,
+                        locale: reguertaPresentationLocale(fallback: locale)
+                    )?.rangeLabel
                 )
             case .error:
-                reguertaCard {
-                    VStack(alignment: .leading, spacing: tokens.spacing.md) {
-                        Text(l10n(AccessL10nKey.receivedOrdersErrorTitle))
-                            .font(tokens.typography.titleCard.weight(.semibold))
-                            .foregroundStyle(tokens.colors.feedbackError)
-                        Text(l10n(AccessL10nKey.receivedOrdersErrorBody))
-                            .font(tokens.typography.bodySecondary)
-                            .foregroundStyle(tokens.colors.textSecondary)
-                        reguertaButton(LocalizedStringKey(AccessL10nKey.receivedOrdersRetry)) {
-                            Task {
-                                await viewModel.retry()
-                            }
-                        }
+                OrderLoadFailureCard(
+                    message: LocalizedStringKey(AccessL10nKey.receivedOrdersErrorTitle),
+                    detail: LocalizedStringKey(AccessL10nKey.receivedOrdersErrorBody),
+                    retryTitle: LocalizedStringKey(AccessL10nKey.receivedOrdersRetry)
+                ) {
+                    Task {
+                        await viewModel.retry()
                     }
                 }
             case .loaded(let snapshot):

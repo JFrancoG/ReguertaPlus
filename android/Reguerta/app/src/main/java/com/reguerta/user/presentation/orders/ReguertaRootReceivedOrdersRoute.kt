@@ -23,14 +23,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -50,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.painterResource
@@ -78,6 +80,7 @@ import com.reguerta.user.domain.orders.ReceivedOrdersMemberGroup
 import com.reguerta.user.domain.orders.ReceivedOrdersMemberLine
 import com.reguerta.user.domain.orders.ReceivedOrdersProductRow
 import com.reguerta.user.domain.orders.ReceivedOrdersSnapshot
+import com.reguerta.user.domain.orders.orderHistoryWeekOption
 import com.reguerta.user.domain.shifts.ShiftAssignment
 import com.reguerta.user.ui.components.auth.ReguertaDialog
 import com.reguerta.user.ui.components.auth.ReguertaDialogAction
@@ -214,12 +217,19 @@ private fun ReceivedOrdersContent(
                     modifier = Modifier.weight(1f),
                 )
 
-                ReceivedOrdersLoadState.Empty -> ReceivedOrdersInfoCard(
-                    title = stringResource(R.string.received_orders_empty_title),
-                    body = stringResource(R.string.received_orders_empty_body_format, state.window.targetWeekKey),
+                ReceivedOrdersLoadState.Empty -> MyOrderNotice(
+                    message = stringResource(R.string.received_orders_empty_title),
+                    detail = orderHistoryWeekOption(
+                        weekKey = state.window.targetWeekKey,
+                        locale = LocalConfiguration.current.locales[0],
+                    )?.rangeLabel,
+                    messageStyle = MaterialTheme.typography.titleMedium,
                 )
 
-                ReceivedOrdersLoadState.Error -> ReceivedOrdersErrorCard(onRetry = onRetry)
+                ReceivedOrdersLoadState.Error -> ReceivedOrdersErrorCard(
+                    onRetry = onRetry,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
 
                 is ReceivedOrdersLoadState.Loaded -> ReceivedOrdersSummaryList(
                     snapshot = loadState.snapshot,
@@ -379,29 +389,14 @@ private fun ReceivedOrdersLoadingIndicator(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ReceivedOrdersErrorCard(onRetry: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.received_orders_error_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.error,
-            )
-            Text(
-                text = stringResource(R.string.received_orders_error_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Button(onClick = onRetry) {
-                Text(stringResource(R.string.received_orders_retry))
-            }
-        }
+internal fun ReceivedOrdersErrorCard(onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier = modifier.verticalScroll(rememberScrollState())) {
+        MyOrderRetryNotice(
+            message = stringResource(R.string.received_orders_error_title),
+            detail = stringResource(R.string.received_orders_error_body),
+            retryLabelRes = R.string.received_orders_retry,
+            onRetry = onRetry,
+        )
     }
 }
 

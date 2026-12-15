@@ -16,9 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -158,7 +156,7 @@ private fun ReceivedOrdersHistoryContent(
                     message = stringResource(R.string.received_orders_history_empty),
                 )
 
-                ReceivedOrdersHistoryLoadState.Error -> ReceivedOrdersHistoryErrorCard(
+                ReceivedOrdersHistoryLoadState.Error -> ReceivedOrdersErrorCard(
                     onRetry = onRetry,
                     modifier = Modifier.weight(1f, fill = false),
                 )
@@ -200,18 +198,6 @@ private fun ReceivedOrdersHistoryLoadingIndicator(modifier: Modifier = Modifier)
         contentAlignment = Alignment.Center,
     ) {
         CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.4.dp)
-    }
-}
-
-@Composable
-private fun ReceivedOrdersHistoryErrorCard(onRetry: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier = modifier.verticalScroll(rememberScrollState())) {
-        MyOrderRetryNotice(
-            message = stringResource(R.string.received_orders_error_title),
-            detail = stringResource(R.string.received_orders_error_body),
-            retryLabelRes = R.string.received_orders_retry,
-            onRetry = onRetry,
-        )
     }
 }
 

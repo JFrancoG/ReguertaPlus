@@ -25,6 +25,7 @@
 - [x] Execute required integration tests.
 - [x] Perform full manual acceptance validation.
 - [x] Verify the saved Ecocesta pickup choice and paid amounts. [Pickup review](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#paid-ecocesta-pickup-choice).
+- [x] Verify the preparation empty notice, date range and same-week retry on iOS and Android. [Preparation notice evidence](../../shifts/hu-084-stable-shift-coverage-and-credits/review.md#empty-and-error-notices-in-orders-to-prepare).
 
 ## 6. Documentation
 - [x] Update technical notes in the linked issue.

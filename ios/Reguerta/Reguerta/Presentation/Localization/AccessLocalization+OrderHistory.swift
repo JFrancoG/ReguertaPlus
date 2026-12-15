@@ -26,7 +26,6 @@ extension AccessL10nKey {
     static let receivedOrdersWindowClosedTitle = "received_orders.window_closed.title"
     static let receivedOrdersWindowClosedBody = "received_orders.window_closed.body"
     static let receivedOrdersEmptyTitle = "received_orders.empty.title"
-    static let receivedOrdersEmptyBodyFormat = "received_orders.empty.body_format"
     static let receivedOrdersNoProductsToPrepare = "received_orders.empty.products"
     static let receivedOrdersMemberNoPickup = "received_orders.member.no_pickup"
     static let receivedOrdersHistoryEmpty = "received_orders.history.empty"

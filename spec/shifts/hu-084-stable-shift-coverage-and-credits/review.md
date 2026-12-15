@@ -1,5 +1,11 @@
 # HU-084 provisional review
 
+## Empty and error notices in orders to prepare
+
+Both apps show **No hay pedidos para preparar** in an outlined card with the delivery week's date range. If the read fails, the same style shows **No se pudieron cargar los pedidos**, connection guidance and a centered primary **Reintentar**. Retry reads the same preparation week. Both tabs keep the current result while switching between them.
+
+Local validation. Android API 35 passed 657 unit tests, lint and 54 connected tests, with five optional skips. The two focused route checks verified the empty card, tab changes and the centered retry with 200% text. iPhone 17 with iOS 26.5 passed SwiftLint, 1,032 fast-unit tests with one skip and the four standard UI smoke tests. Three focused iOS scenarios opened preparation from Home and verified the empty card, same-week retry, tab navigation and the retry with the largest accessibility text size. Simulated preparation reads used week 2027-W35. The empty and error-to-empty scenarios sent no status updates.
+
 ## Received order history retry
 
 If the first read of the producer's order weeks fails, the history shows a provisional range for the default week's ISO year. **Reintentar** reloads the list of weeks, including prior-year orders, and keeps the selected week if it belongs to the recovered range. Otherwise, it selects the previous ISO week. If only a weekly snapshot failed, retry reads that week again. These reads preserve the active tab and the original order statuses.

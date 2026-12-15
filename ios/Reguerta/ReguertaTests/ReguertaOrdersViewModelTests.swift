@@ -160,10 +160,6 @@ struct ReguertaOrdersViewModelTests {
         for key in keys {
             #expect(l10n(key) != key)
         }
-
-        let emptyBody = l10n(AccessL10nKey.receivedOrdersEmptyBodyFormat, "2026-W28")
-        #expect(emptyBody != AccessL10nKey.receivedOrdersEmptyBodyFormat)
-        #expect(emptyBody.contains("2026-W28"))
     }
 }
 

@@ -12,6 +12,7 @@ As a producer I want to review received orders by product and by member so that 
 ## Acceptance criteria
 
 - During enabled period, tabs by product and by member are visible.
+- A successful empty read shows an informational card and the preparation week's localized date range. A failed read shows a separate error message with connection guidance and a centered primary retry button that reads the same week again.
 - **Por producto** counts baskets to pick up. **Por regüertense** keeps the basket with **No recoge la ecocesta**, its saved status and the paid amount.
 - Outside enabled period, access appears disabled.
 
