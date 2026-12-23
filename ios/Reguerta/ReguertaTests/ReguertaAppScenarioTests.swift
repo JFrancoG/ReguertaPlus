@@ -217,6 +217,13 @@ struct ReguertaAppScenarioTests {
                 return
             }
 
+            #expect(!environment.sessionViewModel.isDevelopImpersonationEnabled)
+            #expect(environment.accessRootViewModel.isTestClockEnabled)
+            environment.accessRootViewModel.shiftNowByDays(1)
+            #expect(environment.sessionViewModel.nowMillisProvider() == 86_401_000)
+            environment.accessRootViewModel.setNowOverrideMillis(nil)
+            #expect(environment.sessionViewModel.nowMillisProvider() == 1_000)
+
             environment.accessRootViewModel.setNowOverrideMillis(9_876_543)
 
             #expect(environment.accessRootViewModel.nowOverrideMillis == 9_876_543)

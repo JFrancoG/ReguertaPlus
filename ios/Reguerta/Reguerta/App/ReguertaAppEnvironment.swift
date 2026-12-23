@@ -263,7 +263,16 @@ private extension LiveRootDependencies {
         self.notificationRepository = FirestoreNotificationRepository(firebaseAppName: db.app.name)
         self.criticalDataFreshnessLocalRepository =
             UserDefaultsCriticalDataFreshnessLocalRepository()
-        self.developmentTimeMachine = DevelopmentTimeMachine(initialOverrideNowMillis: initialNowOverrideMillis)
+        self.developmentTimeMachine = DevelopmentTimeMachine(
+            initialOverrideNowMillis: initialNowOverrideMillis,
+            allowsOverride: {
+                #if DEBUG
+                environmentStore.snapshot().environment == .develop
+                #else
+                false
+                #endif
+            }
+        )
         self.authorizedDeviceRegistrar = FirebaseAuthorizedDeviceCoordinator(
             repository: FirestoreDeviceRegistrationRepository(db: db),
             keychainStore: KeychainStore()

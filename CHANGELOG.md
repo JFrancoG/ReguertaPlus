@@ -52,6 +52,8 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- 2026-12-23 | ✨ feat(develop): decouple test clocks from impersonation
+
 - 2026-12-23 | ✨ feat(reviews): add private incident reviews and reminders
 
 - 2026-12-23 | ✨ feat(w53): add close recovery and rotation safeguards

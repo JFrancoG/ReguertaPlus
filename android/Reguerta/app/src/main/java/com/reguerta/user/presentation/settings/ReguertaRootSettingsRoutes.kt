@@ -68,6 +68,7 @@ fun SettingsRoute(
     isLoadingShiftPlanningCandidate: Boolean,
     isRefreshingShiftsAfterActivation: Boolean,
     isUpdatingProducerCatalogVisibility: Boolean,
+    isTestClockEnabled: Boolean,
     isDevelopImpersonationEnabled: Boolean,
     nowOverrideMillis: Long?,
     onImpersonateMember: (String) -> Unit,
@@ -92,6 +93,45 @@ fun SettingsRoute(
             selectedAppearance = appAppearance,
             onAppearanceSelected = onAppAppearanceChanged,
         )
+
+        if (isTestClockEnabled) {
+            HorizontalDivider()
+            Text(
+                text = stringResource(R.string.settings_develop_clock_title),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = nowOverrideMillis?.let {
+                    stringResource(R.string.settings_develop_simulated_date_format, it.toLocalizedDateTime())
+                } ?: stringResource(R.string.settings_develop_simulated_date_disabled),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ReguertaFlatButton(
+                    label = stringResource(R.string.settings_develop_previous_day),
+                    onClick = { onShiftNowByDays(-1) },
+                    modifier = Modifier.weight(1f),
+                )
+                ReguertaFlatButton(
+                    label = stringResource(R.string.settings_develop_next_day),
+                    onClick = { onShiftNowByDays(1) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                ReguertaFlatButton(
+                    label = stringResource(R.string.settings_develop_now),
+                    onClick = { onSetNowOverrideMillis(System.currentTimeMillis()) },
+                    modifier = Modifier.weight(1f),
+                )
+                ReguertaFlatButton(
+                    label = stringResource(R.string.settings_develop_reset),
+                    onClick = { onSetNowOverrideMillis(null) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
 
         if (currentMember?.isProducer == true) {
             HorizontalDivider()
@@ -194,42 +234,6 @@ fun SettingsRoute(
                             enabled = !isSelected,
                         )
                     }
-            }
-            HorizontalDivider()
-            Text(
-                text = stringResource(R.string.settings_develop_clock_title),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Text(
-                text = nowOverrideMillis?.let {
-                    stringResource(R.string.settings_develop_simulated_date_format, it.toLocalizedDateTime())
-                } ?: stringResource(R.string.settings_develop_simulated_date_disabled),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReguertaFlatButton(
-                    label = stringResource(R.string.settings_develop_previous_day),
-                    onClick = { onShiftNowByDays(-1) },
-                    modifier = Modifier.weight(1f),
-                )
-                ReguertaFlatButton(
-                    label = stringResource(R.string.settings_develop_next_day),
-                    onClick = { onShiftNowByDays(1) },
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ReguertaFlatButton(
-                    label = stringResource(R.string.settings_develop_now),
-                    onClick = { onSetNowOverrideMillis(System.currentTimeMillis()) },
-                    modifier = Modifier.weight(1f),
-                )
-                ReguertaFlatButton(
-                    label = stringResource(R.string.settings_develop_reset),
-                    onClick = { onSetNowOverrideMillis(null) },
-                    modifier = Modifier.weight(1f),
-                )
             }
         }
     }
