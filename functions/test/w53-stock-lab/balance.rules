@@ -1,0 +1,31 @@
+rules_version = '2';
+// Anonymous synthetic device identities. Never load outside the USB lab.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function current(data) {
+      let gate = get(/databases/$(database)/documents/develop/w53Gate).data;
+      return gate.open && gate.week == 1 && data.week == gate.week &&
+        data.userId in ['buyerios', 'buyerandroid'];
+    }
+    function validLine(data) {
+      let header = get(/databases/$(database)/documents/develop/collections/orders/$(data.orderId)).data;
+      return current(data) && header.week == data.week && header.userId == data.userId &&
+        data.quantity is int && data.quantity > 0;
+    }
+    match /develop/collections/products/{id} {
+      allow update: if get(/databases/$(database)/documents/develop/w53Gate).data.open &&
+        request.resource.data.stock is int && request.resource.data.stock >= 0 &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock']);
+    }
+    match /develop/collections/{col}/{id} {
+      allow read: if col in ['users','orders','orderLines','products','measures','containers','config'];
+      allow create: if (col == 'orders' && current(request.resource.data)) ||
+        (col == 'orderLines' && validLine(request.resource.data));
+      allow update: if (col == 'config' && id == 'global' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastTimestamps'])) ||
+        (col == 'orderLines' && validLine(request.resource.data) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['quantity','subtotal']));
+      allow delete: if col == 'orderLines' && validLine(resource.data);
+    }
+  }
+}

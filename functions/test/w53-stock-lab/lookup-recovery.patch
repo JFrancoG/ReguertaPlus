@@ -1,0 +1,102 @@
+--- a/ios/Reguerta/App/Main/SideMenuFunctions/Products/ShoppingCartView.swift
++++ b/ios/Reguerta/App/Main/SideMenuFunctions/Products/ShoppingCartView.swift
+@@ -225,7 +225,8 @@
+             let data = try JSONEncoder().encode(["uid": uid, "trial": trial, "cart": cart, "status": status])
+             try data.write(to: record, options: [.atomic, .completeFileProtection])
+         }
+-        if FileManager.default.fileExists(atPath: record.path) {
++        let recovering = FileManager.default.fileExists(atPath: record.path)
++        if recovering {
+             let saved = try JSONDecoder().decode([String:String].self, from: Data(contentsOf: record))
+             guard saved["uid"] == uid, saved["trial"] == trial, let id = saved["cart"], !id.isEmpty,
+                   newCart == nil || newCart == id, let status = saved["status"] else { throw LabError.invalid }
+@@ -237,12 +238,18 @@
+             cart = newCart
+             try store("pending")
+         }
+-        guard let url = URL(string:"https://europe-west1-reguerta-9f27f.cloudfunctions.net/checkoutW01Develop") else { throw LabError.invalid }
++        var operation = recovering ? "lookupW01Develop" : "checkoutW01Develop"
++        guard let url = URL(string:"https://europe-west1-reguerta-9f27f.cloudfunctions.net/" + operation) else { throw LabError.invalid }
+         var request = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:12)
+         request.httpMethod = "POST"
+         request.setValue("Bearer " + token,forHTTPHeaderField:"Authorization")
+         request.setValue("application/json",forHTTPHeaderField:"Content-Type")
+-        request.httpBody = try JSONSerialization.data(withJSONObject:["trial":trial,"cartId":cart,"product":"newfarmapple","units":1])
++        var payload: [String: Any] = ["trial": trial, "cartId": cart]
++        if !recovering {
++            payload["product"] = "newfarmapple"
++            payload["units"] = 1
++        }
++        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+         let client = URLSession(configuration:.ephemeral)
+         defer { client.finishTasksAndInvalidate() }
+         let fault = try? String(contentsOf:dir.appendingPathComponent("loss-code"),encoding:.utf8)
+@@ -252,10 +259,16 @@
+         while true {
+             try Task.checkCancellation()
+             do {
++                if sends == 1 && !recovering {
++                    operation = "lookupW01Develop"
++                    request.url = URL(string: "https://europe-west1-reguerta-9f27f.cloudfunctions.net/lookupW01Develop")
++                    request.httpBody = try JSONSerialization.data(withJSONObject: ["trial": trial, "cartId": cart])
++                }
+                 sends += 1
+                 let (stream,response) = try await client.bytes(for:request)
+                 guard let http = response as? HTTPURLResponse else { throw LabError.invalid }
+                 try? "\(trial) \(cart) \(http.statusCode) \(sends)".write(to:dir.appendingPathComponent("response"),atomically:true,encoding:.utf8)
++                try? operation.write(to: dir.appendingPathComponent("route"), atomically: true, encoding: .utf8)
+                 if http.statusCode == 401 {
+                     stream.task.cancel()
+                     throw LabError.unauthorized
+--- a/ios/Reguerta/ReguertaApp.swift
++++ b/ios/Reguerta/ReguertaApp.swift
+@@ -137,7 +137,7 @@
+                 try Task.checkCancellation()
+             } catch {
+                 mark("blocked")
+-                receipt = "Sin confirmación. Vuelve a iniciar sesión para consultar el pedido."
++                receipt = "Compra pendiente de confirmación. No repitas el pedido."
+                 return
+             }
+             Persistence.shared.emailUser = "ios@example.invalid"
+--- a/android/data/src/main/java/com/reguerta/data/firebase/firestore/orderlines/OrderLinesServiceImpl.kt
++++ b/android/data/src/main/java/com/reguerta/data/firebase/firestore/orderlines/OrderLinesServiceImpl.kt
+@@ -234,14 +234,16 @@
+         check(ledger.edit().putString(trial, record.toString()).commit())
+     }
+     if (existing == null) store("pending")
+-    val body = org.json.JSONObject().put("trial",trial).put("cartId",cart)
+-        .put("product","newfarmapple").put("units",1).toString().toByteArray()
+-    val url = java.net.URL("https://europe-west1-reguerta-9f27f.cloudfunctions.net/checkoutW01Develop")
+     val fault = java.io.File(dir,"loss-code").takeIf { it.exists() }?.readText()?.toIntOrNull()
+     var dropped = false
+     var sends = 0
+     val deadline = android.os.SystemClock.elapsedRealtime()+120000
+     while (true) {
++        val operation = if (existing == null && sends == 0) "checkoutW01Develop" else "lookupW01Develop"
++        val payload = org.json.JSONObject().put("trial",trial).put("cartId",cart)
++        if (existing == null && sends == 0) payload.put("product","newfarmapple").put("units",1)
++        val body = payload.toString().toByteArray()
++        val url = java.net.URL("https://europe-west1-reguerta-9f27f.cloudfunctions.net/$operation")
+         val connection = url.openConnection() as javax.net.ssl.HttpsURLConnection
+         try {
+             connection.instanceFollowRedirects = false
+@@ -255,6 +257,7 @@
+             sends++
+             connection.outputStream.use { it.write(body) }
+             val code = connection.responseCode
++            runCatching { java.io.File(dir,"route").writeText(operation) }
+             runCatching { java.io.File(dir,"response").writeText("$trial ${cart} $code $sends") }
+             // Drop the reply before decoding any body, once per active checkout.
+             if (!dropped && (code==200 || code==202) && code==fault) {
+--- a/android/app/src/main/java/com/reguerta/user/MainActivity.kt
++++ b/android/app/src/main/java/com/reguerta/user/MainActivity.kt
+@@ -67,7 +67,7 @@
+             } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                 throw cancelled
+             } catch (failure: Exception) {
+-                showReceipt("Sin confirmación. Vuelve a iniciar sesión para consultar el pedido.")
++                showReceipt("Compra pendiente de confirmación. No repitas el pedido.")
+                 return@launch
+             }
+             when (verdict) {

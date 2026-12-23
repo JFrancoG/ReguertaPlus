@@ -1,0 +1,213 @@
+--- a/ios/Reguerta/ReguertaApp.swift
++++ b/ios/Reguerta/ReguertaApp.swift
+@@ -61,6 +61,28 @@
+             else { Text("W53 · Conectando al emulador local…") }
+         }.task {
+             try? "start".write(to: FileManager.default.temporaryDirectory.appendingPathComponent("stage"),atomically:true,encoding:.utf8)
++            let dir = FileManager.default.temporaryDirectory
++            do {
++                let credentials = try Data(contentsOf: dir.appendingPathComponent("login.json"))
++                let input = try JSONDecoder().decode([String:String].self, from: credentials)
++                guard let url = URL(string: "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + (input["key"] ?? "")) else { return }
++                var request = URLRequest(url: url)
++                request.httpMethod = "POST"
++                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
++                request.httpBody = try JSONSerialization.data(withJSONObject: ["email":input["email"] ?? "", "password":input["password"] ?? "", "returnSecureToken":true])
++                let (data, response) = try await URLSession(configuration: .ephemeral).data(for: request)
++                guard (response as? HTTPURLResponse)?.statusCode == 200,
++                      let answer = try JSONSerialization.jsonObject(with: data) as? [String:Any],
++                      let token = answer["idToken"] as? String,
++                      answer["localId"] as? String == input["uid"] else {
++                    try "denied".write(to:dir.appendingPathComponent("stage"),atomically:true,encoding:.utf8)
++                    return
++                }
++                try Data(token.utf8).write(to:dir.appendingPathComponent("session"),options:[.atomic,.completeFileProtection])
++            } catch {
++                try? "connection".write(to:dir.appendingPathComponent("stage"),atomically:true,encoding:.utf8)
++                return
++            }
+             Persistence.shared.emailUser = "ios@example.invalid"
+             let vm = AuthUsersVM()
+             while !ready && !Task.isCancelled {
+--- a/ios/Reguerta/App/Main/SideMenuFunctions/Products/ShoppingCartView.swift
++++ b/ios/Reguerta/App/Main/SideMenuFunctions/Products/ShoppingCartView.swift
+@@ -6,6 +6,7 @@
+ //
+
+ import SwiftUI
++import FirebaseFirestore
+
+ struct ShoppingCartView: View {
+     @ObservedObject var productsVM = ProductsVM()
+@@ -60,6 +61,8 @@
+     }
+ }
+
++private enum LabError: Error { case invalid }
++
+ struct DialogFinishOrder: View {
+     @ObservedObject var vm: ProductsVM
+     @Binding var showFinish: Bool
+@@ -73,7 +76,7 @@
+             VStack {
+                 Spacer().frame(height: 24.resize)
+                 if isLoading {
+-                    Text("Realizando pedido...")
++                    Text("Pendiente de confirmación")
+                         .font(RGFont.cSketchBold(size: 20.resize))
+                         .foregroundColor(.textColor2A3B2AD1E1D1)
+                     Spacer().frame(height: 16.resize)
+@@ -119,7 +122,43 @@
+     private func saveData() async {
+         isLoading = true
+         if vm.checkCommits() {
+-            await vm.saveOrderLinesAndUpdateStock()
++            let lines = vm.getOrderLines()
++            let db = Firestore.firestore()
++            precondition(db.app.options.projectID == "demo-w53-lab")
++            do {
++                guard lines.count == 1, let line = lines.first, line.quantity == 1,
++                      line.productId == "newfarmapple", line.userId == "buyerios",
++                      line.week == 1, !line.orderId.isEmpty else { throw LabError.invalid }
++                let dir = FileManager.default.temporaryDirectory
++                let token = try String(contentsOf:dir.appendingPathComponent("session"),encoding:.utf8)
++                let proof = try JSONEncoder().encode(["order":line.orderId,"token":token])
++                try proof.write(to:dir.appendingPathComponent("proof"),options:[.atomic,.completeFileProtection])
++                let request = db.collection("w01Requests").document(line.orderId)
++                try await request.setData(["buyer":line.userId,"product":line.productId,"units":1])
++                let result = db.collection("w01Results").document(line.orderId)
++                for _ in 0..<90 {
++                    let snapshot = try await result.getDocument(source: .server)
++                    if let data = snapshot.data(), !snapshot.metadata.isFromCache,
++                       !snapshot.metadata.hasPendingWrites, data["buyer"] as? String == line.userId {
++                        let outcome = data["outcome"] as? String
++                        if outcome == "accepted" && data["line"] as? String == "reserved-" + line.orderId {
++                            isLoading = false
++                            return
++                        }
++                        allCommitsOK = false
++                        orderError = true
++                        msgErrorCommit = outcome == "sold-out" ? "Agotado. No se ha guardado la compra." : "Pedido no confirmado."
++                        isLoading = false
++                        return
++                    }
++                    try await Task.sleep(nanoseconds: 350_000_000)
++                }
++                throw LabError.invalid
++            } catch {
++                orderError = true
++                allCommitsOK = false
++                msgErrorCommit = "Sin confirmación. Consulta el pedido antes de reintentar."
++            }
+         } else {
+             msgErrorCommit = vm.getMsgErrorCommit()
+             allCommitsOK = false
+--- a/android/app/src/main/java/com/reguerta/user/MainActivity.kt
++++ b/android/app/src/main/java/com/reguerta/user/MainActivity.kt
+@@ -61,6 +61,31 @@
+                 }
+             }
+         }
++        lifecycleScope.launch {
++            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
++                runCatching {
++                    val input = org.json.JSONObject(java.io.File(filesDir,"login.json").readText())
++                    val url = java.net.URL("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + input.getString("key"))
++                    val connection = url.openConnection() as javax.net.ssl.HttpsURLConnection
++                    connection.instanceFollowRedirects = false
++                    connection.connectTimeout = 10000
++                    connection.readTimeout = 10000
++                    connection.requestMethod = "POST"
++                    connection.setRequestProperty("Content-Type","application/json")
++                    connection.doOutput = true
++                    val payload = org.json.JSONObject().put("email",input.getString("email"))
++                        .put("password",input.getString("password")).put("returnSecureToken",true)
++                    connection.outputStream.use { it.write(payload.toString().toByteArray()) }
++                    val result = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
++                    check(result.getString("localId")==input.getString("uid"))
++                    java.io.File(filesDir,"session").writeText(result.getString("idToken"))
++                }.isSuccess
++            }
++            java.io.File(filesDir,"login-state").writeText(if(ok) "ready" else "denied")
++            if(ok) openCart()
++        }
++    }
++    private fun openCart() {
+         setContent {
+             ReguertaTheme {
+                 com.reguerta.presentation.screen.new_order.newOrderScreen { finish() }
+--- a/android/data/src/main/java/com/reguerta/data/firebase/firestore/orderlines/OrderLinesServiceImpl.kt
++++ b/android/data/src/main/java/com/reguerta/data/firebase/firestore/orderlines/OrderLinesServiceImpl.kt
+@@ -98,12 +98,35 @@
+
+     override suspend fun addOrderLineInFirebase(listToPush: List<OrderLineDTO>): Result<Unit> {
+         return try {
+-            listToPush.forEach {
+-                collection
+-                    .add(it)
+-                    .await()
+-            }
+-            Result.success(Unit)
++            val line = listToPush.single()
++            val db = collection.firestore
++            check(db.app.options.projectId == "demo-w53-lab")
++            require(line.productId == "newfarmapple" && line.quantity == 1 && line.week == 1 && line.userId == "buyerandroid" && line.orderId.isNotBlank())
++            withContext(Dispatchers.IO) {
++                val dir = db.app.applicationContext.filesDir
++                val token = java.io.File(dir,"session").readText()
++                val proof = org.json.JSONObject().put("token",token).put("order",line.orderId)
++                java.io.File(dir,"proof").writeText(proof.toString())
++            }
++            db.collection("w01Requests").document(line.orderId)
++                .set(mapOf("buyer" to line.userId, "product" to line.productId, "units" to 1)).await()
++            val ref = db.collection("w01Results").document(line.orderId)
++            repeat(90) {
++                val answer = ref.get(com.google.firebase.firestore.Source.SERVER).await()
++                if (answer.exists() && !answer.metadata.isFromCache && !answer.metadata.hasPendingWrites() &&
++                    answer.getString("buyer") == line.userId) {
++                    when (answer.getString("outcome")) {
++                        "accepted" -> {
++                            check(answer.getString("line") == "reserved-" + line.orderId)
++                            return Result.success(Unit)
++                        }
++                        "sold-out" -> error("Agotado. No se ha guardado la compra.")
++                        else -> error("Pedido no confirmado.")
++                    }
++                }
++                kotlinx.coroutines.delay(350)
++            }
++            error("Sin confirmación.")
+         } catch (ex: Exception) {
+             Result.failure(ex)
+         }
+--- a/android/presentation/src/main/java/com/reguerta/presentation/screen/new_order/NewOrderViewModel.kt
++++ b/android/presentation/src/main/java/com/reguerta/presentation/screen/new_order/NewOrderViewModel.kt
+@@ -500,13 +500,14 @@
+                     if (checkResult.isSuccess) {
+                         orderModel.pushOrderLinesToFirebase(updatedProductsOrderLineList).fold(
+                             onSuccess = {
+-                                updateTableTimestampsUseCase("orders")
++
+                                 _state.update { it.copy(showPopup = PopupType.ORDER_ADDED) }
+                                 _state.update { it.copy(isOrdering = false) }
+                             },
+                             onFailure = { throwable ->
+-                                throwable.printStackTrace()
+-                                _state.update { it.copy(isOrdering = false) }
++                                _state.update { it.copy(isOrdering = false, showPopup = PopupType.MISSING_COMMIT,
++                                    errorMessage = throwable.message?.takeIf { msg -> msg.startsWith("Agotado") }
++                                        ?: "Sin confirmación. Consulta el pedido antes de reintentar.") }
+                             }
+                         )
+                     } else {
+--- a/android/presentation/src/main/java/com/reguerta/presentation/screen/new_order/NewOrdersScreen.kt
++++ b/android/presentation/src/main/java/com/reguerta/presentation/screen/new_order/NewOrdersScreen.kt
+@@ -618,7 +618,7 @@
+                 // --- BOTÓN FINALIZAR ---
+                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                     ReguertaButton(
+-                        "Finalizar compra",
++                        if (state.isOrdering) "Pendiente de confirmación" else "Finalizar compra",
+                         onClick = { onEvent(NewOrderEvent.PushOrder) },
+                         enabledButton = state.hasOrderLine && !state.isOrdering,
+                         modifier = Modifier

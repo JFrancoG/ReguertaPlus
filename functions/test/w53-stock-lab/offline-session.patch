@@ -1,0 +1,259 @@
+--- a/ios/Reguerta/App/Main/SideMenuFunctions/Products/ShoppingCartView.swift
++++ b/ios/Reguerta/App/Main/SideMenuFunctions/Products/ShoppingCartView.swift
+@@ -61,7 +61,7 @@
+     }
+ }
+
+-private enum LabError: Error { case invalid }
++enum LabError: Error { case invalid, unauthorized }
+
+ struct DialogFinishOrder: View {
+     @ObservedObject var vm: ProductsVM
+@@ -259,6 +259,10 @@
+                 let (stream,response) = try await client.bytes(for:request)
+                 guard let http = response as? HTTPURLResponse else { throw LabError.invalid }
+                 try? "\(trial) \(cart) \(http.statusCode) \(sends)".write(to:dir.appendingPathComponent("response"),atomically:true,encoding:.utf8)
++                if http.statusCode == 401 {
++                    stream.task.cancel()
++                    throw LabError.unauthorized
++                }
+                 // Drop the reply before decoding any body, once per active checkout.
+                 if !dropped, [200,202].contains(http.statusCode), fault == String(http.statusCode) {
+                     dropped = true
+--- a/ios/Reguerta/ReguertaApp.swift
++++ b/ios/Reguerta/ReguertaApp.swift
+@@ -69,36 +69,76 @@
+         }.task {
+             try? "start".write(to: FileManager.default.temporaryDirectory.appendingPathComponent("stage"),atomically:true,encoding:.utf8)
+             let dir = FileManager.default.temporaryDirectory
++            var events = [String]()
++            func mark(_ event: String) {
++                guard events.last != event else { return }
++                events.append(event)
++                try? Data(events.joined(separator: " ").utf8).write(to: dir.appendingPathComponent("auth-events"), options: .atomic)
++            }
+             do {
+-                let credentials = try Data(contentsOf: dir.appendingPathComponent("login.json"))
+-                let input = try JSONDecoder().decode([String:String].self, from: credentials)
+-                guard let url = URL(string: "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + (input["key"] ?? "")) else { return }
+-                var request = URLRequest(url: url)
+-                request.httpMethod = "POST"
+-                request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+-                request.httpBody = try JSONSerialization.data(withJSONObject: ["email":input["email"] ?? "", "password":input["password"] ?? "", "returnSecureToken":true])
+-                let (data, response) = try await URLSession(configuration: .ephemeral).data(for: request)
+-                guard (response as? HTTPURLResponse)?.statusCode == 200,
+-                      let answer = try JSONSerialization.jsonObject(with: data) as? [String:Any],
+-                      let token = answer["idToken"] as? String,
+-                      answer["localId"] as? String == input["uid"] else {
+-                    try "denied".write(to:dir.appendingPathComponent("stage"),atomically:true,encoding:.utf8)
+-                    return
++                let input = try JSONDecoder().decode([String:String].self, from: Data(contentsOf: dir.appendingPathComponent("login.json")))
++                let trial = try String(contentsOf: dir.appendingPathComponent("trial"), encoding: .utf8)
++                guard let uid = input["uid"], !uid.isEmpty, trial.range(of: "^trial-[a-f0-9]{32}$", options: .regularExpression) != nil else { throw LabError.invalid }
++                let folder = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
++                let file = folder.appendingPathComponent(trial + ".json")
++                let saved = FileManager.default.fileExists(atPath: file.path) ? try JSONDecoder().decode([String:String].self, from: Data(contentsOf: file)) : nil
++                guard saved == nil || (saved?["uid"] == uid && saved?["trial"] == trial) else { throw LabError.invalid }
++                let pending = saved?["status"] == "pending"
++                let session = dir.appendingPathComponent("session")
++                let issued = try? session.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
++                let age = issued.map { Date().timeIntervalSince($0) } ?? .infinity
++                let expired = (try? String(contentsOf: dir.appendingPathComponent("expire"), encoding: .utf8)) == trial
++                var cached = pending && !expired && age >= 0 && age < 1740
++                var renewed = false
++                mark(pending ? "pending" : "start")
++                while !Task.isCancelled {
++                    do {
++                        if FileManager.default.fileExists(atPath: dir.appendingPathComponent("offline").path),
++                           (try? String(contentsOf: dir.appendingPathComponent("offline"), encoding: .utf8)) != "online" {
++                            throw URLError(.notConnectedToInternet)
++                        }
++                        if !cached {
++                            mark(expired ? "expired" : "login")
++                            guard let url = URL(string: "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + (input["key"] ?? "")) else { throw LabError.invalid }
++                            var request = URLRequest(url: url)
++                            request.httpMethod = "POST"
++                            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
++                            request.httpBody = try JSONSerialization.data(withJSONObject: ["email":input["email"] ?? "", "password":input["password"] ?? "", "returnSecureToken":true])
++                            let (data, response) = try await URLSession(configuration: .ephemeral).data(for: request)
++                            guard (response as? HTTPURLResponse)?.statusCode == 200,
++                                  let answer = try JSONSerialization.jsonObject(with: data) as? [String:Any],
++                                  let token = answer["idToken"] as? String,
++                                  answer["localId"] as? String == input["uid"] else {
++                                try "denied".write(to:dir.appendingPathComponent("stage"),atomically:true,encoding:.utf8)
++                                throw LabError.invalid
++                            }
++                            try Data(token.utf8).write(to:dir.appendingPathComponent("session"),options:[.atomic,.completeFileProtection])
++                            mark("authenticated")
++                        } else {
++                            mark("cached")
++                        }
++                        receipt = "Pendiente de confirmación · W01"
++                        if let result = try await W01Recovery.resolve() {
++                            mark(result)
++                            receipt = result == "accepted" ? "Pedido realizado con éxito · W01" : "Agotado. No se ha guardado la compra."
++                            return
++                        }
++                        receipt = nil
++                        break
++                    } catch LabError.unauthorized where cached && !renewed {
++                        mark("401")
++                        cached = false
++                        renewed = true
++                    } catch let error as URLError where [.notConnectedToInternet, .networkConnectionLost, .timedOut, .cannotFindHost, .cannotConnectToHost].contains(error.code) {
++                        mark("offline")
++                        receipt = pending ? "Sin conexión · Compra W01 pendiente de confirmación" : "Sin conexión · Esperando para iniciar sesión"
++                        try await Task.sleep(nanoseconds: 1_000_000_000)
++                    }
+                 }
+-                try Data(token.utf8).write(to:dir.appendingPathComponent("session"),options:[.atomic,.completeFileProtection])
++                try Task.checkCancellation()
+             } catch {
+-                try? "connection".write(to:dir.appendingPathComponent("stage"),atomically:true,encoding:.utf8)
+-                return
+-            }
+-            receipt = "Pendiente de confirmación · W01"
+-            do {
+-                if let result = try await W01Recovery.resolve() {
+-                    receipt = result == "accepted" ? "Pedido realizado con éxito · W01" : "Agotado. No se ha guardado la compra."
+-                    return
+-                }
+-                receipt = nil
+-            } catch {
+-                receipt = "Sin confirmación. Consulta el pedido antes de reintentar."
++                mark("blocked")
++                receipt = "Sin confirmación. Vuelve a iniciar sesión para consultar el pedido."
+                 return
+             }
+             Persistence.shared.emailUser = "ios@example.invalid"
+--- a/android/data/src/main/java/com/reguerta/data/firebase/firestore/orderlines/OrderLinesServiceImpl.kt
++++ b/android/data/src/main/java/com/reguerta/data/firebase/firestore/orderlines/OrderLinesServiceImpl.kt
+@@ -265,6 +265,7 @@
+                 throw java.net.SocketException("Simulated response loss")
+             }
+             when(code) {
++                401 -> throw W01Unauthorized()
+                 200 -> {
+                     val answer = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                     check(answer.getString("trial")==trial && answer.getString("cartId")==cart &&
+@@ -291,3 +292,5 @@
+         } else kotlinx.coroutines.delay(800)
+     }
+  }
++
++class W01Unauthorized : Exception()
+--- a/android/app/src/main/java/com/reguerta/user/MainActivity.kt
++++ b/android/app/src/main/java/com/reguerta/user/MainActivity.kt
+@@ -62,36 +62,12 @@
+             }
+         }
+         lifecycleScope.launch {
+-            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+-                runCatching {
+-                    val input = org.json.JSONObject(java.io.File(filesDir,"login.json").readText())
+-                    val url = java.net.URL("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + input.getString("key"))
+-                    val connection = url.openConnection() as javax.net.ssl.HttpsURLConnection
+-                    connection.instanceFollowRedirects = false
+-                    connection.connectTimeout = 10000
+-                    connection.readTimeout = 10000
+-                    connection.requestMethod = "POST"
+-                    connection.setRequestProperty("Content-Type","application/json")
+-                    connection.doOutput = true
+-                    val payload = org.json.JSONObject().put("email",input.getString("email"))
+-                        .put("password",input.getString("password")).put("returnSecureToken",true)
+-                    connection.outputStream.use { it.write(payload.toString().toByteArray()) }
+-                    val result = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+-                    check(result.getString("localId")==input.getString("uid"))
+-                    java.io.File(filesDir,"session").writeText(result.getString("idToken"))
+-                }.isSuccess
+-            }
+-            java.io.File(filesDir,"login-state").writeText(if(ok) "ready" else "denied")
+-            if (!ok) return@launch
+-            showReceipt("Pendiente de confirmación · W01")
+             val verdict = try {
+-                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+-                    com.reguerta.data.firebase.firestore.orderlines.resolveW01(applicationContext)
+-                }
++                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { recoverSession() }
+             } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                 throw cancelled
+             } catch (failure: Exception) {
+-                showReceipt("Sin confirmación. Consulta el pedido antes de reintentar.")
++                showReceipt("Sin confirmación. Vuelve a iniciar sesión para consultar el pedido.")
+                 return@launch
+             }
+             when (verdict) {
+@@ -101,6 +77,73 @@
+             }
+         }
+     }
++    private suspend fun recoverSession(): String? {
++        val events = mutableListOf<String>()
++        fun mark(value: String) {
++            if (events.lastOrNull() == value) return
++            events.add(value)
++            java.io.File(filesDir,"auth-events").writeText(events.joinToString(" "))
++        }
++        val input = org.json.JSONObject(java.io.File(filesDir,"login.json").readText())
++        val uid = input.getString("uid")
++        val trial = java.io.File(filesDir,"trial").readText()
++        check(uid.isNotEmpty() && trial.matches(Regex("trial-[a-f0-9]{32}")))
++        val saved = getSharedPreferences("w01-orders", MODE_PRIVATE).getString(trial,null)?.let { org.json.JSONObject(it) }
++        check(saved == null || (saved.getString("uid") == uid && saved.getString("trial") == trial))
++        val pending = saved?.getString("status") == "pending"
++        val age = System.currentTimeMillis() - java.io.File(filesDir,"session").lastModified()
++        val expired = java.io.File(filesDir,"expire").let { it.exists() && it.readText() == trial }
++        var cached = pending && !expired && age in 0L until 1740000L
++        var renewed = false
++        mark(if (pending) "pending" else "start")
++        while (true) {
++            try {
++                if (java.io.File(filesDir,"offline").exists()) throw java.net.ConnectException()
++                if (!cached) {
++                    mark(if (expired) "expired" else "login")
++                    val url = java.net.URL("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + input.getString("key"))
++                    val connection = url.openConnection() as javax.net.ssl.HttpsURLConnection
++                    try {
++                        connection.instanceFollowRedirects = false
++                    connection.connectTimeout = 10000
++                    connection.readTimeout = 10000
++                    connection.requestMethod = "POST"
++                    connection.setRequestProperty("Content-Type","application/json")
++                    connection.doOutput = true
++                    val payload = org.json.JSONObject().put("email",input.getString("email"))
++                        .put("password",input.getString("password")).put("returnSecureToken",true)
++                    connection.outputStream.use { it.write(payload.toString().toByteArray()) }
++                    check(connection.responseCode == 200)
++                    val result = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
++                    check(result.getString("localId")==input.getString("uid"))
++                    java.io.File(filesDir,"session").writeText(result.getString("idToken"))
++                    } finally { connection.disconnect() }
++                    mark("authenticated")
++                } else mark("cached")
++                java.io.File(filesDir,"login-state").writeText("ready")
++                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
++                    showReceipt("Pendiente de confirmación · W01")
++                }
++                val result = com.reguerta.data.firebase.firestore.orderlines.resolveW01(applicationContext)
++                mark(result ?: "catalog")
++                return result
++            } catch (rejected: com.reguerta.data.firebase.firestore.orderlines.W01Unauthorized) {
++                if (renewed || !cached) throw rejected
++                mark("401")
++                cached = false
++                renewed = true
++            } catch (failure: java.io.IOException) {
++                if (failure !is java.net.SocketException && failure !is java.net.UnknownHostException &&
++                    failure !is java.net.SocketTimeoutException) throw failure
++                mark("offline")
++                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
++                    showReceipt(if (pending) "Sin conexión · Compra W01 pendiente de confirmación" else "Sin conexión · Esperando para iniciar sesión")
++                }
++                kotlinx.coroutines.delay(1000)
++            }
++        }
++    }
++
+     private fun showReceipt(message: String) {
+         setContentView(android.widget.TextView(this).apply {
+             text = message

@@ -1,0 +1,168 @@
+--- a/ios/Reguerta/ReguertaApp.swift
++++ b/ios/Reguerta/ReguertaApp.swift
+@@ -47,8 +47,12 @@
+                         try? FileManager.default.removeItem(at: input)
+                         do {
+                             switch key.components(separatedBy: "-").last {
+-                            case "off": try await db.disableNetwork()
+-                            case "on": try await db.enableNetwork()
++                            case "off":
++                                try await db.disableNetwork()
++                                try Data().write(to:dir.appendingPathComponent("offline"))
++                            case "on":
++                                try await db.enableNetwork()
++                                try? FileManager.default.removeItem(at:dir.appendingPathComponent("offline"))
+                             case "drain": try await db.waitForPendingWrites()
+                             default: break
+                             }
+--- a/ios/Reguerta/App/Main/SideMenuFunctions/Products/ShoppingCartView.swift
++++ b/ios/Reguerta/App/Main/SideMenuFunctions/Products/ShoppingCartView.swift
+@@ -131,27 +131,41 @@
+                       line.week == 1, !line.orderId.isEmpty else { throw LabError.invalid }
+                 let dir = FileManager.default.temporaryDirectory
+                 let token = try String(contentsOf:dir.appendingPathComponent("session"),encoding:.utf8)
+-                let proof = try JSONEncoder().encode(["order":line.orderId,"token":token])
+-                try proof.write(to:dir.appendingPathComponent("proof"),options:[.atomic,.completeFileProtection])
+-                let request = db.collection("w01Requests").document(line.orderId)
+-                try await request.setData(["buyer":line.userId,"product":line.productId,"units":1])
+-                let result = db.collection("w01Results").document(line.orderId)
+-                for _ in 0..<90 {
+-                    let snapshot = try await result.getDocument(source: .server)
+-                    if let data = snapshot.data(), !snapshot.metadata.isFromCache,
+-                       !snapshot.metadata.hasPendingWrites, data["buyer"] as? String == line.userId {
+-                        let outcome = data["outcome"] as? String
+-                        if outcome == "accepted" && data["line"] as? String == "reserved-" + line.orderId {
++                let trial = try String(contentsOf:dir.appendingPathComponent("trial"),encoding:.utf8)
++                guard let url = URL(string:"https://europe-west1-reguerta-9f27f.cloudfunctions.net/checkoutW01Develop") else { throw LabError.invalid }
++                var request = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:12)
++                request.httpMethod = "POST"
++                request.setValue("Bearer " + token,forHTTPHeaderField:"Authorization")
++                request.setValue("application/json",forHTTPHeaderField:"Content-Type")
++                request.httpBody = try JSONSerialization.data(withJSONObject:["trial":trial,"cartId":line.orderId,"product":line.productId,"units":1])
++                let client = URLSession(configuration:.ephemeral)
++                defer { client.finishTasksAndInvalidate() }
++                let deadline = Date().addingTimeInterval(120)
++                while Date() < deadline {
++                    try Task.checkCancellation()
++                    do {
++                        if FileManager.default.fileExists(atPath:dir.appendingPathComponent("offline").path) {
++                            throw URLError(.notConnectedToInternet)
++                        }
++                        let (bytes,response) = try await client.data(for:request)
++                        guard let http = response as? HTTPURLResponse else { throw LabError.invalid }
++                        if http.statusCode == 200 {
++                            let answer = try JSONDecoder().decode([String:String].self,from:bytes)
++                            guard answer["buyer"] == line.userId, answer["cartId"] == line.orderId,
++                                  answer["trial"] == trial, answer["cycle"] == "2027-W01" else { throw LabError.invalid }
++                            if answer["outcome"] == "sold-out" {
++                                allCommitsOK = false
++                                orderError = true
++                                msgErrorCommit = "Agotado. No se ha guardado la compra."
++                            } else if answer["outcome"] != "accepted" { throw LabError.invalid }
+                             isLoading = false
+                             return
+                         }
+-                        allCommitsOK = false
+-                        orderError = true
+-                        msgErrorCommit = outcome == "sold-out" ? "Agotado. No se ha guardado la compra." : "Pedido no confirmado."
+-                        isLoading = false
+-                        return
++                        guard http.statusCode == 202 || http.statusCode == 503 else { throw LabError.invalid }
++                    } catch let error as URLError where [.notConnectedToInternet,.networkConnectionLost,.timedOut,.cannotFindHost,.cannotConnectToHost].contains(error.code) {
++                        // Same trial and cart on reconnect, including a lost response.
+                     }
+-                    try await Task.sleep(nanoseconds: 350_000_000)
++                    try await Task.sleep(nanoseconds: 800_000_000)
+                 }
+                 throw LabError.invalid
+             } catch {
+--- a/android/data/src/main/java/com/reguerta/data/firebase/firestore/FirestoreManager.kt
++++ b/android/data/src/main/java/com/reguerta/data/firebase/firestore/FirestoreManager.kt
+@@ -43,12 +43,15 @@
+         check(currentEnvironment == FirestoreEnvironment.DEVELOP)
+         val db=getFirestoreInstance()
+         check(db.app.options.projectId=="demo-w53-lab")
++        val offline = java.io.File(db.app.applicationContext.filesDir,"offline")
++        if (command=="off") offline.createNewFile()
+         val op=when(command){
+             "off" -> db.disableNetwork()
+             "on" -> db.enableNetwork()
+             else -> db.waitForPendingWrites()
+         }
+         com.google.android.gms.tasks.Tasks.await(op,35,java.util.concurrent.TimeUnit.SECONDS)
++        if (command=="on") offline.delete()
+     }
+     private fun getFirestoreInstance(): FirebaseFirestore {
+         return FirebaseFirestore.getInstance()
+--- a/android/data/src/main/java/com/reguerta/data/firebase/firestore/orderlines/OrderLinesServiceImpl.kt
++++ b/android/data/src/main/java/com/reguerta/data/firebase/firestore/orderlines/OrderLinesServiceImpl.kt
+@@ -105,28 +105,49 @@
+             withContext(Dispatchers.IO) {
+                 val dir = db.app.applicationContext.filesDir
+                 val token = java.io.File(dir,"session").readText()
+-                val proof = org.json.JSONObject().put("token",token).put("order",line.orderId)
+-                java.io.File(dir,"proof").writeText(proof.toString())
+-            }
+-            db.collection("w01Requests").document(line.orderId)
+-                .set(mapOf("buyer" to line.userId, "product" to line.productId, "units" to 1)).await()
+-            val ref = db.collection("w01Results").document(line.orderId)
+-            repeat(90) {
+-                val answer = ref.get(com.google.firebase.firestore.Source.SERVER).await()
+-                if (answer.exists() && !answer.metadata.isFromCache && !answer.metadata.hasPendingWrites() &&
+-                    answer.getString("buyer") == line.userId) {
+-                    when (answer.getString("outcome")) {
+-                        "accepted" -> {
+-                            check(answer.getString("line") == "reserved-" + line.orderId)
+-                            return Result.success(Unit)
++                val trial = java.io.File(dir,"trial").readText()
++                val body = org.json.JSONObject().put("trial",trial).put("cartId",line.orderId)
++                    .put("product",line.productId).put("units",1).toString().toByteArray()
++                val url = java.net.URL("https://europe-west1-reguerta-9f27f.cloudfunctions.net/checkoutW01Develop")
++                val deadline = android.os.SystemClock.elapsedRealtime()+120000
++                while (android.os.SystemClock.elapsedRealtime()<deadline) {
++                    val connection = url.openConnection() as javax.net.ssl.HttpsURLConnection
++                    try {
++                        if(java.io.File(dir,"offline").exists()) throw java.net.ConnectException()
++                        connection.instanceFollowRedirects = false
++                        connection.useCaches = false
++                        connection.connectTimeout = 10000
++                        connection.readTimeout = 12000
++                        connection.requestMethod = "POST"
++                        connection.setRequestProperty("Authorization","Bearer "+token)
++                        connection.setRequestProperty("Content-Type","application/json")
++                        connection.doOutput = true
++                        connection.outputStream.use { it.write(body) }
++                        when(connection.responseCode) {
++                            200 -> {
++                                val answer = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
++                                check(answer.getString("trial")==trial && answer.getString("cartId")==line.orderId &&
++                                    answer.getString("buyer")==line.userId && answer.getString("cycle")=="2027-W01")
++                                when(answer.getString("outcome")) {
++                                    "accepted" -> return@withContext Result.success(Unit)
++                                    "sold-out" -> error("Agotado. No se ha guardado la compra.")
++                                    else -> error("Pedido no confirmado.")
++                                }
++                            }
++                            202,503 -> Unit
++                            else -> error("Pedido no confirmado.")
+                         }
+-                        "sold-out" -> error("Agotado. No se ha guardado la compra.")
+-                        else -> error("Pedido no confirmado.")
++                    } catch (e: javax.net.ssl.SSLException) {
++                        throw e
++                    } catch (e: java.io.IOException) {
++                        // Reuse the same cart if the response was lost.
++                    } finally {
++                        connection.disconnect()
+                     }
+-                }
+-                kotlinx.coroutines.delay(350)
+-            }
+-            error("Sin confirmación.")
++                    kotlinx.coroutines.delay(800)
++                }
++                error("Sin confirmación.")
++            }
+         } catch (ex: Exception) {
+             Result.failure(ex)
+         }
