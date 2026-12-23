@@ -569,7 +569,8 @@ internal fun HomeRoute(
                             ),
                         )
                         .imePadding()
-                        .padding(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 16.dp),
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = if (currentDestination == HomeDestination.MY_ORDER) 0.dp else 16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     val showsMyOrderCartAction = currentDestination == HomeDestination.MY_ORDER && !isMyOrderReadOnlyMode

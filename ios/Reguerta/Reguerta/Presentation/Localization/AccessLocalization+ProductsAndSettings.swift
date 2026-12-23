@@ -55,6 +55,7 @@ extension AccessL10nKey {
     static let myOrderCommonPurchasesGroupName = "my_order.common_purchases_group_name"
     static let myOrderConfirmedTotalFormat = "my_order.confirmed.total_format"
     static let myOrderEditConfirmedAction = "my_order.edit_confirmed_action"
+    static let myOrderProducerDay = "my_order.producer_day"
     static let myOrderEditableUntilSundayNote = "my_order.editable_until_sunday_note"
     static let myOrderPreviousTitle = "my_order.previous.title"
     static let myOrderPreviousLoading = "my_order.previous.loading"

@@ -77,5 +77,11 @@ struct MyOrderPreviousOrderSnapshot: Equatable {
 
 struct MyOrderConsultaWindow: Equatable {
     let isConsultaPhase: Bool
+    let isProducerDay: Bool
+    let currentWeekKey: String
     let previousWeekKey: String
+
+    func allowsCheckout(for cartWeekKey: String) -> Bool {
+        !isConsultaPhase && !isProducerDay && cartWeekKey == currentWeekKey
+    }
 }

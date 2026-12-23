@@ -168,9 +168,12 @@ extension ReguertaOrdersViewModelTests {
         }
         let product = regularProduct(id: "tomato", vendorId: "producer_even", name: "Tomates")
         let storageKey = myOrderLocalStateStorageKey(memberId: "member_1", weekKey: "2026-W20", environment: .develop)
-        let viewModel = makeMyOrderViewModel(cartStore: UserDefaultsMyOrderCartStore(userDefaults: userDefaults))
+        let friday = testMillis(year: 2026, month: 5, day: 15)
+        let viewModel = makeMyOrderViewModel(
+            cartStore: UserDefaultsMyOrderCartStore(userDefaults: userDefaults), nowMillis: friday
+        )
 
-        await viewModel.appear(context: myOrderContext(products: [product]))
+        await viewModel.appear(context: myOrderContext(products: [product], nowMillis: friday))
         viewModel.increase(product)
         let restoredDraft = readMyOrderCartSnapshot(userDefaults: userDefaults, storageKey: storageKey)
 
@@ -223,9 +226,10 @@ extension ReguertaOrdersViewModelTests {
         let repository = InMemoryOrdersRepository()
         let cartStore = InMemoryMyOrderCartStore()
         let product = regularProduct(id: "tomato", vendorId: "producer_even", name: "Tomates")
-        let viewModel = makeMyOrderViewModel(repository: repository, cartStore: cartStore)
+        let friday = testMillis(year: 2026, month: 5, day: 15)
+        let viewModel = makeMyOrderViewModel(repository: repository, cartStore: cartStore, nowMillis: friday)
 
-        await viewModel.appear(context: myOrderContext(products: [product]))
+        await viewModel.appear(context: myOrderContext(products: [product], nowMillis: friday))
         viewModel.increase(product)
         await viewModel.validateCheckout()
 

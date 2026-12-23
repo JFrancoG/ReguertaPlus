@@ -75,19 +75,32 @@ struct MyOrderRouteView: View {
     }
 
     var body: some View {
-        routeContent
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if shouldShowSearchOverlay {
-                    searchOverlay
+        GeometryReader { proxy in
+            let bottomInset = proxy.safeAreaInsets.bottom
+            routeContent
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if shouldShowSearchOverlay {
+                        searchOverlay.padding(.bottom, bottomInset)
+                    }
                 }
-            }
-            .overlay {
-                cartOverlayLayer
-            }
+                .overlay {
+                    cartOverlayLayer(bottomInset: bottomInset)
+                }
+                .ignoresSafeArea(.container, edges: viewModel.isReadOnlyMode ? [] : .bottom)
+        }
         .task(id: context.identity) {
-            await viewModel.appear(context: context)
-            onCartUnitsChange(viewModel.selectedUnits)
-            onReadOnlyModeChange(viewModel.isReadOnlyMode)
+            var current = context
+            while !Task.isCancelled {
+                current.nowMillis = viewModel.nowMillisProvider()
+                let now = Date(timeIntervalSince1970: TimeInterval(current.nowMillis) / 1_000)
+                guard let day = BusinessCalendar.make().dateInterval(of: .day, for: now) else { return }
+                await viewModel.appear(context: current)
+                guard !Task.isCancelled else { return }
+                onCartUnitsChange(viewModel.selectedUnits)
+                onReadOnlyModeChange(viewModel.isReadOnlyMode)
+                let updated = Date(timeIntervalSince1970: TimeInterval(viewModel.nowMillisProvider()) / 1_000)
+                try? await Task.sleep(for: .seconds(max(0, day.end.timeIntervalSince(updated))))
+            }
         }
         .onChange(of: viewModel.selectedUnits) { _, units in
             onCartUnitsChange(units)
@@ -119,7 +132,12 @@ private extension MyOrderRouteView {
 
     @ViewBuilder
     var routeContent: some View {
-        if viewModel.isReadOnlyMode {
+        if viewModel.consultaWindow.isProducerDay {
+            Text(LocalizedStringKey(AccessL10nKey.myOrderProducerDay))
+                .multilineTextAlignment(.center)
+                .padding()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if viewModel.isReadOnlyMode {
             readOnlyOrderContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else {
@@ -137,7 +155,7 @@ private extension MyOrderRouteView {
     }
 
     @ViewBuilder
-    var cartOverlayLayer: some View {
+    func cartOverlayLayer(bottomInset: CGFloat) -> some View {
         let isCartVisible = viewModel.isCartVisible
         let hiddenCartOverlayPadding = tokens.spacing.xxl
 
@@ -151,7 +169,7 @@ private extension MyOrderRouteView {
                         }
                     }
 
-                cartOverlay
+                cartOverlay(bottomInset: bottomInset)
                     .visualEffect { content, geometry in
                         content.offset(
                             x: isCartVisible ? 0 : geometry.size.width + hiddenCartOverlayPadding

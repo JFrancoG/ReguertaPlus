@@ -4,7 +4,7 @@ import androidx.compose.ui.graphics.Color
 
 // Semantic color tokens aligned with iOS Color Sets.
 val ColorActionPrimaryDefaultLight = Color(0xFF3D681E)
-val ColorActionPrimaryDefaultDark = Color(0xFF6DA239)
+val ColorActionPrimaryDefaultDark = Color(0xFF98D263)
 
 val ColorActionOnPrimaryLight = Color(0xFFF2F8E1)
 val ColorActionOnPrimaryDark = Color(0xFF0F1D0D)

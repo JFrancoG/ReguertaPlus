@@ -66,20 +66,18 @@ extension MyOrderRouteView {
         .contentShape(Capsule())
     }
 
-    var cartOverlay: some View {
+    func cartOverlay(bottomInset: CGFloat) -> some View {
         ZStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: tokens.spacing.md) {
                 cartOverlayHeader
-                cartOverlayProductsList
-
-                Spacer(minLength: 0)
+                cartOverlayProductsList(bottomInset: bottomInset)
             }
             .padding(.top, 0)
-            .padding(.bottom, tokens.spacing.md)
             .padding(.horizontal, tokens.spacing.lg)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
             cartOverlayCheckoutFooter
+                .padding(.bottom, tokens.spacing.md + bottomInset)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background {
@@ -107,17 +105,14 @@ extension MyOrderRouteView {
         }
     }
 
-    var cartOverlayProductsList: some View {
+    func cartOverlayProductsList(bottomInset: CGFloat) -> some View {
         ScrollView(.vertical, showsIndicators: false) {
             VStack(spacing: tokens.spacing.sm) {
                 ForEach(viewModel.selectedProducts) { product in
                     selectedProductCard(product)
                 }
             }
-            .padding(
-                .bottom,
-                tokens.layout.minimumTouchTarget + tokens.spacing.xxl + tokens.spacing.xl
-            )
+            .padding(.bottom, tokens.layout.minimumTouchTarget + tokens.spacing.xxl + tokens.spacing.xl + bottomInset)
         }
         .ignoresSafeArea(.container, edges: .bottom)
     }
@@ -125,10 +120,12 @@ extension MyOrderRouteView {
     @ViewBuilder
     var cartOverlayCheckoutFooter: some View {
         if !viewModel.isReadOnlyConfirmedView {
-            reguertaFloatingActionButton(
-                verbatim: viewModel.finalizeCheckoutTitle,
+            ReguertaFloatingActionButtonView(
+                title: Text(verbatim: viewModel.finalizeCheckoutTitle),
                 isEnabled: viewModel.canSubmitCheckout,
-                accessibilityIdentifier: "myOrder.checkoutButton"
+                accessibilityIdentifier: "myOrder.checkoutButton",
+                shadowRadius: 4,
+                shadowVerticalOffset: 1
             ) {
                 Task {
                     await viewModel.validateCheckout()
@@ -341,4 +338,27 @@ extension MyOrderRouteView {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
+}
+
+/// Replace the draft and all checkout actions only after a verified out-of-stock verdict.
+struct RejectedCartView: View {
+    let productName: String
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "cart.badge.minus")
+                .font(.largeTitle)
+                .accessibilityHidden(true)
+            Text("Compra rechazada").font(.title.bold())
+            Text("Se han agotado las existencias de \(productName).")
+            Text("No se ha reservado ningún producto.")
+            Divider()
+            Text("A pagar · 0,00 €").font(.title2.bold())
+        }
+        .multilineTextAlignment(.center)
+        .foregroundStyle(.primary)
+        .padding(24)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("myOrder.rejected")
+    }
 }

@@ -73,8 +73,11 @@ func resolveMyOrderConsultaWindow(
         now: now,
         calendar: calendar
     )
+    let producerDay = calendar.date(byAdding: .day, value: 1, to: cycle.deliveryDate)
     return MyOrderConsultaWindow(
         isConsultaPhase: cycle.isConsultaPhase,
+        isProducerDay: producerDay.map { calendar.isDate(now, inSameDayAs: $0) } ?? true,
+        currentWeekKey: BusinessCalendar.isoWeekKey(for: now, calendar: calendar),
         previousWeekKey: cycle.previousWeekKey
     )
 }

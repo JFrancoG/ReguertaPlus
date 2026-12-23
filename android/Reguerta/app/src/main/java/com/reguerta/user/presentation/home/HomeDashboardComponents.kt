@@ -367,7 +367,7 @@ private fun HomeDashboardAction(
             Text(
                 text = it,
                 style = MaterialTheme.typography.bodySmall,
-                color = if (enabled) content.copy(alpha = 0.78f) else disabledContent,
+                color = if (enabled) content else disabledContent,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

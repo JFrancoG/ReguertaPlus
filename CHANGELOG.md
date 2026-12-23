@@ -211,6 +211,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- 2026-12-23 | 🐛 fix(mobile): align order windows and floating controls
+
 - 2026-12-23 | 🐛 fix(directory): synchronize active profiles and normalize parity
 
 - 2026-12-23 | 🐛 fix(migration): preserve bulk formats and historical totals

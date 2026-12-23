@@ -57,12 +57,7 @@ extension MyOrderRouteViewModel {
     }
 
     var consultaWindow: MyOrderConsultaWindow {
-        resolveMyOrderConsultaWindow(
-            defaultDeliveryDayOfWeek: context.defaultDeliveryDayOfWeek,
-            deliveryCalendarOverrides: context.deliveryCalendarOverrides,
-            shifts: context.shifts,
-            now: Date(timeIntervalSince1970: TimeInterval(nowMillis) / 1_000)
-        )
+        context.consultaWindow
     }
 
     var isConsultaPhase: Bool {
@@ -70,7 +65,7 @@ extension MyOrderRouteViewModel {
     }
 
     var isReadOnlyMode: Bool {
-        isReadOnlyConfirmedView || shouldShowDatabaseOrderSummary
+        consultaWindow.isProducerDay || isReadOnlyConfirmedView || shouldShowDatabaseOrderSummary
     }
 
     var consultaTaskID: String {
