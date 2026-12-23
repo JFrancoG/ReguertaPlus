@@ -350,6 +350,22 @@ ocho prefijos vivos enumerados y nunca amplia las Rules de Reguerta+.
   objetos Storage legacy, auditar URLs tokenizadas y retirar permisos de
   compatibilidad solo tras superar sus puertas.
 
+## Piloto de W53 en Develop
+
+El [portal de HU-091](../../spec/app/hu-091-production-launch/w53-develop.md#administrator-stock-adjustments) permite confirmar por separado una corrección de existencias por descuadre revisado. Exige una autorización del servidor y una ficha activa de administrador de Develop. El servidor comprueba de nuevo la propuesta y guarda el cambio de producto y el registro privado en la misma transacción. Este permiso excluye las escrituras directas en el historial, la edición de pedidos y la activación en producción.
+
+La [corrección para restauraciones de W53 en Develop](../../spec/app/hu-091-production-launch/w53-develop.md#develop-restore-rollout) usa huellas del contenido para las nuevas referencias de cierre. El servidor lee pedidos y líneas completos para calcularlas y descarta los campos ajenos a la proyección existente. Las versiones siguen invalidando las autorizaciones de existencias desactualizadas. Se conservan intactas las referencias anteriores basadas en versiones.
+
+La [comprobación independiente de Develop](../../spec/app/hu-091-production-launch/w53-develop.md#cloud-close-check) lee la referencia de cierre y el resumen de la auditoría. Cloud Monitoring avisa a la persona designada sin incluir detalles de pedidos. La función carece de lógica para iniciar una recuperación.
+
+La [recuperación en Develop](../../spec/app/hu-091-production-launch/w53-develop.md#develop-recovery-rollout) se ejecuta por separado de la comprobación de solo lectura. Su única escritura consiste en crear la referencia ausente tras validar la lectura histórica de medianoche. La función no sustituye una referencia existente. Monitoring distingue la recuperación confirmada del último intento sin verificar.
+
+La [programación del intercambio](../../spec/app/hu-091-production-launch/w53-develop.md#develop-rotation-activation) se limita a Develop. Exige un cierre verificado, una conciliación sin incidencias y la huella esperada de los participantes. Las paridades de usuarios antiguos, usuarios Plus y directorio se guardan en la misma transacción que el registro privado. Solo los cuatro horarios del 4 de enero de 2027 en Madrid permiten iniciar la escritura. Las ejecuciones previas al cierre usan una transacción de solo lectura.
+
+La [reserva W01 de Develop](../../spec/app/hu-091-production-launch/w53-develop.md#permanent-develop-reservation) solo admite carritos completos enviados desde un servidor de confianza que haya autenticado al comprador. La transacción comprueba la vinculación recíproca del socio, la versión de la cabecera, la ventana y los saldos. Solo la falta de existencias que impide aceptar el carrito completo genera un justificante privado en la misma transacción que el resultado. Las solicitudes de ensayo solo operan dentro de su espacio ficticio. Se mantienen las reglas de los clientes.
+
+El [ensayo de compra HTTPS de Develop](../../spec/app/hu-091-production-launch/w53-develop.md#direct-https-checkout) exige una sesión reciente de Firebase con contraseña, validada y vinculada a un ensayo privado vigente. El servidor determina el comprador a partir de esa vinculación y conserva la escritura exclusiva en la cola. El cliente recupera su propio resultado al reenviar el mismo carrito. No se habilitan reglas de cliente, compras reales ni acceso de producción.
+
 ## Referencias
 
 - [Firebase: Consultar datos de forma segura](https://firebase.google.com/docs/firestore/security/rules-query)
