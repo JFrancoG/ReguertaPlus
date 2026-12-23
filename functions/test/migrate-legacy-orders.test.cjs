@@ -1402,3 +1402,33 @@ test("an oversized order group is rejected by the actual transaction gate", () =
     /exceeds 200 Firestore operations/i,
   );
 });
+
+test("Yemaya conversions require one verified destination and guard the original presentation", () => {
+  const vendor = {companyName: "Yemaya", vendorId: "v", name: "Patata peq. Guarnición",
+    packContainerName: "A granel", pricingMode: "weight"};
+  const half = product({...vendor, id: "half", name: "Patata peq. Guarnición ",
+    price: 0.5, unitAbbreviation: "g", unitQty: 500});
+  const kg = product({...vendor, id: "kg", price: 1});
+  const line = sourceOrderLine({companyName: "Yemaya", productId: "half", quantity: 3, subtotal: 1.35});
+  const planFor = products => buildPlan({products, sourceOrderLines: [line]});
+  const plan = planFor([kg, half]);
+  assert.deepEqual(plan.blockers, []);
+  const projected = writeFor(plan, "orderlines", line.id).data;
+  assert.equal(projected.quantity, 1.5);
+  assert.equal(projected.subtotal, 1.35);
+  assert.equal(projected.priceAtOrder, 1);
+  assert.deepEqual(plan.groups[0].guards.filter(g => g.kind === "product").map(g => g.documentId).sort(),
+    ["half", "kg"]);
+  for (const change of [{vendorId: "other"}, {price: 2}, {unitQty: 2}, {name: "Kaki persimon"},
+    {companyName: "other"}, {pricingMode: "fixed"}]) {
+    const invalid = planFor([half, product({...kg.data, id: "kg", ...change})]);
+    assert.deepEqual(blockerCodes(invalid), ["invalid-weight-pair"]);
+    assert.equal(invalid.counts.plannedWrites, 0);
+  }
+  for (const catalog of [[half], [half, kg, product({...kg.data, id: "other-kg"})]]) {
+    assert.deepEqual(blockerCodes(planFor(catalog)), ["invalid-weight-pair"]);
+  }
+  const old = buildPlan({sourceOrderLines: [sourceOrderLine({productId: HALF_KILO_PRODUCT_ID})],
+    products: [product({id: KILO_TARGET_PRODUCT_ID, name: "Kaki persimon", price: 5})]});
+  assert.deepEqual(blockerCodes(old), ["invalid-weight-pair"]);
+});
