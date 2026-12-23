@@ -131,7 +131,8 @@ final class ReguertaUITests: XCTestCase {
     }
 
     @MainActor func testMyOrderSearchBarStaysAboveBottomSafeArea() throws {
-        let app = configuredApp()
+        // The default Thursday is reserved for producers. Search is available on Saturday, 16 May 2026.
+        let app = configuredApp(nowMillis: "1778932800000")
         signInAsProducer(in: app)
 
         let myOrderButton = app.buttons[myOrderButtonId]
@@ -320,7 +321,7 @@ final class ReguertaUITests: XCTestCase {
 }
 
 extension ReguertaUITests {
-    @MainActor func configuredApp() -> XCUIApplication {
+    @MainActor func configuredApp(nowMillis: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += [
             "-AppleLanguages", "(en)",
@@ -328,7 +329,7 @@ extension ReguertaUITests {
             "-skipSplash",
             "-useMockAuth",
             "-useMockProductData",
-            "-reguerta_dev_time_machine.override_now_millis", deterministicNowMillis
+            "-reguerta_dev_time_machine.override_now_millis", nowMillis ?? deterministicNowMillis
         ]
         return app
     }

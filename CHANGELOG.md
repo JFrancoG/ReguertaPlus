@@ -332,6 +332,8 @@ All notable changes to this project will be documented in this file.
 
 ### Tests
 
+- 2026-12-23 | ✅ test(ios): check catalog search on an open order day
+
 - 2026-12-23 | ✅ test(w01): rehearse stock and authenticated cart recovery
 
 - 2026-09-12 | ✅ test(shifts): seal HU-083 deferred acceptance
