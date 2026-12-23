@@ -207,6 +207,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- 2026-12-23 | 🐛 fix(directory): synchronize active profiles and normalize parity
+
 - 2026-12-23 | 🐛 fix(migration): preserve bulk formats and historical totals
 
 - 2026-11-05 | 🐛 fix(ios): patch Firestore certificate trust

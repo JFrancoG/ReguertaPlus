@@ -1,0 +1,8 @@
+{
+  "functions": [{
+    "source": "functions",
+    "codebase": "directory-watch",
+    "disallowLegacyRuntimeConfig": true,
+    "ignore": ["node_modules", "*.log", ".env*", "*.test.cjs"]
+  }]
+}

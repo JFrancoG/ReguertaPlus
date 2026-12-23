@@ -77,3 +77,20 @@ test("resolves retry-pending status when only queued retries remain", () => {
 
   assert.equal(status, "retry_pending");
 });
+
+test("reminders preserve biweekly parity for both stored encodings", () => {
+  for (const [value, expected] of [
+    ["par", "even"], [" Impar ", "odd"], ["even", "even"], ["odd", "odd"],
+  ]) {
+    const user = {ecoCommitment: {mode: "biweekly", parity: value}};
+    for (const week of ["even", "odd"]) {
+      assert.equal(__testOnly.hasEcoCommitmentForWeek(user, week), week === expected);
+    }
+  }
+  for (const week of ["even", "odd"]) {
+    assert.equal(__testOnly.hasEcoCommitmentForWeek({}, week), true);
+    assert.equal(__testOnly.hasEcoCommitmentForWeek({
+      ecoCommitment: {mode: "biweekly", parity: "unknown"},
+    }, week), true);
+  }
+});

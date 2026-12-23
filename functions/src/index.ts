@@ -1,3 +1,4 @@
+import {isDeepStrictEqual} from "node:util";
 import {setGlobalOptions} from "firebase-functions/v2";
 import {onRequest, Request} from "firebase-functions/v2/https";
 import {
@@ -56,7 +57,10 @@ import {
   upsertShiftSwapResponse,
 } from "./shift-swap-security.js";
 import {buildNotificationInboxDocument} from "./notification-inbox.js";
-import {buildMemberDirectoryDocument} from "./member-directory.js";
+import {
+  buildMemberDirectoryDocument,
+  canonicalParity,
+} from "./member-directory.js";
 import {
   classifyShiftPlanningCreatedRequest,
   createFirestoreShiftPlanningRuntime,
@@ -1611,8 +1615,8 @@ const hasEcoCommitmentForWeek = (
     return true;
   }
 
-  const parity = parseString(ecoCommitment.parity)?.toLowerCase();
-  if (parity !== "even" && parity !== "odd") {
+  const parity = canonicalParity(ecoCommitment.parity);
+  if (parity === null) {
     return true;
   }
   return parity === weekParity;
@@ -2167,6 +2171,7 @@ const runOrderReminderRetryCycle = async (): Promise<{
 };
 
 export const __testOnly = {
+  hasEcoCommitmentForWeek,
   buildOrderReminderEventId,
   buildOrderReminderDispatchMarkerId,
   parseOrderReminderEventContext,
@@ -3655,7 +3660,7 @@ onDocumentWrittenWithAuthContext(
 );
 
 export const onMemberDirectorySourceWritten = onDocumentWritten(
-  "{env}/plus-collections/users/{memberId}",
+  {document: "{env}/plus-collections/users/{memberId}", retry: true},
   async (event) => {
     const environment = event.params.env;
     const memberId = event.params.memberId;
@@ -3669,19 +3674,26 @@ export const onMemberDirectorySourceWritten = onDocumentWritten(
       });
       return;
     }
-    const directoryRef = firestore
-      .collection(`${environment}/plus-collections/memberDirectory`)
-      .doc(memberId);
-    const after = event.data?.after;
-    const projection = after?.exists ?
-      buildMemberDirectoryDocument(memberId, after.data()) :
-      null;
-    if (projection) {
-      await directoryRef.set(projection, {merge: false});
-    } else {
-      await directoryRef.delete();
-    }
-    logger.info("Member directory projection synchronized", {environment});
+    const root = firestore.doc(`${environment}/plus-collections`);
+    const source = root.collection("users").doc(memberId);
+    const target = root.collection("memberDirectory").doc(memberId);
+    // A delayed change or deletion must never undo a newer membership state.
+    const action = await firestore.runTransaction(async (tx) => {
+      const [current, existing] = await tx.getAll(source, target);
+      const profile = buildMemberDirectoryDocument(memberId, current.data());
+      if (!profile) {
+        if (!existing.exists) return "unchanged";
+        tx.delete(target);
+        return "removed";
+      }
+      if (isDeepStrictEqual(existing.data(), profile)) return "unchanged";
+      tx.set(target, profile);
+      return "written";
+    });
+    logger.info("Member directory projection synchronized", {
+      environment,
+      action,
+    });
   },
 );
 

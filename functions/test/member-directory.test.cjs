@@ -47,3 +47,23 @@ test("member directory excludes inactive or malformed members", () => {
     isActive: true,
   }), null);
 });
+
+test("directory preserves cohort across Spanish and canonical encodings", () => {
+  for (const [input, expected] of [
+    [" par ", "even"], ["IMPAR", "odd"], ["even", "even"], ["odd", "odd"],
+    ["unknown", null], ["", null], [null, null], [42, null],
+  ]) {
+    const member = {
+      displayName: "Example",
+      isActive: true,
+      producerParity: input,
+      ecoCommitment: {mode: "biweekly", parity: input},
+      isCommonPurchaseManager: true,
+    };
+    const row = buildMemberDirectoryDocument("example", member);
+    assert.equal(row.producerParity, expected);
+    assert.deepEqual(row.ecoCommitment, {mode: "biweekly", parity: expected});
+    assert.equal(row.isCommonPurchaseManager, true);
+    assert.equal(member.ecoCommitment.parity, input);
+  }
+});
