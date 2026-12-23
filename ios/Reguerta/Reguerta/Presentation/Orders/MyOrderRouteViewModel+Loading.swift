@@ -198,12 +198,27 @@ extension MyOrderRouteViewModel {
 
     func submitValidatedCheckout() async {
         let contextOperation = captureContextOperation()
-        guard isCurrent(contextOperation) else { return }
+        guard isCurrent(contextOperation), !isReadOnlyMode else { return }
         let operation = beginCheckoutOperation(for: contextOperation)
+        var submission = contextOperation.context
+        submission.nowMillis = operation.request.nowMillis
+        guard submission.consultaWindow.allowsCheckout(for: operation.request.weekKey) else {
+            checkoutAlert = .submitFailed
+            return
+        }
         let ordersRepository = ordersRepository
         isSubmittingCheckout = true
         defer { finishCheckoutOperation(operation) }
 
+        // The reservation service owns the verdict. Never submit the same cart to both writers.
+        if let developCheckout {
+            guard submission.environment == .develop else {
+                checkoutAlert = .submitFailed
+                return
+            }
+            developCheckout(operation.request)
+            return
+        }
         let didPersist: Bool
         do {
             try Task.checkCancellation()

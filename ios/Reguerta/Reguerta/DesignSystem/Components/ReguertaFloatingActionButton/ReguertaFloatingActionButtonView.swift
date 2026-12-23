@@ -14,6 +14,8 @@ struct ReguertaFloatingActionButtonView: View {
     let isEnabled: Bool
     let accessibilityIdentifier: String?
     var bottomPadding: CGFloat = ReguertaFloatingActionButtonLayout.bottomPadding
+    var shadowRadius = ReguertaFloatingActionButtonLayout.shadowRadius
+    var shadowVerticalOffset = ReguertaFloatingActionButtonLayout.shadowVerticalOffset
     let action: () -> Void
 
     var body: some View {
@@ -43,11 +45,7 @@ struct ReguertaFloatingActionButtonView: View {
         .disabled(!isEnabled)
         .padding(.horizontal, tokens.spacing.xl + tokens.spacing.sm)
         .padding(.bottom, bottomPadding)
-        .shadow(
-            color: .black.opacity(0.18),
-            radius: ReguertaFloatingActionButtonLayout.shadowRadius,
-            y: ReguertaFloatingActionButtonLayout.shadowVerticalOffset
-        )
+        .shadow(color: .black.opacity(0.18), radius: shadowRadius, y: shadowVerticalOffset)
         .reguertaOptionalAccessibilityIdentifier(accessibilityIdentifier)
     }
 }

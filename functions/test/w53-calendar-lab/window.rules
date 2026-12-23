@@ -1,0 +1,78 @@
+    // Emulator fragment, joined to the original grants, never an extra permissive match.
+    function nowAtServer() {
+      return request.time;
+    }
+
+    function window() {
+      return get(/databases/$(database)/documents/develop/orderWindow).data;
+    }
+
+    function matchesCalendar(w) {
+      let path = /databases/$(database)/documents/develop/plus-collections/deliveryCalendar/$(w.key);
+      return w.key == '2027-W01'
+        ? get(path).data.ordersOpenAt == w.start &&
+          get(path).data.ordersCloseAt + duration.value(1, 's') == w.end &&
+          get(path).data.ordersBlockedDate + duration.value(24, 'h') == w.start &&
+          get(path).data.deliveryDate + duration.value(48, 'h') == w.start
+        : !exists(path) &&
+          get(/databases/$(database)/documents/develop/plus-collections/config/global).data.deliveryDayOfWeek == 'WED';
+    }
+
+    // Only the three Madrid winter cycles. Reject stale, incomplete and inconsistent manifests.
+    function accepting(w, dataset) {
+      return w.enabled == true && w.writer == dataset &&
+        (!w.requireNewLogin || timestamp.value(request.auth.token.auth_time * 1000) >= w.start) &&
+        nowAtServer() >= w.start && nowAtServer() < w.end &&
+        ((w.key == '2026-W53' && w.week == 53 && w.start == timestamp.value(@JAN01) && w.end == timestamp.value(@JAN04)) ||
+         (w.key == '2027-W01' && w.week == 1 && w.start in [timestamp.value(@JAN07),timestamp.value(@JAN09)] &&
+          w.end == timestamp.value(@JAN11)) ||
+         (w.key == '2027-W02' && w.week == 2 && w.start == timestamp.value(@JAN15) && w.end == timestamp.value(@JAN18))) &&
+        matchesCalendar(w);
+    }
+
+    function inCycle(w, dataset, d) {
+      return d.week is int && d.week == w.week &&
+        (dataset == 'collections' ? d.get('year', w.week == 53 ? 2026 : 2027) == (w.week == 53 ? 2026 : 2027) &&
+          d.get('weekKey', w.key) == w.key : d.weekKey == w.key);
+    }
+
+    function validRow(w, dataset, d, id, line) {
+      return inCycle(w, dataset, d) &&
+        (dataset != 'collections' || !(id in (line ? w.archivedLines : w.archivedOrders))) &&
+        d.userId is string && d.userId.size() > 0;
+    }
+
+    function linked(w, dataset, d) {
+      let parent = getAfter(/databases/$(database)/documents/develop/$(dataset)/orders/$(d.orderId)).data;
+      return validRow(w, dataset, parent, d.orderId, false) && parent.userId == d.userId;
+    }
+
+    function orderWrite(dataset, id, line) {
+      let w = window();
+      let creating = resource == null;
+      let deleting = request.resource == null;
+      let before = creating ? {} : resource.data;
+      let after = deleting ? {} : request.resource.data;
+      return accepting(w, dataset) &&
+        (creating || validRow(w, dataset, before, id, line)) &&
+        (deleting || (validRow(w, dataset, after, id, line) &&
+          (dataset == 'collections' || (after.updatedAt >= w.start && after.updatedAt <= nowAtServer())) &&
+          (!line || linked(w, dataset, after)))) &&
+        (creating || deleting || (before.userId == after.userId &&
+          (!line || (before.orderId == after.orderId && before.productId == after.productId))));
+    }
+
+    // Private mapping, independent of client-editable profile fields.
+    function catalogOwner(field) {
+      let vendor = window().producers.get(request.auth.uid, '');
+      return vendor != '' && resource != null && request.resource != null &&
+        resource.data[field] == vendor && request.resource.data[field] == vendor;
+    }
+
+    function legacyWrite(col, id) {
+      return col == 'orders' ? orderWrite('collections', id, false)
+        : col == 'orderLines' ? orderWrite('collections', id, true)
+        : col == 'products' ? catalogOwner('userId')
+        : col != 'config' || (resource != null && request.resource != null &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastTimestamps']));
+    }

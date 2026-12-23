@@ -1,0 +1,76 @@
+--- a/ios/Reguerta/App/Main/SideMenuFunctions/Products/ShoppingCartView.swift
++++ b/ios/Reguerta/App/Main/SideMenuFunctions/Products/ShoppingCartView.swift
+@@ -140,6 +140,9 @@
+                 request.httpBody = try JSONSerialization.data(withJSONObject:["trial":trial,"cartId":line.orderId,"product":line.productId,"units":1])
+                 let client = URLSession(configuration:.ephemeral)
+                 defer { client.finishTasksAndInvalidate() }
++                let fault = try? String(contentsOf:dir.appendingPathComponent("loss-code"),encoding:.utf8)
++                var dropped = false
++                var sends = 0
+                 let deadline = Date().addingTimeInterval(120)
+                 while Date() < deadline {
+                     try Task.checkCancellation()
+@@ -147,12 +150,26 @@
+                         if FileManager.default.fileExists(atPath:dir.appendingPathComponent("offline").path) {
+                             throw URLError(.notConnectedToInternet)
+                         }
+-                        let (bytes,response) = try await client.data(for:request)
++                        sends += 1
++                        let (stream,response) = try await client.bytes(for:request)
+                         guard let http = response as? HTTPURLResponse else { throw LabError.invalid }
++                        // Drop the reply before decoding any body, once per active checkout.
++                        if !dropped, [200,202].contains(http.statusCode), fault == String(http.statusCode) {
++                            dropped = true
++                            stream.task.cancel()
++                            try Data().write(to:dir.appendingPathComponent("offline"))
++                            try "\(trial) \(line.orderId) \(http.statusCode) \(sends)".write(to:dir.appendingPathComponent("lost"),atomically:true,encoding:.utf8)
++                            throw URLError(.networkConnectionLost)
++                        }
++                        var bytes = Data()
++                        for try await byte in stream { bytes.append(byte) }
+                         if http.statusCode == 200 {
+                             let answer = try JSONDecoder().decode([String:String].self,from:bytes)
+                             guard answer["buyer"] == line.userId, answer["cartId"] == line.orderId,
+                                   answer["trial"] == trial, answer["cycle"] == "2027-W01" else { throw LabError.invalid }
++                            if dropped {
++                                try "\(trial) \(line.orderId) 200 \(sends)".write(to:dir.appendingPathComponent("retried"),atomically:true,encoding:.utf8)
++                            }
+                             if answer["outcome"] == "sold-out" {
+                                 allCommitsOK = false
+                                 orderError = true
+--- a/android/data/src/main/java/com/reguerta/data/firebase/firestore/orderlines/OrderLinesServiceImpl.kt
++++ b/android/data/src/main/java/com/reguerta/data/firebase/firestore/orderlines/OrderLinesServiceImpl.kt
+@@ -109,6 +109,9 @@
+                 val body = org.json.JSONObject().put("trial",trial).put("cartId",line.orderId)
+                     .put("product",line.productId).put("units",1).toString().toByteArray()
+                 val url = java.net.URL("https://europe-west1-reguerta-9f27f.cloudfunctions.net/checkoutW01Develop")
++                val fault = java.io.File(dir,"loss-code").takeIf { it.exists() }?.readText()?.toIntOrNull()
++                var dropped = false
++                var sends = 0
+                 val deadline = android.os.SystemClock.elapsedRealtime()+120000
+                 while (android.os.SystemClock.elapsedRealtime()<deadline) {
+                     val connection = url.openConnection() as javax.net.ssl.HttpsURLConnection
+@@ -122,12 +125,22 @@
+                         connection.setRequestProperty("Authorization","Bearer "+token)
+                         connection.setRequestProperty("Content-Type","application/json")
+                         connection.doOutput = true
++                        sends++
+                         connection.outputStream.use { it.write(body) }
+-                        when(connection.responseCode) {
++                        val code = connection.responseCode
++                        // Drop the reply before decoding any body, once per active checkout.
++                        if (!dropped && (code==200 || code==202) && code==fault) {
++                            dropped = true
++                            java.io.File(dir,"offline").createNewFile()
++                            java.io.File(dir,"lost").writeText("$trial ${line.orderId} $code $sends")
++                            throw java.net.SocketException("Simulated response loss")
++                        }
++                        when(code) {
+                             200 -> {
+                                 val answer = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                                 check(answer.getString("trial")==trial && answer.getString("cartId")==line.orderId &&
+                                     answer.getString("buyer")==line.userId && answer.getString("cycle")=="2027-W01")
++                                if(dropped) java.io.File(dir,"retried").writeText("$trial ${line.orderId} 200 $sends")
+                                 when(answer.getString("outcome")) {
+                                     "accepted" -> return@withContext Result.success(Unit)
+                                     "sold-out" -> error("Agotado. No se ha guardado la compra.")

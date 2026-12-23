@@ -1,0 +1,7 @@
+{
+  "firestore": {"rules": "deny.rules"},
+  "emulators": {
+    "firestore": {"host": "127.0.0.1", "port": 18453},
+    "ui": {"enabled": false}
+  }
+}

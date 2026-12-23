@@ -5,6 +5,23 @@ import Testing
 
 @MainActor
 struct DevelopmentTimeMachineTests {
+    @Test func disabledClockIgnoresPersistedAndSeededDatesAndRejectsChanges() throws {
+        let store = try #require(makeIsolatedDefaults())
+        defer { store.defaults.removePersistentDomain(forName: store.suiteName) }
+        DevelopmentTimeMachine(defaults: store.defaults).setOverrideNowMillis(123)
+        let clock = DevelopmentTimeMachine(
+            defaults: store.defaults,
+            initialOverrideNowMillis: 456,
+            allowsOverride: { false },
+            systemNowMillisProvider: { 789 }
+        )
+        clock.setOverrideNowMillis(999)
+        #expect(!clock.isEnabled)
+        #expect(clock.overrideNowMillis == nil)
+        #expect(clock.nowMillis() == 789)
+        #expect(DevelopmentTimeMachine(defaults: store.defaults).overrideNowMillis == 123)
+    }
+
     @Test func fallsBackToInjectedSystemTimeWithoutAnOverride() {
         guard let isolatedDefaults = makeIsolatedDefaults() else { return }
         defer { isolatedDefaults.defaults.removePersistentDomain(forName: isolatedDefaults.suiteName) }

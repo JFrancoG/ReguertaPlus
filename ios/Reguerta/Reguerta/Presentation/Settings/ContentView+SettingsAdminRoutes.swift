@@ -153,6 +153,7 @@ struct SettingsRouteView: View {
     let session: AuthorizedSession?
     let shiftsViewModel: ShiftsFeatureViewModel
     let productsViewModel: ProductsRouteViewModel
+    let isTestClockEnabled: Bool
     let isDevelopImpersonationEnabled: Bool
     @Binding var isImpersonationExpanded: Bool
     @AppStorage(AppAppearance.storageKey) private var appAppearanceRawValue = AppAppearance.system.rawValue
@@ -173,6 +174,17 @@ struct SettingsRouteView: View {
                     tokens: tokens,
                     appearanceRawValue: $appAppearanceRawValue
                 )
+
+                if isTestClockEnabled {
+                    Divider()
+                        .overlay(tokens.colors.borderSubtle)
+                    SettingsTestClockSectionView(
+                        tokens: tokens,
+                        nowOverrideMillis: nowOverrideMillis,
+                        onSetNowOverrideMillis: onSetNowOverrideMillis,
+                        onShiftNowByDays: onShiftNowByDays
+                    )
+                }
 
                 if let session, session.member.isProducer {
                     Divider()
@@ -211,11 +223,8 @@ struct SettingsRouteView: View {
                         tokens: tokens,
                         session: session,
                         isImpersonationExpanded: $isImpersonationExpanded,
-                        nowOverrideMillis: nowOverrideMillis,
                         onClearImpersonation: onClearImpersonation,
-                        onImpersonate: onImpersonate,
-                        onSetNowOverrideMillis: onSetNowOverrideMillis,
-                        onShiftNowByDays: onShiftNowByDays
+                        onImpersonate: onImpersonate
                     )
                 }
             }

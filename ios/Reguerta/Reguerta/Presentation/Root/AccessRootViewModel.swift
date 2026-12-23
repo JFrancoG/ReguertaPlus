@@ -85,7 +85,9 @@ final class AccessRootViewModel {
     var showsHomeSignOutDialog = false
     var resolvedHomeOrderStateScope: HomeOrderStateScope?
     var homeOrderLocalState: MyOrderLocalState = .empty
-    var nowOverrideMillis: Int64?
+    private var storedOverrideMillis: Int64?
+    var isTestClockEnabled: Bool { developmentTimeMachine.isEnabled }
+    var nowOverrideMillis: Int64? { isTestClockEnabled ? storedOverrideMillis : nil }
     @ObservationIgnored var homeOrderStateGeneration: UInt64 = 0
     var shouldSkipSplash: Bool {
         shouldSkipSplashProvider()
@@ -158,7 +160,7 @@ final class AccessRootViewModel {
         self.splashClock = splashClock
         self.startupGateTimeout = startupGateTimeout
         self.startupGateSleeper = startupGateSleeper
-        self.nowOverrideMillis = developmentTimeMachine.overrideNowMillis
+        self.storedOverrideMillis = developmentTimeMachine.overrideNowMillis
     }
 }
 
@@ -391,15 +393,14 @@ extension AccessRootViewModel {
     }
 
     func setNowOverrideMillis(_ nowMillis: Int64?) {
+        guard isTestClockEnabled else { return }
         developmentTimeMachine.setOverrideNowMillis(nowMillis)
-        nowOverrideMillis = nowMillis
+        storedOverrideMillis = developmentTimeMachine.overrideNowMillis
         handleNowOverrideChange()
     }
 
     func shiftNowByDays(_ days: Int) {
-        let baseMillis = developmentTimeMachine.nowMillis()
-        let shiftedMillis = baseMillis + Int64(days) * 24 * 60 * 60 * 1_000
-        setNowOverrideMillis(shiftedMillis)
+        setNowOverrideMillis(developmentTimeMachine.nowMillis() + Int64(days) * 86_400_000)
     }
 
     func handleScenePhaseChange(_ newPhase: ScenePhase) {

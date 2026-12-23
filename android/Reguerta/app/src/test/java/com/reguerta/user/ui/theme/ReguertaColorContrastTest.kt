@@ -41,6 +41,18 @@ class ReguertaColorContrastTest {
         }
     }
 
+    @Test
+    fun `order cards and commitment badges keep readable text on layered surfaces`() {
+        currentPalettes().forEach { palette ->
+            val card = palette.action.compositedOver(palette.primarySurface, alpha = 0.15)
+            val badge = palette.action.compositedOver(palette.secondarySurface, alpha = 0.14)
+            for (background in listOf(card, badge)) {
+                assertTrue(palette.name, contrastRatio(palette.primaryText, background) >= MinimumTextContrast)
+            }
+            assertTrue(palette.name, contrastRatio(palette.action, card) >= MinimumNonTextContrast)
+        }
+    }
+
     private fun currentPalettes(): List<ContrastPalette> = listOf(
         ContrastPalette(
             name = "light",

@@ -1,0 +1,135 @@
+--- a/ios/Reguerta/App/Main/SideMenuFunctions/Products/ShoppingCartView.swift
++++ b/ios/Reguerta/App/Main/SideMenuFunctions/Products/ShoppingCartView.swift
+@@ -252,9 +252,6 @@
+         while true {
+             try Task.checkCancellation()
+             do {
+-                if FileManager.default.fileExists(atPath:dir.appendingPathComponent("offline").path), (try? String(contentsOf: dir.appendingPathComponent("offline"), encoding: .utf8)) != "online" {
+-                    throw URLError(.notConnectedToInternet)
+-                }
+                 sends += 1
+                 let (stream,response) = try await client.bytes(for:request)
+                 guard let http = response as? HTTPURLResponse else { throw LabError.invalid }
+@@ -267,9 +264,10 @@
+                 if !dropped, [200,202].contains(http.statusCode), fault == String(http.statusCode) {
+                     dropped = true
+                     stream.task.cancel()
+-                    try Data().write(to:dir.appendingPathComponent("offline"))
++
+                     try "\(trial) \(cart) \(http.statusCode) \(sends)".write(to:dir.appendingPathComponent("lost"),atomically:true,encoding:.utf8)
+-                    throw URLError(.networkConnectionLost)
++                    // Hold this response until termination. Network remains under OS control.
++                    while true { try await Task.sleep(nanoseconds: 2_000_000_000) }
+                 }
+                 var bytes = Data()
+                 for try await byte in stream { bytes.append(byte) }
+@@ -283,7 +281,9 @@
+                 }
+                 guard http.statusCode == 202 || http.statusCode == 503 else { throw LabError.invalid }
+             } catch let error as URLError where [.notConnectedToInternet,.networkConnectionLost,.timedOut,.cannotFindHost,.cannotConnectToHost].contains(error.code) {
+-                // Same trial and cart on reconnect, including a lost response.
++                if sends == 1 || sends % 30 == 0 {
++                    try? "\(trial) \(error.errorCode) \(sends)".write(to: dir.appendingPathComponent("transport"), atomically: true, encoding: .utf8)
++                }
+             }
+             if Date() >= deadline {
+                 try? Data(trial.utf8).write(to: dir.appendingPathComponent("elapsed"), options: .withoutOverwriting)
+--- a/ios/Reguerta/ReguertaApp.swift
++++ b/ios/Reguerta/ReguertaApp.swift
+@@ -87,16 +87,12 @@
+                 let session = dir.appendingPathComponent("session")
+                 let issued = try? session.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
+                 let age = issued.map { Date().timeIntervalSince($0) } ?? .infinity
+-                let expired = (try? String(contentsOf: dir.appendingPathComponent("expire"), encoding: .utf8)) == trial
++                let expired = age >= 1740
+                 var cached = pending && !expired && age >= 0 && age < 1740
+                 var renewed = false
+                 mark(pending ? "pending" : "start")
+                 while !Task.isCancelled {
+                     do {
+-                        if FileManager.default.fileExists(atPath: dir.appendingPathComponent("offline").path),
+-                           (try? String(contentsOf: dir.appendingPathComponent("offline"), encoding: .utf8)) != "online" {
+-                            throw URLError(.notConnectedToInternet)
+-                        }
+                         if !cached {
+                             mark(expired ? "expired" : "login")
+                             guard let url = URL(string: "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + (input["key"] ?? "")) else { throw LabError.invalid }
+@@ -113,6 +109,9 @@
+                                 throw LabError.invalid
+                             }
+                             try Data(token.utf8).write(to:dir.appendingPathComponent("session"),options:[.atomic,.completeFileProtection])
++                            if let lifetime = answer["expiresIn"] as? String, let seconds = Int(lifetime) {
++                                try "\(trial) \(Int(Date().timeIntervalSince1970)) \(seconds)".write(to: dir.appendingPathComponent("lifetime"), atomically: true, encoding: .utf8)
++                            }
+                             mark("authenticated")
+                         } else {
+                             mark("cached")
+--- a/android/data/src/main/java/com/reguerta/data/firebase/firestore/orderlines/OrderLinesServiceImpl.kt
++++ b/android/data/src/main/java/com/reguerta/data/firebase/firestore/orderlines/OrderLinesServiceImpl.kt
+@@ -244,7 +244,6 @@
+     while (true) {
+         val connection = url.openConnection() as javax.net.ssl.HttpsURLConnection
+         try {
+-            if(java.io.File(dir,"offline").exists()) throw java.net.ConnectException()
+             connection.instanceFollowRedirects = false
+             connection.useCaches = false
+             connection.connectTimeout = 10000
+@@ -260,9 +259,8 @@
+             // Drop the reply before decoding any body, once per active checkout.
+             if (!dropped && (code==200 || code==202) && code==fault) {
+                 dropped = true
+-                java.io.File(dir,"offline").createNewFile()
+                 java.io.File(dir,"lost").writeText("$trial ${cart} $code $sends")
+-                throw java.net.SocketException("Simulated response loss")
++                kotlinx.coroutines.awaitCancellation()
+             }
+             when(code) {
+                 401 -> throw W01Unauthorized()
+@@ -281,7 +279,9 @@
+         } catch (e: javax.net.ssl.SSLException) {
+             throw e
+         } catch (e: java.io.IOException) {
+-            // Reuse the same cart if the response was lost.
++            if (sends == 1 || sends % 30 == 0) {
++                java.io.File(dir,"transport").writeText("$trial ${e.javaClass.simpleName} $sends")
++            }
+         } finally {
+             connection.disconnect()
+         }
+--- a/android/app/src/main/java/com/reguerta/user/MainActivity.kt
++++ b/android/app/src/main/java/com/reguerta/user/MainActivity.kt
+@@ -92,13 +92,12 @@
+         check(saved == null || (saved.getString("uid") == uid && saved.getString("trial") == trial))
+         val pending = saved?.getString("status") == "pending"
+         val age = System.currentTimeMillis() - java.io.File(filesDir,"session").lastModified()
+-        val expired = java.io.File(filesDir,"expire").let { it.exists() && it.readText() == trial }
++        val expired = age >= 1740000L
+         var cached = pending && !expired && age in 0L until 1740000L
+         var renewed = false
+         mark(if (pending) "pending" else "start")
+         while (true) {
+             try {
+-                if (java.io.File(filesDir,"offline").exists()) throw java.net.ConnectException()
+                 if (!cached) {
+                     mark(if (expired) "expired" else "login")
+                     val url = java.net.URL("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + input.getString("key"))
+@@ -117,6 +116,8 @@
+                     val result = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                     check(result.getString("localId")==input.getString("uid"))
+                     java.io.File(filesDir,"session").writeText(result.getString("idToken"))
++                    val seconds = result.getLong("expiresIn")
++                    java.io.File(filesDir,"lifetime").writeText("$trial ${System.currentTimeMillis()/1000} $seconds")
+                     } finally { connection.disconnect() }
+                     mark("authenticated")
+                 } else mark("cached")
+--- a/ios/ReguertaUITests/ReguertaUITests.swift
++++ b/ios/ReguertaUITests/ReguertaUITests.swift
+@@ -5,7 +5,7 @@
+         app.launch()
+         let dir = FileManager.default.temporaryDirectory
+         let input = dir.appendingPathComponent("ui")
+-        for _ in 0..<2400 {
++        for _ in 0..<20000 {
+             Thread.sleep(forTimeInterval: 0.4)
+             guard let key = try? String(contentsOf: input, encoding: .utf8) else { continue }
+             try FileManager.default.removeItem(at: input)

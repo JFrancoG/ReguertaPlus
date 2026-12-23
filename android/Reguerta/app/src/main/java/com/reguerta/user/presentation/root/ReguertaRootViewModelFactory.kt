@@ -22,6 +22,7 @@ import com.reguerta.user.data.devices.FirestoreDeviceRegistrationRepository
 import com.reguerta.user.data.freshness.DataStoreCriticalDataFreshnessLocalRepository
 import com.reguerta.user.data.freshness.FirestoreCriticalDataRefresher
 import com.reguerta.user.data.freshness.FirestoreCriticalDataFreshnessRemoteRepository
+import com.reguerta.user.data.firestore.ReguertaFirestoreEnvironment
 import com.reguerta.user.data.firestore.ReguertaRuntimeEnvironment
 import com.reguerta.user.data.firestore.RuntimeSessionEnvironmentRouter
 import com.reguerta.user.data.media.FirebaseImagePipelineManager
@@ -52,7 +53,9 @@ class SessionViewModelFactory(
             throw IllegalArgumentException("Unknown ViewModel class ${modelClass.name}")
         }
 
-        DevelopmentTimeMachine.initialize(applicationContext)
+        DevelopmentTimeMachine.initialize(applicationContext) {
+            ReguertaRuntimeEnvironment.currentFirestoreEnvironment() == ReguertaFirestoreEnvironment.DEVELOP
+        }
         val firestore = FirebaseFirestore.getInstance()
         val auth = FirebaseAuth.getInstance()
         val firebaseApp = FirebaseApp.getInstance()

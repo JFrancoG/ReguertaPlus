@@ -131,7 +131,8 @@ final class ReguertaUITests: XCTestCase {
     }
 
     @MainActor func testMyOrderSearchBarStaysAboveBottomSafeArea() throws {
-        let app = configuredApp()
+        // The default Thursday is reserved for producers. Search is available on Saturday, 16 May 2026.
+        let app = configuredApp(nowMillis: "1778932800000")
         signInAsProducer(in: app)
 
         let myOrderButton = app.buttons[myOrderButtonId]
@@ -159,8 +160,11 @@ final class ReguertaUITests: XCTestCase {
         searchField.typeText("milk")
         let clearButton = app.buttons["myOrder.searchClearButton"]
         XCTAssertTrue(clearButton.waitForExistence(timeout: 5), "My order clear-search button not found")
-        XCTAssertGreaterThanOrEqual(clearButton.frame.width, 44, "Clear-search button must be at least 44 points wide")
-        XCTAssertGreaterThanOrEqual(clearButton.frame.height, 44, "Clear-search button must be at least 44 points high")
+        // XCTest derives the size from screen coordinates. Allow only floating-point roundoff.
+        let frame = clearButton.frame
+        let tolerance = 2 * max(frame.maxX.ulp, frame.maxY.ulp)
+        XCTAssertGreaterThanOrEqual(frame.width + tolerance, 44, "Clear-search button must be at least 44 points wide")
+        XCTAssertGreaterThanOrEqual(frame.height + tolerance, 44, "Clear-search button must be at least 44 points high")
     }
 
     @MainActor func testUsersAddButtonStaysAboveBottomSafeArea() throws {
@@ -320,7 +324,7 @@ final class ReguertaUITests: XCTestCase {
 }
 
 extension ReguertaUITests {
-    @MainActor func configuredApp() -> XCUIApplication {
+    @MainActor func configuredApp(nowMillis: String? = nil) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += [
             "-AppleLanguages", "(en)",
@@ -328,7 +332,7 @@ extension ReguertaUITests {
             "-skipSplash",
             "-useMockAuth",
             "-useMockProductData",
-            "-reguerta_dev_time_machine.override_now_millis", deterministicNowMillis
+            "-reguerta_dev_time_machine.override_now_millis", nowMillis ?? deterministicNowMillis
         ]
         return app
     }

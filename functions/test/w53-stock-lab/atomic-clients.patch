@@ -1,0 +1,137 @@
+--- a/ios/Reguerta/App/Main/SideMenuFunctions/Products/ShoppingCartView.swift
++++ b/ios/Reguerta/App/Main/SideMenuFunctions/Products/ShoppingCartView.swift
+@@ -6,6 +6,7 @@
+ //
+
+ import SwiftUI
++import FirebaseFirestore
+
+ struct ShoppingCartView: View {
+     @ObservedObject var productsVM = ProductsVM()
+@@ -60,6 +61,8 @@
+     }
+ }
+
++private enum LabError: Error { case invalid }
++
+ struct DialogFinishOrder: View {
+     @ObservedObject var vm: ProductsVM
+     @Binding var showFinish: Bool
+@@ -73,7 +76,7 @@
+             VStack {
+                 Spacer().frame(height: 24.resize)
+                 if isLoading {
+-                    Text("Realizando pedido...")
++                    Text("Pendiente de confirmación")
+                         .font(RGFont.cSketchBold(size: 20.resize))
+                         .foregroundColor(.textColor2A3B2AD1E1D1)
+                     Spacer().frame(height: 16.resize)
+@@ -119,7 +122,39 @@
+     private func saveData() async {
+         isLoading = true
+         if vm.checkCommits() {
+-            await vm.saveOrderLinesAndUpdateStock()
++            let lines = vm.getOrderLines()
++            let db = Firestore.firestore()
++            precondition(db.app.options.projectID == "demo-w53-lab")
++            do {
++                guard lines.count == 1, let line = lines.first, line.quantity == 1,
++                      line.productId == "newfarmapple", line.userId == "buyerios",
++                      line.week == 1, !line.orderId.isEmpty else { throw LabError.invalid }
++                let request = db.collection("w01Requests").document(line.orderId)
++                try await request.setData(["buyer":line.userId,"product":line.productId,"units":1])
++                let result = db.collection("w01Results").document(line.orderId)
++                for _ in 0..<90 {
++                    let snapshot = try await result.getDocument(source: .server)
++                    if let data = snapshot.data(), !snapshot.metadata.isFromCache,
++                       !snapshot.metadata.hasPendingWrites, data["buyer"] as? String == line.userId {
++                        let outcome = data["outcome"] as? String
++                        if outcome == "accepted" && data["line"] as? String == "reserved-" + line.orderId {
++                            isLoading = false
++                            return
++                        }
++                        allCommitsOK = false
++                        orderError = true
++                        msgErrorCommit = outcome == "sold-out" ? "Agotado. No se ha guardado la compra." : "Pedido no confirmado."
++                        isLoading = false
++                        return
++                    }
++                    try await Task.sleep(nanoseconds: 350_000_000)
++                }
++                throw LabError.invalid
++            } catch {
++                orderError = true
++                allCommitsOK = false
++                msgErrorCommit = "Sin confirmación. Consulta el pedido antes de reintentar."
++            }
+         } else {
+             msgErrorCommit = vm.getMsgErrorCommit()
+             allCommitsOK = false
+--- a/android/data/src/main/java/com/reguerta/data/firebase/firestore/orderlines/OrderLinesServiceImpl.kt
++++ b/android/data/src/main/java/com/reguerta/data/firebase/firestore/orderlines/OrderLinesServiceImpl.kt
+@@ -98,12 +98,29 @@
+
+     override suspend fun addOrderLineInFirebase(listToPush: List<OrderLineDTO>): Result<Unit> {
+         return try {
+-            listToPush.forEach {
+-                collection
+-                    .add(it)
+-                    .await()
++            val line = listToPush.single()
++            val db = collection.firestore
++            check(db.app.options.projectId == "demo-w53-lab")
++            require(line.productId == "newfarmapple" && line.quantity == 1 && line.week == 1 && line.userId == "buyerandroid" && line.orderId.isNotBlank())
++            db.collection("w01Requests").document(line.orderId)
++                .set(mapOf("buyer" to line.userId, "product" to line.productId, "units" to 1)).await()
++            val ref = db.collection("w01Results").document(line.orderId)
++            repeat(90) {
++                val answer = ref.get(com.google.firebase.firestore.Source.SERVER).await()
++                if (answer.exists() && !answer.metadata.isFromCache && !answer.metadata.hasPendingWrites() &&
++                    answer.getString("buyer") == line.userId) {
++                    when (answer.getString("outcome")) {
++                        "accepted" -> {
++                            check(answer.getString("line") == "reserved-" + line.orderId)
++                            return Result.success(Unit)
++                        }
++                        "sold-out" -> error("Agotado. No se ha guardado la compra.")
++                        else -> error("Pedido no confirmado.")
++                    }
++                }
++                kotlinx.coroutines.delay(350)
+             }
+-            Result.success(Unit)
++            error("Sin confirmación.")
+         } catch (ex: Exception) {
+             Result.failure(ex)
+         }
+--- a/android/presentation/src/main/java/com/reguerta/presentation/screen/new_order/NewOrderViewModel.kt
++++ b/android/presentation/src/main/java/com/reguerta/presentation/screen/new_order/NewOrderViewModel.kt
+@@ -500,13 +500,14 @@
+                     if (checkResult.isSuccess) {
+                         orderModel.pushOrderLinesToFirebase(updatedProductsOrderLineList).fold(
+                             onSuccess = {
+-                                updateTableTimestampsUseCase("orders")
++
+                                 _state.update { it.copy(showPopup = PopupType.ORDER_ADDED) }
+                                 _state.update { it.copy(isOrdering = false) }
+                             },
+                             onFailure = { throwable ->
+-                                throwable.printStackTrace()
+-                                _state.update { it.copy(isOrdering = false) }
++                                _state.update { it.copy(isOrdering = false, showPopup = PopupType.MISSING_COMMIT,
++                                    errorMessage = throwable.message?.takeIf { msg -> msg.startsWith("Agotado") }
++                                        ?: "Sin confirmación. Consulta el pedido antes de reintentar.") }
+                             }
+                         )
+                     } else {
+--- a/android/presentation/src/main/java/com/reguerta/presentation/screen/new_order/NewOrdersScreen.kt
++++ b/android/presentation/src/main/java/com/reguerta/presentation/screen/new_order/NewOrdersScreen.kt
+@@ -618,7 +618,7 @@
+                 // --- BOTÓN FINALIZAR ---
+                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                     ReguertaButton(
+-                        "Finalizar compra",
++                        if (state.isOrdering) "Pendiente de confirmación" else "Finalizar compra",
+                         onClick = { onEvent(NewOrderEvent.PushOrder) },
+                         enabledButton = state.hasOrderLine && !state.isOrdering,
+                         modifier = Modifier

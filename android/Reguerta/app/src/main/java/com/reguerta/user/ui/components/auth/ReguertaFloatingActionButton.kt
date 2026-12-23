@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -29,6 +30,7 @@ fun ReguertaFloatingActionButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     loading: Boolean = false,
+    shadowElevation: Dp = 8.dp,
 ) {
     val shape = RoundedCornerShape(28.dp)
     val isInteractive = enabled && !loading
@@ -52,7 +54,7 @@ fun ReguertaFloatingActionButton(
             .padding(bottom = 8.dp)
             .heightIn(min = 52.dp)
             .shadow(
-                elevation = 8.dp,
+                elevation = shadowElevation,
                 shape = shape,
                 clip = false,
             ),

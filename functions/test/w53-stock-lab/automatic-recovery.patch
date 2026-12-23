@@ -1,0 +1,421 @@
+--- a/ios/Reguerta/App/Main/SideMenuFunctions/Products/ShoppingCartView.swift
++++ b/ios/Reguerta/App/Main/SideMenuFunctions/Products/ShoppingCartView.swift
+@@ -129,63 +129,11 @@
+                 guard lines.count == 1, let line = lines.first, line.quantity == 1,
+                       line.productId == "newfarmapple", line.userId == "buyerios",
+                       line.week == 1, !line.orderId.isEmpty else { throw LabError.invalid }
+-                let dir = FileManager.default.temporaryDirectory
+-                let token = try String(contentsOf:dir.appendingPathComponent("session"),encoding:.utf8)
+-                let trial = try String(contentsOf:dir.appendingPathComponent("trial"),encoding:.utf8)
+-                guard let url = URL(string:"https://europe-west1-reguerta-9f27f.cloudfunctions.net/checkoutW01Develop") else { throw LabError.invalid }
+-                var request = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:12)
+-                request.httpMethod = "POST"
+-                request.setValue("Bearer " + token,forHTTPHeaderField:"Authorization")
+-                request.setValue("application/json",forHTTPHeaderField:"Content-Type")
+-                request.httpBody = try JSONSerialization.data(withJSONObject:["trial":trial,"cartId":line.orderId,"product":line.productId,"units":1])
+-                let client = URLSession(configuration:.ephemeral)
+-                defer { client.finishTasksAndInvalidate() }
+-                let fault = try? String(contentsOf:dir.appendingPathComponent("loss-code"),encoding:.utf8)
+-                var dropped = false
+-                var sends = 0
+-                let deadline = Date().addingTimeInterval(120)
+-                while Date() < deadline {
+-                    try Task.checkCancellation()
+-                    do {
+-                        if FileManager.default.fileExists(atPath:dir.appendingPathComponent("offline").path) {
+-                            throw URLError(.notConnectedToInternet)
+-                        }
+-                        sends += 1
+-                        let (stream,response) = try await client.bytes(for:request)
+-                        guard let http = response as? HTTPURLResponse else { throw LabError.invalid }
+-                        try? "\(trial) \(line.orderId) \(http.statusCode) \(sends)".write(to:dir.appendingPathComponent("response"),atomically:true,encoding:.utf8)
+-                        // Drop the reply before decoding any body, once per active checkout.
+-                        if !dropped, [200,202].contains(http.statusCode), fault == String(http.statusCode) {
+-                            dropped = true
+-                            stream.task.cancel()
+-                            try Data().write(to:dir.appendingPathComponent("offline"))
+-                            try "\(trial) \(line.orderId) \(http.statusCode) \(sends)".write(to:dir.appendingPathComponent("lost"),atomically:true,encoding:.utf8)
+-                            throw URLError(.networkConnectionLost)
+-                        }
+-                        var bytes = Data()
+-                        for try await byte in stream { bytes.append(byte) }
+-                        if http.statusCode == 200 {
+-                            let answer = try JSONDecoder().decode([String:String].self,from:bytes)
+-                            guard answer["buyer"] == line.userId, answer["cartId"] == line.orderId,
+-                                  answer["trial"] == trial, answer["cycle"] == "2027-W01" else { throw LabError.invalid }
+-                            if dropped {
+-                                try "\(trial) \(line.orderId) 200 \(sends)".write(to:dir.appendingPathComponent("retried"),atomically:true,encoding:.utf8)
+-                            }
+-                            if answer["outcome"] == "sold-out" {
+-                                allCommitsOK = false
+-                                orderError = true
+-                                msgErrorCommit = "Agotado. No se ha guardado la compra."
+-                            } else if answer["outcome"] != "accepted" { throw LabError.invalid }
+-                            isLoading = false
+-                            return
+-                        }
+-                        guard http.statusCode == 202 || http.statusCode == 503 else { throw LabError.invalid }
+-                    } catch let error as URLError where [.notConnectedToInternet,.networkConnectionLost,.timedOut,.cannotFindHost,.cannotConnectToHost].contains(error.code) {
+-                        // Same trial and cart on reconnect, including a lost response.
+-                    }
+-                    try await Task.sleep(nanoseconds: 800_000_000)
+-                }
+-                throw LabError.invalid
++                let verdict = try await W01Recovery.resolve(newCart: line.orderId)
++                guard let verdict else { throw LabError.invalid }
++                allCommitsOK = verdict == "accepted"
++                orderError = !allCommitsOK
++                msgErrorCommit = orderError ? "Agotado. No se ha guardado la compra." : ""
+             } catch {
+                 orderError = true
+                 allCommitsOK = false
+@@ -256,3 +204,89 @@
+ #Preview {
+     ShoppingCartView(show: .constant(true))
+ }
++
++
++/// One immutable, single-unit W01 request per authenticated Develop trial.
++/// Persist before sending. Relaunch never derives a cart from the local catalog.
++@MainActor
++enum W01Recovery {
++    static func resolve(newCart: String? = nil) async throws -> String? {
++        let dir = FileManager.default.temporaryDirectory
++        let token = try String(contentsOf: dir.appendingPathComponent("session"), encoding: .utf8)
++        let trial = try String(contentsOf: dir.appendingPathComponent("trial"), encoding: .utf8)
++        guard trial.range(of: "^trial-[a-f0-9]{32}$", options: .regularExpression) != nil else { throw LabError.invalid }
++        let login = try Data(contentsOf: dir.appendingPathComponent("login.json"))
++        let identity = try JSONDecoder().decode([String:String].self, from: login)
++        guard let uid = identity["uid"], !uid.isEmpty else { throw LabError.invalid }
++        let folder = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
++        let record = folder.appendingPathComponent(trial + ".json")
++        let cart: String
++        func store(_ status: String) throws {
++            let data = try JSONEncoder().encode(["uid": uid, "trial": trial, "cart": cart, "status": status])
++            try data.write(to: record, options: [.atomic, .completeFileProtection])
++        }
++        if FileManager.default.fileExists(atPath: record.path) {
++            let saved = try JSONDecoder().decode([String:String].self, from: Data(contentsOf: record))
++            guard saved["uid"] == uid, saved["trial"] == trial, let id = saved["cart"], !id.isEmpty,
++                  newCart == nil || newCart == id, let status = saved["status"] else { throw LabError.invalid }
++            cart = id
++            if ["accepted", "sold-out"].contains(status) { return status }
++            guard status == "pending" else { throw LabError.invalid }
++        } else {
++            guard let newCart else { return nil }
++            cart = newCart
++            try store("pending")
++        }
++        guard let url = URL(string:"https://europe-west1-reguerta-9f27f.cloudfunctions.net/checkoutW01Develop") else { throw LabError.invalid }
++        var request = URLRequest(url:url,cachePolicy:.reloadIgnoringLocalCacheData,timeoutInterval:12)
++        request.httpMethod = "POST"
++        request.setValue("Bearer " + token,forHTTPHeaderField:"Authorization")
++        request.setValue("application/json",forHTTPHeaderField:"Content-Type")
++        request.httpBody = try JSONSerialization.data(withJSONObject:["trial":trial,"cartId":cart,"product":"newfarmapple","units":1])
++        let client = URLSession(configuration:.ephemeral)
++        defer { client.finishTasksAndInvalidate() }
++        let fault = try? String(contentsOf:dir.appendingPathComponent("loss-code"),encoding:.utf8)
++        var dropped = false
++        var sends = 0
++        let deadline = Date().addingTimeInterval(120)
++        while true {
++            try Task.checkCancellation()
++            do {
++                if FileManager.default.fileExists(atPath:dir.appendingPathComponent("offline").path), (try? String(contentsOf: dir.appendingPathComponent("offline"), encoding: .utf8)) != "online" {
++                    throw URLError(.notConnectedToInternet)
++                }
++                sends += 1
++                let (stream,response) = try await client.bytes(for:request)
++                guard let http = response as? HTTPURLResponse else { throw LabError.invalid }
++                try? "\(trial) \(cart) \(http.statusCode) \(sends)".write(to:dir.appendingPathComponent("response"),atomically:true,encoding:.utf8)
++                // Drop the reply before decoding any body, once per active checkout.
++                if !dropped, [200,202].contains(http.statusCode), fault == String(http.statusCode) {
++                    dropped = true
++                    stream.task.cancel()
++                    try Data().write(to:dir.appendingPathComponent("offline"))
++                    try "\(trial) \(cart) \(http.statusCode) \(sends)".write(to:dir.appendingPathComponent("lost"),atomically:true,encoding:.utf8)
++                    throw URLError(.networkConnectionLost)
++                }
++                var bytes = Data()
++                for try await byte in stream { bytes.append(byte) }
++                if http.statusCode == 200 {
++                    let answer = try JSONDecoder().decode([String:String].self,from:bytes)
++                    guard answer["buyer"] == "buyerios", answer["cartId"] == cart,
++                          answer["trial"] == trial, answer["cycle"] == "2027-W01" else { throw LabError.invalid }
++                    guard let verdict = answer["outcome"], ["accepted", "sold-out"].contains(verdict) else { throw LabError.invalid }
++                    try store(verdict)
++                    return verdict
++                }
++                guard http.statusCode == 202 || http.statusCode == 503 else { throw LabError.invalid }
++            } catch let error as URLError where [.notConnectedToInternet,.networkConnectionLost,.timedOut,.cannotFindHost,.cannotConnectToHost].contains(error.code) {
++                // Same trial and cart on reconnect, including a lost response.
++            }
++            if Date() >= deadline {
++                try? Data(trial.utf8).write(to: dir.appendingPathComponent("elapsed"), options: .withoutOverwriting)
++                try await Task.sleep(nanoseconds: 4_000_000_000)
++            } else {
++                try await Task.sleep(nanoseconds: 800_000_000)
++            }
++        }
++    }
++}
+--- a/ios/Reguerta/ReguertaApp.swift
++++ b/ios/Reguerta/ReguertaApp.swift
+@@ -35,10 +35,13 @@
+ }
+
+ struct LabStart: View {
++    @State private var receipt: String?
+     @State private var ready = false
+     var body: some View {
+         Group {
+-            if ready { MyOrderView().environmentObject(MainVM()).task {
++            if let receipt {
++                Text(receipt).font(.headline).multilineTextAlignment(.center).padding()
++            } else if ready { MyOrderView().environmentObject(MainVM()).task {
+                 let dir = FileManager.default.temporaryDirectory
+                 let input = dir.appendingPathComponent("cmd")
+                 let db = Firestore.firestore()
+@@ -85,6 +88,17 @@
+                 try Data(token.utf8).write(to:dir.appendingPathComponent("session"),options:[.atomic,.completeFileProtection])
+             } catch {
+                 try? "connection".write(to:dir.appendingPathComponent("stage"),atomically:true,encoding:.utf8)
++                return
++            }
++            receipt = "Pendiente de confirmación · W01"
++            do {
++                if let result = try await W01Recovery.resolve() {
++                    receipt = result == "accepted" ? "Pedido realizado con éxito · W01" : "Agotado. No se ha guardado la compra."
++                    return
++                }
++                receipt = nil
++            } catch {
++                receipt = "Sin confirmación. Consulta el pedido antes de reintentar."
+                 return
+             }
+             Persistence.shared.emailUser = "ios@example.invalid"
+--- a/android/data/src/main/java/com/reguerta/data/firebase/firestore/orderlines/OrderLinesServiceImpl.kt
++++ b/android/data/src/main/java/com/reguerta/data/firebase/firestore/orderlines/OrderLinesServiceImpl.kt
+@@ -102,66 +102,13 @@
+             val db = collection.firestore
+             check(db.app.options.projectId == "demo-w53-lab")
+             require(line.productId == "newfarmapple" && line.quantity == 1 && line.week == 1 && line.userId == "buyerandroid" && line.orderId.isNotBlank())
+-            withContext(Dispatchers.IO) {
+-                val dir = db.app.applicationContext.filesDir
+-                val token = java.io.File(dir,"session").readText()
+-                val trial = java.io.File(dir,"trial").readText()
+-                val body = org.json.JSONObject().put("trial",trial).put("cartId",line.orderId)
+-                    .put("product",line.productId).put("units",1).toString().toByteArray()
+-                val url = java.net.URL("https://europe-west1-reguerta-9f27f.cloudfunctions.net/checkoutW01Develop")
+-                val fault = java.io.File(dir,"loss-code").takeIf { it.exists() }?.readText()?.toIntOrNull()
+-                var dropped = false
+-                var sends = 0
+-                val deadline = android.os.SystemClock.elapsedRealtime()+120000
+-                while (android.os.SystemClock.elapsedRealtime()<deadline) {
+-                    val connection = url.openConnection() as javax.net.ssl.HttpsURLConnection
+-                    try {
+-                        if(java.io.File(dir,"offline").exists()) throw java.net.ConnectException()
+-                        connection.instanceFollowRedirects = false
+-                        connection.useCaches = false
+-                        connection.connectTimeout = 10000
+-                        connection.readTimeout = 12000
+-                        connection.requestMethod = "POST"
+-                        connection.setRequestProperty("Authorization","Bearer "+token)
+-                        connection.setRequestProperty("Content-Type","application/json")
+-                        connection.doOutput = true
+-                        sends++
+-                        connection.outputStream.use { it.write(body) }
+-                        val code = connection.responseCode
+-                        runCatching { java.io.File(dir,"response").writeText("$trial ${line.orderId} $code $sends") }
+-                        // Drop the reply before decoding any body, once per active checkout.
+-                        if (!dropped && (code==200 || code==202) && code==fault) {
+-                            dropped = true
+-                            java.io.File(dir,"offline").createNewFile()
+-                            java.io.File(dir,"lost").writeText("$trial ${line.orderId} $code $sends")
+-                            throw java.net.SocketException("Simulated response loss")
+-                        }
+-                        when(code) {
+-                            200 -> {
+-                                val answer = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+-                                check(answer.getString("trial")==trial && answer.getString("cartId")==line.orderId &&
+-                                    answer.getString("buyer")==line.userId && answer.getString("cycle")=="2027-W01")
+-                                if(dropped) java.io.File(dir,"retried").writeText("$trial ${line.orderId} 200 $sends")
+-                                when(answer.getString("outcome")) {
+-                                    "accepted" -> return@withContext Result.success(Unit)
+-                                    "sold-out" -> error("Agotado. No se ha guardado la compra.")
+-                                    else -> error("Pedido no confirmado.")
+-                                }
+-                            }
+-                            202,503 -> Unit
+-                            else -> error("Pedido no confirmado.")
+-                        }
+-                    } catch (e: javax.net.ssl.SSLException) {
+-                        throw e
+-                    } catch (e: java.io.IOException) {
+-                        // Reuse the same cart if the response was lost.
+-                    } finally {
+-                        connection.disconnect()
+-                    }
+-                    kotlinx.coroutines.delay(800)
+-                }
+-                error("Sin confirmación.")
+-            }
++            when (withContext(Dispatchers.IO) { resolveW01(db.app.applicationContext, line.orderId) }) {
++                "accepted" -> Result.success(Unit)
++                "sold-out" -> error("Agotado. No se ha guardado la compra.")
++                else -> error("Sin confirmación.")
++            }
++        } catch (cancelled: kotlinx.coroutines.CancellationException) {
++            throw cancelled
+         } catch (ex: Exception) {
+             Result.failure(ex)
+         }
+@@ -257,3 +204,90 @@
+         }
+     }
+ }
++
++// Lab only. One immutable W01 unit per authenticated trial. Call from IO.
++suspend fun resolveW01(context: android.content.Context, newCart: String? = null): String? {
++    val dir = context.filesDir
++    val token = java.io.File(dir,"session").readText()
++    val trial = java.io.File(dir,"trial").readText()
++    require(trial.matches(Regex("trial-[a-f0-9]{32}")))
++    val uid = org.json.JSONObject(java.io.File(dir,"login.json").readText()).getString("uid")
++    require(uid.isNotEmpty())
++    val ledger = context.getSharedPreferences("w01-orders", android.content.Context.MODE_PRIVATE)
++    val existing = ledger.getString(trial, null)
++    val cart: String
++    if (existing != null) {
++        val saved = org.json.JSONObject(existing)
++        check(saved.getString("uid") == uid && saved.getString("trial") == trial)
++        cart = saved.getString("cart")
++        check(cart.isNotBlank() && (newCart == null || cart == newCart))
++        when (val status = saved.getString("status")) {
++            "accepted", "sold-out" -> return status
++            "pending" -> Unit
++            else -> error("Estado inválido")
++        }
++    } else {
++        cart = newCart ?: return null
++    }
++    fun store(status: String) {
++        val record = org.json.JSONObject().put("trial",trial).put("uid",uid).put("cart",cart).put("status",status)
++        check(ledger.edit().putString(trial, record.toString()).commit())
++    }
++    if (existing == null) store("pending")
++    val body = org.json.JSONObject().put("trial",trial).put("cartId",cart)
++        .put("product","newfarmapple").put("units",1).toString().toByteArray()
++    val url = java.net.URL("https://europe-west1-reguerta-9f27f.cloudfunctions.net/checkoutW01Develop")
++    val fault = java.io.File(dir,"loss-code").takeIf { it.exists() }?.readText()?.toIntOrNull()
++    var dropped = false
++    var sends = 0
++    val deadline = android.os.SystemClock.elapsedRealtime()+120000
++    while (true) {
++        val connection = url.openConnection() as javax.net.ssl.HttpsURLConnection
++        try {
++            if(java.io.File(dir,"offline").exists()) throw java.net.ConnectException()
++            connection.instanceFollowRedirects = false
++            connection.useCaches = false
++            connection.connectTimeout = 10000
++            connection.readTimeout = 12000
++            connection.requestMethod = "POST"
++            connection.setRequestProperty("Authorization","Bearer "+token)
++            connection.setRequestProperty("Content-Type","application/json")
++            connection.doOutput = true
++            sends++
++            connection.outputStream.use { it.write(body) }
++            val code = connection.responseCode
++            runCatching { java.io.File(dir,"response").writeText("$trial ${cart} $code $sends") }
++            // Drop the reply before decoding any body, once per active checkout.
++            if (!dropped && (code==200 || code==202) && code==fault) {
++                dropped = true
++                java.io.File(dir,"offline").createNewFile()
++                java.io.File(dir,"lost").writeText("$trial ${cart} $code $sends")
++                throw java.net.SocketException("Simulated response loss")
++            }
++            when(code) {
++                200 -> {
++                    val answer = org.json.JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
++                    check(answer.getString("trial")==trial && answer.getString("cartId")==cart &&
++                        answer.getString("buyer")=="buyerandroid" && answer.getString("cycle")=="2027-W01")
++                    val verdict = answer.getString("outcome")
++                    check(verdict in listOf("accepted","sold-out"))
++                    store(verdict)
++                    return verdict
++                }
++                202,503 -> Unit
++                else -> error("Pedido no confirmado.")
++            }
++        } catch (e: javax.net.ssl.SSLException) {
++            throw e
++        } catch (e: java.io.IOException) {
++            // Reuse the same cart if the response was lost.
++        } finally {
++            connection.disconnect()
++        }
++        if (android.os.SystemClock.elapsedRealtime() >= deadline) {
++            val elapsed = java.io.File(dir,"elapsed")
++            if (!elapsed.exists()) elapsed.writeText(trial)
++            kotlinx.coroutines.delay(4000)
++        } else kotlinx.coroutines.delay(800)
++    }
++ }
+--- a/android/app/src/main/java/com/reguerta/user/MainActivity.kt
++++ b/android/app/src/main/java/com/reguerta/user/MainActivity.kt
+@@ -82,9 +82,33 @@
+                 }.isSuccess
+             }
+             java.io.File(filesDir,"login-state").writeText(if(ok) "ready" else "denied")
+-            if(ok) openCart()
++            if (!ok) return@launch
++            showReceipt("Pendiente de confirmación · W01")
++            val verdict = try {
++                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
++                    com.reguerta.data.firebase.firestore.orderlines.resolveW01(applicationContext)
++                }
++            } catch (cancelled: kotlinx.coroutines.CancellationException) {
++                throw cancelled
++            } catch (failure: Exception) {
++                showReceipt("Sin confirmación. Consulta el pedido antes de reintentar.")
++                return@launch
++            }
++            when (verdict) {
++                null -> openCart()
++                "accepted" -> showReceipt("Pedido realizado con éxito · W01")
++                else -> showReceipt("Agotado. No se ha guardado la compra.")
++            }
+         }
+     }
++    private fun showReceipt(message: String) {
++        setContentView(android.widget.TextView(this).apply {
++            text = message
++            textSize = 22f
++            gravity = android.view.Gravity.CENTER
++        })
++    }
++
+     private fun openCart() {
+         setContent {
+             ReguertaTheme {
+--- a/android/presentation/src/main/java/com/reguerta/presentation/screen/new_order/NewOrderViewModel.kt
++++ b/android/presentation/src/main/java/com/reguerta/presentation/screen/new_order/NewOrderViewModel.kt
+@@ -501,7 +501,7 @@
+                         orderModel.pushOrderLinesToFirebase(updatedProductsOrderLineList).fold(
+                             onSuccess = {
+
+-                                _state.update { it.copy(showPopup = PopupType.ORDER_ADDED) }
++                                _state.update { it.copy(showPopup = PopupType.ORDER_ADDED, errorMessage = null) }
+                                 _state.update { it.copy(isOrdering = false) }
+                             },
+                             onFailure = { throwable ->
+--- a/android/presentation/src/main/java/com/reguerta/presentation/screen/new_order/NewOrdersScreen.kt
++++ b/android/presentation/src/main/java/com/reguerta/presentation/screen/new_order/NewOrdersScreen.kt
+@@ -1236,6 +1236,6 @@
+         bodyText = body.text,
+         confirmText = "Aceptar",
+         onConfirm = { confirmButton() },
+-        type = UiType.ERROR
++        type = UiType.INFO
+     )
+ }

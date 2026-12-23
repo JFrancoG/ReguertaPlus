@@ -1,0 +1,7 @@
+#login{max-width:30rem;margin:2rem auto}
+.adjust input,.adjust textarea{display:block;width:100%;height:auto;padding:.6rem;font:inherit;border:1px solid #829e91;border-radius:6px}
+article{grid-template-columns: minmax(0,1fr) minmax(0,2fr)}
+article .adjust{margin:0}
+#message{position:sticky;bottom:0;background:#fff2df;color:#723605;font-weight:600}
+#message:not(:empty),.hint{padding:1rem}
+@media(max-width:640px){article{grid-template-columns:1fr}}

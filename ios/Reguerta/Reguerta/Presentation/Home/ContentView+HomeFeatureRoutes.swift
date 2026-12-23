@@ -187,6 +187,7 @@ extension HomeShellView {
             session: currentHomeSession,
             shiftsViewModel: rootViewModel.shiftsViewModel,
             productsViewModel: rootViewModel.productsViewModel,
+            isTestClockEnabled: rootViewModel.isTestClockEnabled,
             isDevelopImpersonationEnabled: sessionViewModel.isDevelopImpersonationEnabled,
             isImpersonationExpanded: rootBinding(\.isImpersonationExpanded),
             nowOverrideMillis: rootViewModel.nowOverrideMillis,

@@ -18,7 +18,7 @@ struct MyOrderRouteContext {
     let shifts: [ShiftAssignment]
     let defaultDeliveryDayOfWeek: DeliveryWeekday?
     let deliveryCalendarOverrides: [DeliveryCalendarOverride]
-    let nowMillis: Int64
+    var nowMillis: Int64
     let isLoading: Bool
     let currentMember: Member?
     let members: [Member]
@@ -63,6 +63,7 @@ struct MyOrderRouteContext {
             currentMember?.id ?? "none",
             environment.rawValue,
             nowMillis.isoWeekKey,
+            nowMillis.deliveryWeekday.rawValue,
             String(isLoading),
             products.map(productSignature).joined(separator: ","),
             seasonalCommitments.map(commitmentSignature).joined(separator: ","),

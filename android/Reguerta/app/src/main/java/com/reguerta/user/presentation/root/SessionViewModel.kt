@@ -291,6 +291,7 @@ class SessionViewModel(
     }
 
     fun setNowOverrideMillis(nowMillis: Long?) {
+        if (!DevelopmentTimeMachine.isEnabled) return
         DevelopmentTimeMachine.setOverrideNowMillis(nowMillis)
         _uiState.update { it.copy(nowOverrideMillis = nowMillis) }
         refreshProducts()

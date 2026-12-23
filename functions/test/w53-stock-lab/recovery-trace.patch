@@ -1,0 +1,20 @@
+--- a/ios/Reguerta/App/Main/SideMenuFunctions/Products/ShoppingCartView.swift
++++ b/ios/Reguerta/App/Main/SideMenuFunctions/Products/ShoppingCartView.swift
+@@ -153,6 +153,7 @@
+                         sends += 1
+                         let (stream,response) = try await client.bytes(for:request)
+                         guard let http = response as? HTTPURLResponse else { throw LabError.invalid }
++                        try? "\(trial) \(line.orderId) \(http.statusCode) \(sends)".write(to:dir.appendingPathComponent("response"),atomically:true,encoding:.utf8)
+                         // Drop the reply before decoding any body, once per active checkout.
+                         if !dropped, [200,202].contains(http.statusCode), fault == String(http.statusCode) {
+                             dropped = true
+--- a/android/data/src/main/java/com/reguerta/data/firebase/firestore/orderlines/OrderLinesServiceImpl.kt
++++ b/android/data/src/main/java/com/reguerta/data/firebase/firestore/orderlines/OrderLinesServiceImpl.kt
+@@ -128,6 +128,7 @@
+                         sends++
+                         connection.outputStream.use { it.write(body) }
+                         val code = connection.responseCode
++                        runCatching { java.io.File(dir,"response").writeText("$trial ${line.orderId} $code $sends") }
+                         // Drop the reply before decoding any body, once per active checkout.
+                         if (!dropped && (code==200 || code==202) && code==fault) {
+                             dropped = true

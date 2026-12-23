@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regüerta · Reposiciones W01</title>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/supply.css">
+<body class="demo"><main>
+<div class="brand"><b>Regüerta</b><span>ENSAYO LOCAL · DATOS FICTICIOS</span></div>
+<h1>Reposiciones de W01</h1>
+<form class="adjust" id="login">
+<label>Correo de ensayo<input type="email" name="email" required></label>
+<label>Contraseña de ensayo<input type="password" name="password" required></label>
+<button>Entrar</button></form>
+<div id="panel" hidden>
+<nav><button id="refresh">Actualizar</button><button id="exit">Salir</button><span id="access"></span></nav>
+<form class="adjust" id="delivery" hidden>
+<h2>Comunicar una reposición</h2>
+<p>Usa una referencia por albarán y producto. El saldo cambiará cuando se confirme la entrega.</p>
+<label>Producto y formato <select name="productId" required></select></label>
+<label>Referencia del albarán<input name="slip" maxlength="60" required placeholder="Ej. W01-003"></label>
+<label>Unidades añadidas<input name="units" type="number" min="1" max="100000" step="1" required></label>
+<button>Enviar a revisión</button>
+</form>
+<p id="guide" class="guide">Comprueba las unidades con el productor y el albarán. Si no coinciden, descarta la propuesta y solicita otra con una referencia nueva.</p>
+<section><header><h2>Pendientes</h2></header><div id="pending"></div></section>
+<section><header><h2>Historial de decisiones</h2></header><div id="history"></div></section>
+</div><p role="status" id="message"></p></main>
+<script src="/supply.js"></script></body></html>

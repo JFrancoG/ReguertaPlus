@@ -59,11 +59,13 @@ const canonicalRoles = (source: Record<string, unknown>): string[] => {
   );
 };
 
-const parity = (value: unknown): "even" | "odd" | null => {
+export const canonicalParity = (value: unknown): "even" | "odd" | null => {
   const normalized = typeof value === "string" ?
     value.trim().toLowerCase() :
     "";
-  return normalized === "even" || normalized === "odd" ? normalized : null;
+  if (normalized === "even" || normalized === "par") return "even";
+  if (normalized === "odd" || normalized === "impar") return "odd";
+  return null;
 };
 
 export const buildMemberDirectoryDocument = (
@@ -95,10 +97,10 @@ export const buildMemberDirectoryDocument = (
     isActive: true,
     producerCatalogEnabled: source.producerCatalogEnabled !== false,
     isCommonPurchaseManager: source.isCommonPurchaseManager === true,
-    producerParity: parity(source.producerParity),
+    producerParity: canonicalParity(source.producerParity),
     ecoCommitment: {
       mode: ecoMode,
-      parity: parity(eco.parity),
+      parity: canonicalParity(eco.parity),
     },
   };
 };

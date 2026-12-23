@@ -1,5 +1,9 @@
 {
   "include": [
-    ".eslintrc.js"
+    "test/w53-stock-lab/supply.js",
+    ".eslintrc.js",
+    "w53-develop/report/controls.js",
+    "w53-develop/report/review.js",
+    "w53-develop/report/portal.js"
   ]
 }

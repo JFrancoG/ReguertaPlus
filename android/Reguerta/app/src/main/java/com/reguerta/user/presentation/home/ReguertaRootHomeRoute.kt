@@ -264,6 +264,7 @@ internal fun HomeRoute(
     onClearImpersonation: () -> Unit,
     onSetNowOverrideMillis: (Long?) -> Unit,
     onShiftNowByDays: (Int) -> Unit,
+    isTestClockEnabled: Boolean,
     isDevelopImpersonationEnabled: Boolean,
     onSignOut: () -> Unit,
     installedVersion: String,
@@ -569,7 +570,8 @@ internal fun HomeRoute(
                             ),
                         )
                         .imePadding()
-                        .padding(start = 16.dp, top = 0.dp, end = 16.dp, bottom = 16.dp),
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = if (currentDestination == HomeDestination.MY_ORDER) 0.dp else 16.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     val showsMyOrderCartAction = currentDestination == HomeDestination.MY_ORDER && !isMyOrderReadOnlyMode
@@ -935,6 +937,7 @@ internal fun HomeRoute(
                     isLoadingShiftPlanningCandidate = isLoadingShiftPlanningCandidate,
                     isRefreshingShiftsAfterActivation = isRefreshingShiftsAfterActivation,
                     isUpdatingProducerCatalogVisibility = isUpdatingProducerCatalogVisibility,
+                    isTestClockEnabled = isTestClockEnabled,
                     isDevelopImpersonationEnabled = isDevelopImpersonationEnabled,
                     nowOverrideMillis = nowOverrideMillis,
                     onImpersonateMember = onImpersonateMember,

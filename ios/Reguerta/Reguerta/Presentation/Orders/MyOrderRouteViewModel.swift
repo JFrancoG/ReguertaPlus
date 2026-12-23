@@ -40,6 +40,7 @@ final class MyOrderRouteViewModel {
 
     @ObservationIgnored let sessionViewModel: SessionViewModel
     @ObservationIgnored let ordersRepository: any OrdersRepository
+    @ObservationIgnored var developCheckout: (@MainActor (MyOrderCheckoutRequest) -> Void)?
     @ObservationIgnored let cartStore: any MyOrderCartStore
     @ObservationIgnored let nowMillisProvider: @MainActor () -> Int64
 

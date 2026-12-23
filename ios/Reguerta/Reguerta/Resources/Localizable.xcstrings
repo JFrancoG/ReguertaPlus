@@ -4115,6 +4115,23 @@
         }
       }
     },
+    "my_order.producer_day" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Today producers update the catalogue. You can order tomorrow from 00:00 Madrid time."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hoy los productores actualizan el catálogo. Podrás hacer tu pedido mañana a partir de las 00:00, hora de Madrid."
+          }
+        }
+      }
+    },
     "my_order.finalize_action" : {
       "extractionState" : "manual",
       "localizations" : {

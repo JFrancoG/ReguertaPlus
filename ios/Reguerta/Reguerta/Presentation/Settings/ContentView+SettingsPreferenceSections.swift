@@ -80,11 +80,8 @@ struct SettingsDevelopSectionView: View {
     let tokens: ReguertaDesignTokens
     let session: AuthorizedSession
     @Binding var isImpersonationExpanded: Bool
-    let nowOverrideMillis: Int64?
     let onClearImpersonation: () -> Void
     let onImpersonate: (String) -> Void
-    let onSetNowOverrideMillis: (Int64?) -> Void
-    let onShiftNowByDays: (Int) -> Void
 
     private var activeMembers: [Member] {
         session.members
@@ -105,9 +102,6 @@ struct SettingsDevelopSectionView: View {
                 .font(tokens.typography.bodySecondary)
                 .foregroundStyle(tokens.colors.textSecondary)
             impersonationSection
-            Divider()
-                .overlay(tokens.colors.borderSubtle)
-            developmentTimeSection
         }
     }
 
@@ -157,8 +151,15 @@ struct SettingsDevelopSectionView: View {
             }
         }
     }
+}
 
-    private var developmentTimeSection: some View {
+struct SettingsTestClockSectionView: View {
+    let tokens: ReguertaDesignTokens
+    let nowOverrideMillis: Int64?
+    let onSetNowOverrideMillis: (Int64?) -> Void
+    let onShiftNowByDays: (Int) -> Void
+
+    var body: some View {
         VStack(alignment: .leading, spacing: tokens.spacing.sm) {
             Text(LocalizedStringKey(AccessL10nKey.settingsDevelopmentTimeTitle))
                 .font(tokens.typography.titleCard)

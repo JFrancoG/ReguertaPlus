@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Documentation
 
+- 2026-12-23 | 📝 docs(launch): record HU-091 evidence and release blockers
+
 - 2026-11-10 | 📝 docs(agents): clarify task resource selection
 
 - 2026-09-11 | 📝 docs(shifts): prepare HU-085 evidence handoff
@@ -51,6 +53,12 @@ All notable changes to this project will be documented in this file.
 - 2026-08-05 | 💄 style(ios): clear Swift line-length baseline
 
 ### Added
+
+- 2026-12-23 | ✨ feat(develop): decouple test clocks from impersonation
+
+- 2026-12-23 | ✨ feat(reviews): add private incident reviews and reminders
+
+- 2026-12-23 | ✨ feat(w53): add close recovery and rotation safeguards
 
 - 2026-09-08 | ✨ feat(sheets): adopt reviewed historical layouts
 
@@ -207,6 +215,12 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- 2026-12-23 | 🐛 fix(mobile): align order windows and floating controls
+
+- 2026-12-23 | 🐛 fix(directory): synchronize active profiles and normalize parity
+
+- 2026-12-23 | 🐛 fix(migration): preserve bulk formats and historical totals
+
 - 2026-11-05 | 🐛 fix(ios): patch Firestore certificate trust
 
 - 2026-09-09 | 🐛 fix(sheets): close readable integration gaps
@@ -319,6 +333,12 @@ All notable changes to this project will be documented in this file.
 - 2026-03-19 | 🐛 fix(firestore): use plus-collections paths
 
 ### Tests
+
+- 2026-12-23 | ✅ test(ios): account for coordinate rounding in tap targets
+
+- 2026-12-23 | ✅ test(ios): check catalog search on an open order day
+
+- 2026-12-23 | ✅ test(w01): rehearse stock and authenticated cart recovery
 
 - 2026-09-12 | ✅ test(shifts): seal HU-083 deferred acceptance
 

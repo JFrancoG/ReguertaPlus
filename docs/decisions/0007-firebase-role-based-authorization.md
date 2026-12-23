@@ -338,6 +338,22 @@ prefixes and never broadens the Reguerta+ rules.
   Storage objects, audit tokenized URLs, and retire compatibility grants only
   after the relevant gates pass.
 
+## Develop W53 pilot
+
+The [HU-091 portal](../../spec/app/hu-091-production-launch/w53-develop.md#administrator-stock-adjustments) permits one explicitly confirmed stock correction per reviewed discrepancy. A server grant and active Develop administrator membership are both required. The server verifies the proposal again and commits the product change and private audit record together. Direct ledger writes, order edits and production activation remain outside this permission.
+
+The [Develop W53 restore fix](../../spec/app/hu-091-production-launch/w53-develop.md#develop-restore-rollout) uses content hashes for new close references. The server reads complete orders and lines to compute them. Raw fields outside the existing projection are discarded. Document versions still invalidate stale stock approvals. Existing version-only references remain immutable.
+
+The [independent Develop check](../../spec/app/hu-091-production-launch/w53-develop.md#cloud-close-check) reads the close document and audit summary. Cloud Monitoring routes failures to the designated operator without including order details. The checker cannot initiate recovery through its application logic.
+
+[Develop recovery](../../spec/app/hu-091-production-launch/w53-develop.md#develop-recovery-rollout) runs separately from the read-only checker. Its only application write is creation of a missing midnight reference after historical validation. It cannot replace an existing reference through the handler. Monitoring distinguishes successful recovery from an unverified final attempt.
+
+The [scheduled rotation](../../spec/app/hu-091-production-launch/w53-develop.md#develop-rotation-activation) is limited to Develop. It requires a verified close, a clean reconciliation and a matching participant fingerprint. Legacy users, Plus users, directory parity and a single private receipt must commit together. Only the four Madrid slots on 4 January 2027 can start a write. Earlier invocations use a read-only transaction.
+
+The [W01 Develop reservation](../../spec/app/hu-091-production-launch/w53-develop.md#permanent-develop-reservation) accepts complete carts from trusted server writers only. The caller must authenticate the buyer. The transaction checks reciprocal membership, header version, window and balances. Only a whole-cart shortage creates a private rejection, atomically with the verdict. Trial requests can only address nested trial data. No client rule is relaxed.
+
+The [Develop HTTPS checkout trial](../../spec/app/hu-091-production-launch/w53-develop.md#direct-https-checkout) accepts only a recent verified Firebase password session bound to an unexpired private fixture. The server derives ownership from that fixture. Only the server writes the existing queue. The client can retrieve its own verdict by replaying the same cart. No client rule, real order admission or production endpoint is enabled.
+
 ## References
 
 - [Firebase: Securely query data](https://firebase.google.com/docs/firestore/security/rules-query)
