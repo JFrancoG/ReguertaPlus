@@ -1,0 +1,7 @@
+{
+  "functions": [{
+    "source": "functions",
+    "codebase": "w53-rotation",
+    "ignore": ["node_modules", "*.log", ".env*", "*.test.cjs"]
+  }]
+}

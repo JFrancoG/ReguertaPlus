@@ -1,0 +1,7 @@
+{
+  "functions": [{
+    "source": "functions/w53-develop",
+    "codebase": "w53-develop",
+    "ignore": ["node_modules", "*.log", ".env*", "*.test.cjs"]
+  }]
+}
