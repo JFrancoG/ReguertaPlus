@@ -160,8 +160,11 @@ final class ReguertaUITests: XCTestCase {
         searchField.typeText("milk")
         let clearButton = app.buttons["myOrder.searchClearButton"]
         XCTAssertTrue(clearButton.waitForExistence(timeout: 5), "My order clear-search button not found")
-        XCTAssertGreaterThanOrEqual(clearButton.frame.width, 44, "Clear-search button must be at least 44 points wide")
-        XCTAssertGreaterThanOrEqual(clearButton.frame.height, 44, "Clear-search button must be at least 44 points high")
+        // XCTest derives the size from screen coordinates. Allow only floating-point roundoff.
+        let frame = clearButton.frame
+        let tolerance = 2 * max(frame.maxX.ulp, frame.maxY.ulp)
+        XCTAssertGreaterThanOrEqual(frame.width + tolerance, 44, "Clear-search button must be at least 44 points wide")
+        XCTAssertGreaterThanOrEqual(frame.height + tolerance, 44, "Clear-search button must be at least 44 points high")
     }
 
     @MainActor func testUsersAddButtonStaysAboveBottomSafeArea() throws {
